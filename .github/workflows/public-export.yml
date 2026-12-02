@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.26.11"
           cache-dependency-path: backend/go.sum
@@ -39,7 +39,7 @@ jobs:
           go vet -tags pro ./...
           go build -tags pro ./...
           go test -tags pro ./...
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
