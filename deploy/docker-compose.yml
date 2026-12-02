@@ -112,6 +112,7 @@ services:
       DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
       REDIS_URL: "redis://redis:6379"
       STALWART_URL: "http://stalwart:8080"
+      DNS_RESOLVER: "unbound:53"   # short negative cache: a record just published is seen within a minute
       STALWART_ADMIN_ID: "admin"
       STALWART_ADMIN_SECRET: "${STALWART_ADMIN_SECRET}"
       STALWART_HOSTNAME: "${STALWART_HOSTNAME:-mail.localhost}"
@@ -272,6 +273,14 @@ services:
       - "7880:7880"
       - "7881:7881"
       - "7882:7882/udp"
+
+  # Recursive resolver for the DNS checks (domain verification and blocklists). Negative answers are
+  # capped at 60 s; the host resolver keeps "no such record" for the zone's SOA minimum (30 min on
+  # Cloudflare), so a customer who publishes right after the first check waits that long.
+  unbound:
+    build: ./unbound
+    container_name: mailin-unbound
+    restart: unless-stopped
 
   # Redis -- coordinates LiveKit <-> Egress (recording).
   redis:
