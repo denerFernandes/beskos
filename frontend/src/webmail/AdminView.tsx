@@ -44,7 +44,7 @@ export function AdminView({ section: param, detail, onSection, onDetail }: {
     { id: "branding", label: t("panel.branding"), icon: <IcStar size={17} />, show: hasPerm(d, "org.branding") },
     { id: "apps", label: t("panel.apps"), icon: <IcColumns size={17} />, show: hasPerm(d, "org.branding") },
     { id: "agents", label: t("agents.title"), icon: <IcSparkle size={17} />, show: hasPerm(d, "assistant.manage") },
-    { id: "security", label: t("panel.security"), icon: <IcShield size={17} />, show: true },
+    { id: "security", label: t("panel.security"), icon: <IcShield size={17} />, show: hasPerm(d, "org.security") },
   ];
   const visible = items.filter((i) => i.show);
   const current: Section | null = sel && visible.some((i) => i.id === sel) ? sel : null;
@@ -84,6 +84,18 @@ export function useAdminEnabled(): boolean {
   const d = me.data;
   if (!d) return false;
   return ["domains.view", "members.view", "usage.view", "billing.manage", "mailboxes.manage"].some((p) => hasPerm(d, p));
+}
+
+// Whether the first-access wizard is for this person: the organization owner only. The wizard was
+// written for the owner's first access after signup; an account an admin created already has a
+// password the admin chose, and the wizard's steps need permissions other roles can lack.
+export function isOnboardingOwner(me: Me | undefined): boolean {
+  return me?.role === "owner";
+}
+
+export function useOnboardingOwner(): boolean {
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  return isOnboardingOwner(me.data);
 }
 
 // Apps disabled by the organization (the admin managed them). The rail hides them for everyone.

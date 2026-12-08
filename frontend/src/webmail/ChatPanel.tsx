@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend, colleaguesApi, type ChatChannel, type ChatMember } from "./backend";
 import { sanitizeRich } from "./mailHtml";
 import { toast } from "./toast";
+import { publicUrl } from "../apiBase";
 import { Switch } from "./Switch";
 import { Avatar } from "./Avatar";
 import { IcTrash, IcX, IcPaperclip, IcChevron, IcLink, IcMail, IcArchive } from "../panel/icons";
@@ -17,7 +18,7 @@ export function WebhooksSection({ channelId }: { channelId: string }) {
   const hooksQ = useQuery({ queryKey: ["chat-webhooks", channelId], queryFn: () => backend.chatWebhooks(channelId) });
   const hooks = hooksQ.data ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ["chat-webhooks", channelId] });
-  const hookUrl = (token: string) => `${window.location.origin}/api/public/chat/hook/${token}`;
+  const hookUrl = (token: string) => publicUrl(`/api/public/chat/hook/${token}`);
   const create = async () => {
     try { await backend.chatCreateWebhook(channelId, name.trim() || t("chat.webhookDefault")); setName(""); refresh(); }
     catch (e) { toast((e as Error).message); }

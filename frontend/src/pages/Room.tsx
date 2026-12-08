@@ -48,19 +48,22 @@ export function RoomPage() {
 
   return (
     <div className="wm room-only">
-      {call?.locked
-        ? <div className="room-wait lobby">
-            <b>{t("meet.waitingHostTitle")}</b>
-            <span>{t("meet.waitingHost", { title: call.title ?? "" })}</span>
-          </div>
-        : call?.full
+      {/* A canceled meeting is final: no retry, just the state (the server refuses everyone). */}
+      {call?.canceled
+        ? <div className="room-wait lobby"><b>{t("meet.canceled")}</b></div>
+        : call?.locked
           ? <div className="room-wait lobby">
-              <b>{t("meet.fullTitle")}</b>
-              <span>{t("meet.fullBody", { limit: call.limit ?? 0 })}</span>
+              <b>{t("meet.waitingHostTitle")}</b>
+              <span>{t("meet.waitingHost", { title: call.title ?? "" })}</span>
             </div>
-          : call
-            ? <MeetRoom session={call} audioOnly={audioOnly} onLeave={() => closeSelfWindow()} />
-            : <div className="room-wait">{join.isError ? (join.error as Error).message : t("meet.joining")}</div>}
+          : call?.full
+            ? <div className="room-wait lobby">
+                <b>{t("meet.fullTitle")}</b>
+                <span>{t("meet.fullBody", { limit: call.limit ?? 0 })}</span>
+              </div>
+            : call
+              ? <MeetRoom session={call} audioOnly={audioOnly} onLeave={() => closeSelfWindow()} />
+              : <div className="room-wait">{join.isError ? (join.error as Error).message : t("meet.joining")}</div>}
       <ToastHost />
     </div>
   );

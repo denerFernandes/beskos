@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const incrementMailSent = `-- name: IncrementMailSent :exec
@@ -29,6 +30,19 @@ func (q *Queries) IncrementMailSent(ctx context.Context, arg IncrementMailSentPa
 	return err
 }
 
+const mailSentDay = `-- name: MailSentDay :one
+SELECT current_date::date
+`
+
+// The day tenant_mail_sent counts in: the database's current_date, the same one IncrementMailSent
+// and MailSentToday use.
+func (q *Queries) MailSentDay(ctx context.Context) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, mailSentDay)
+	var column_1 pgtype.Date
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const mailSentToday = `-- name: MailSentToday :one
 SELECT COALESCE((SELECT sent FROM tenant_mail_sent
     WHERE tenant_id = $1 AND day = current_date), 0)::int
@@ -39,6 +53,31 @@ func (q *Queries) MailSentToday(ctx context.Context, tenantID uuid.UUID) (int32,
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const raiseMailSent = `-- name: RaiseMailSent :execrows
+INSERT INTO tenant_mail_sent (tenant_id, day, sent)
+SELECT $1::uuid, $2::date, $3::int
+WHERE $2::date = current_date
+ON CONFLICT (tenant_id, day) DO UPDATE SET sent = EXCLUDED.sent
+WHERE tenant_mail_sent.sent < EXCLUDED.sent
+`
+
+type RaiseMailSentParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Day      pgtype.Date `json:"day"`
+	Sent     int32       `json:"sent"`
+}
+
+// Raises the tenant's counter for @day to at least @sent; never lowers it, never adds. Idempotent,
+// so a pass that repeats changes nothing. The WHERE on current_date makes it a no-op once the day
+// has turned: a figure measured for yesterday must not land in today's row.
+func (q *Queries) RaiseMailSent(ctx context.Context, arg RaiseMailSentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, raiseMailSent, arg.TenantID, arg.Day, arg.Sent)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const tenantDailySendLimit = `-- name: TenantDailySendLimit :one

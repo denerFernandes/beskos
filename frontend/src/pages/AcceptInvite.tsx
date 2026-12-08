@@ -13,6 +13,9 @@ export function AcceptInvitePage() {
   const [pwd, setPwd] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // Same lookup as translateError in api.ts: the backend's stable error_code through server.<code>.
+  const translateCode = (code: string | undefined, status: number) =>
+    code ? t(`server.${code}`, { defaultValue: t("errors.http", { status }) }) : t("errors.http", { status });
   const pwOk = useRef(false); // password acceptable? (the mail server rejects weak ones)
 
   const invite = useQuery({
@@ -34,7 +37,7 @@ export function AcceptInvitePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, name, password: pwd }),
       });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error_code || "error"); }
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(translateCode(b.error_code, res.status)); }
       nav("/app");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }

@@ -3,9 +3,10 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -44,77 +45,95 @@ func (s *Server) recordMailSent(ctx context.Context, tenantID uuid.UUID, n int) 
 	}
 }
 
-// jmapSubmissionRcpts counts the recipients of the EmailSubmission/set calls in a JMAP body. 0 =
-// the request doesn't submit any e-mail. A submission with no explicit envelope counts as 1 (Stalwart
-// derives it from the Email).
-func jmapSubmissionRcpts(body []byte) int {
-	var req struct {
-		MethodCalls []json.RawMessage `json:"methodCalls"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		return 0
-	}
-	total := 0
-	for _, call := range req.MethodCalls {
-		var parts []json.RawMessage
-		if json.Unmarshal(call, &parts) != nil || len(parts) < 2 {
-			continue
-		}
-		var name string
-		if json.Unmarshal(parts[0], &name) != nil || name != "EmailSubmission/set" {
-			continue
-		}
-		var args struct {
-			Create map[string]struct {
-				Envelope *struct {
-					RcptTo []json.RawMessage `json:"rcptTo"`
-				} `json:"envelope"`
-			} `json:"create"`
-		}
-		if json.Unmarshal(parts[1], &args) != nil {
-			continue
-		}
-		for _, c := range args.Create {
-			if c.Envelope != nil && len(c.Envelope.RcptTo) > 0 {
-				total += len(c.Envelope.RcptTo)
-			} else {
-				total++
-			}
-		}
-	}
-	return total
-}
-
-// jmapMailQuota intercepts JMAP POSTs: a request with EmailSubmission/set above the daily limit
-// gets a 429 before reaching Stalwart; below it, it counts and proceeds. The count is optimistic
-// (recorded on entry; a submission rejected by Stalwart still counts) — an accepted and documented
-// approximation.
+// jmapMailQuota meters JMAP API POSTs: a request with EmailSubmission/set above the daily limit
+// gets a 429 before reaching the mail server; below it, it counts and proceeds. The count is
+// optimistic (recorded on entry; a submission the server rejects still counts) -- an accepted and
+// documented approximation.
+//
+// Every POST to /jmap/ other than a blob upload is treated as a JMAP API call, whatever path or
+// Content-Type it claims: it must declare application/json (415 otherwise) and decode without
+// ambiguity (400 otherwise), so a body the quota cannot read never reaches the server.
 func (s *Server) jmapMailQuota(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || !strings.Contains(r.Header.Get("Content-Type"), "json") {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/jmap/") || isJMAPUpload(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
-		if err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			writeErr(w, http.StatusUnsupportedMediaType, "request.invalid_json")
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxJMAPRequest+1))
+		if err != nil || len(body) > maxJMAPRequest {
+			writeErr(w, http.StatusBadRequest, "request.invalid_json")
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		if n := jmapSubmissionRcpts(body); n > 0 {
-			mu := mailUserFrom(r.Context())
-			// The account gate goes BEFORE the daily quota: an organisation whose trial ran out is
-			// not over its limit, and telling them so would send them looking for the wrong thing.
-			if s.accountState(r.Context(), mu.TenantID).Blocked() {
-				writeErr(w, http.StatusPaymentRequired, "account.sending_blocked")
-				return
-			}
-			if !s.mailSendAllowed(r.Context(), mu.TenantID, n) {
-				writeErr(w, http.StatusTooManyRequests, "mail.daily_limit_reached")
-				return
-			}
-			s.recordMailSent(r.Context(), mu.TenantID, n)
+		r.ContentLength = int64(len(body))
+		n, err := jmapSubmissionRcpts(body)
+		switch {
+		case errors.Is(err, errEnvelopeRequired):
+			writeErr(w, http.StatusBadRequest, "mail.envelope_required")
+			return
+		case err != nil:
+			writeErr(w, http.StatusBadRequest, "request.invalid_json")
+			return
+		}
+		if n > 0 && !s.allowJMAPSend(w, r, n) {
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// maxJMAPRequest caps the body the quota reads. Above it the request is refused rather than
+// forwarded with an unread tail.
+const maxJMAPRequest = 16 << 20
+
+// sendRefusal is the one check every send path must make before submitting n recipients for a
+// tenant: the account gate first, then the plan's daily quota. It returns the HTTP status and
+// error_code to answer with, or ok=true when sending may proceed. It records nothing: the caller
+// calls recordMailSent once the send is accepted.
+//
+// The account gate goes BEFORE the daily quota: an organisation whose trial ran out is not over
+// its limit, and telling them so would send them looking for the wrong thing.
+func (s *Server) sendRefusal(ctx context.Context, tenantID uuid.UUID, n int) (status int, code string, ok bool) {
+	if s.accountState(ctx, tenantID).Blocked() {
+		return http.StatusPaymentRequired, "account.sending_blocked", false
+	}
+	if !s.mailSendAllowed(ctx, tenantID, n) {
+		return http.StatusTooManyRequests, "mail.daily_limit_reached", false
+	}
+	return 0, "", true
+}
+
+// allowJMAPSend applies sendRefusal to a proxied submission of n recipients and records them,
+// writing the error response and returning false when sending is refused.
+func (s *Server) allowJMAPSend(w http.ResponseWriter, r *http.Request, n int) bool {
+	mu := mailUserFrom(r.Context())
+	if status, code, ok := s.sendRefusal(r.Context(), mu.TenantID, n); !ok {
+		writeErr(w, status, code)
+		return false
+	}
+	s.recordMailSent(r.Context(), mu.TenantID, n)
+	return true
+}
+
+// isJMAPUpload reports whether path is the blob upload endpoint, /jmap/upload/{accountId}/. The
+// account id is matched to a plain token so no other path can pass itself off as an upload.
+func isJMAPUpload(path string) bool {
+	id, ok := strings.CutPrefix(path, "/jmap/upload/")
+	if !ok {
+		return false
+	}
+	id = strings.TrimSuffix(id, "/")
+	if id == "" {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }

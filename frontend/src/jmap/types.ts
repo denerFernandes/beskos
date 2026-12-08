@@ -57,6 +57,7 @@ export interface EmailFull extends EmailSummary, ReplyRef {
   messageId?: string[];         // RFC822 Message-ID; the SAME message in different folders shares it
   sentAt?: string;               // date stamped by the sender (can differ from delivery)
   cc?: EmailAddress[];
+  bcc?: EmailAddress[];          // only present on our own messages (drafts, Sent)
   replyTo?: EmailAddress[];
   textBody: { partId: string; type?: string }[];
   htmlBody: { partId: string; type?: string }[];
@@ -69,6 +70,7 @@ export interface UploadedBlob {
   type: string;
   name: string;
   size: number;
+  cid?: string;                // Content-ID: sent inline, referenced by the HTML as src="cid:..."
 }
 
 // The RFC 5322 threading headers of a reply (Message-IDs without angle brackets). Without them the

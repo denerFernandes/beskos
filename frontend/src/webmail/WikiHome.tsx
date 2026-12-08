@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { wikiApi, backend } from "./backend";
+import { wikiApi } from "./backend";
+import { api, hasPerm } from "../api";
 import { toast } from "./toast";
 import { WikiEditor } from "./WikiEditor";
 import { IcPencil } from "../panel/icons";
 
-// WikiHome (B5): the Wiki app's home screen is an organization "page", editable by admins
-// (PermOrgSettings) with the same BlockNote editor as the pages. With no content, it shows the default text.
+// WikiHome (B5): the Wiki app's home screen is an organization "page", editable by whoever
+// holds wiki.manage with the same BlockNote editor as the pages. With no content, it shows the default text.
 
 export function WikiHome() {
   const { t } = useTranslation();
@@ -17,9 +18,8 @@ export function WikiHome() {
   const [doc, setDoc] = useState<unknown>([]);
 
   const home = useQuery({ queryKey: ["wiki-home"], queryFn: () => wikiApi.home(), retry: false });
-  const me = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), retry: false, staleTime: 60_000 });
-  const myRole = me.data?.role ?? "";
-  const canEdit = myRole === "owner" || myRole === "admin" || myRole === "internal_admin";
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false, staleTime: 60_000 });
+  const canEdit = hasPerm(me.data, "wiki.manage"); // PUT /wiki/home requires wiki.manage
 
   const save = useMutation({
     mutationFn: () => wikiApi.setHome(doc),

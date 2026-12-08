@@ -92,7 +92,7 @@ export function WikiEditor({ value, bodyText, onChange, pageId, pages }: {
   // are public lives in the public-access toggle (WikiShareDrawer).
   const uploadFile = async (file: File): Promise<string> => {
     const sf = await backend.uploadFile(file);
-    const link = await backend.fileLink(sf.id, { allow_download: true });
+    const link = await backend.fileLink(sf.id, { allow_download: true, expires_days: 0 });
     return `${apiBase() || ""}/api/public/files/${link.token}/download?inline=1`;
   };
   const editor = useCreateBlockNote(

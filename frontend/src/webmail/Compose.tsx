@@ -1,26 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { settingsApi } from "./backend";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MailService } from "../jmap/mail";
-import type { ReplyRef, UploadedBlob } from "../jmap/types";
+import type { EmailAddress, ReplyRef, UploadedBlob } from "../jmap/types";
 import { backend, contactsApi } from "./backend";
 import { publicUrl } from "../apiBase";
 import { useFileDrop } from "./useFileDrop";
 import { RecipientField } from "./RecipientField";
-import { Spinner } from "./Spinner";
+import { ComposePrompt } from "./ComposePrompt";
+import { SerialDraft } from "./draftQueue";
+import { composeErrorText } from "./composeErrors";
+import { isValidAddress } from "./recipients";
 import { outboundBcc, parse } from "./rules";
 import { SCRIPT_NAME } from "../jmap/sieve";
 import { toast, toastAction } from "./toast";
 import { useDisabledApps } from "./AdminView";
 import {
-  IcPaperclip, IcSparkle, IcTrash, IcX, IcMaximize, IcRestoreWin, IcCalendar, IcChevron, IcLink, IcImage, IcSend,
+  IcPaperclip, IcSparkle, IcTrash, IcX, IcMaximize, IcRestoreWin, IcChevron, IcLink, IcImage, IcSend,
 } from "../panel/icons";
+import { ScheduleMenu, fmtWhen } from "./ComposeSchedule";
+import { AICompose } from "./ComposeAI";
+import { useComposeFrom } from "./useComposeFrom";
 import { EmojiPicker } from "./EmojiPicker";
 import { sanitize } from "./mailHtml";
 
 const parseList = (s?: string) => (s ?? "").split(",").map((e) => e.trim()).filter(Boolean);
-const toAddrs = (list: string[]) => list.map((email) => ({ email }));
+const AUTOSAVE_MS = 2000;
+
+// What opens a composer: a new message, a reply/forward (from = the address it goes out from,
+// names = display names of the recipients, by lowercase address) or a reopened draft.
+export type ComposeInit = {
+  to?: string; cc?: string; bcc?: string; from?: string; names?: Record<string, string>;
+  subject?: string; body?: string; bodyHtml?: string; draftId?: string; attachFiles?: File[]; attachments?: UploadedBlob[];
+} & ReplyRef;
 
 const UNDO_MS = 5000; // "undo send" window, Gmail-style.
 // Forgotten attachment warning: matches attachment mentions (pt/en) to warn whoever wrote "see attached"
@@ -40,14 +53,14 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
   service: MailService;
   from: string;
   onClose: () => void;
-  initial?: { to?: string; cc?: string; subject?: string; body?: string; bodyHtml?: string; draftId?: string; attachFiles?: File[]; attachments?: UploadedBlob[] } & ReplyRef;
+  initial?: ComposeInit;
   dockIndex?: number; // position in the window stack (0 = rightmost) — like Gmail
 }) {
   const { t } = useTranslation();
   const [to, setTo] = useState<string[]>(parseList(initial?.to));
   const [cc, setCc] = useState<string[]>(parseList(initial?.cc));
-  const [bcc, setBcc] = useState<string[]>([]);
-  const [showCc, setShowCc] = useState<boolean>(!!initial?.cc);
+  const [bcc, setBcc] = useState<string[]>(parseList(initial?.bcc));
+  const [showCc, setShowCc] = useState<boolean>(!!initial?.cc || !!initial?.bcc);
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const filesOff = useDisabledApps().includes("files"); // without Files, there is no Drive for large attachments
   // Attachments already on the server (e.g. when reopening a draft): rehydrates the state with the existing blobs,
@@ -61,7 +74,14 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
   const { over: dropOver, handlers: dropHandlers } = useFileDrop((files) => void onFiles(files));
   const [uploading, setUploading] = useState(0);
   const [aiOpen, setAiOpen] = useState(false);
-  const [draftId, setDraftId] = useState<string | undefined>(initial?.draftId);
+  // Every operation on the draft (autosave, manual save, send, save on close) goes through this
+  // queue, one at a time, each using the id the previous one produced.
+  const [drafts] = useState(() => new SerialDraft(initial?.draftId));
+  const [rev, setRev] = useState(0); // bumped by every edit, so body edits also re-arm the autosave
+  const [names, setNames] = useState<Record<string, string>>(initial?.names ?? {});
+  const [linkAsk, setLinkAsk] = useState(false);
+  const [tplNaming, setTplNaming] = useState(false);
+  const [attachAsk, setAttachAsk] = useState<{ sendAt?: Date } | null>(null);
   const [maxed, setMaxed] = useState(false);
   const [min, setMin] = useState(false);
   const [err, setErr] = useState("");
@@ -76,26 +96,14 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
   const contacts = useQuery({ queryKey: ["contacts"], queryFn: () => contactsApi.list(), retry: false });
   // Contact groups as distribution lists in the recipient autocomplete.
   const contactGroups = useQuery({ queryKey: ["contact-groups"], queryFn: () => contactsApi.groups(), retry: false });
-  // Sending identities (From:): the primary one + aliases. Only shows the selector when there is more than one.
-  const identities = useQuery({ queryKey: ["identities"], queryFn: () => service.identities(), retry: false });
-  // Our own aliases: an alias delivers to the same mailbox, but the server may not publish a JMAP
-  // identity for it. We combine both sources so the address shows up in "From:" regardless.
-  const myAddr = useQuery({ queryKey: ["my-addresses"], queryFn: () => backend.myAddresses(), retry: false });
-  const fromOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const out: { email: string; label: string }[] = [];
-    const add = (email: string, label?: string) => {
-      const k = email.toLowerCase();
-      if (!email || seen.has(k)) return;
-      seen.add(k);
-      out.push({ email, label: label || email });
-    };
-    add(from);
-    for (const i of identities.data ?? []) add(i.email, i.name ? `${i.name} <${i.email}>` : i.email);
-    for (const a of myAddr.data?.aliases ?? []) add(a);
-    return out;
-  }, [from, identities.data, myAddr.data]);
-  const [fromAddr, setFromAddr] = useState(from);
+  const { fromAddr, setFromAddr, fromOptions, fromName } = useComposeFrom(service, from, initial?.from);
+  // Recipients keep their display name: the one carried from the original message, else the contact's.
+  const toAddrs = (list: string[]): EmailAddress[] => list.map((email) => {
+    const k = email.toLowerCase();
+    const name = names[k] || (contacts.data ?? []).find((c) => (c.email ?? "").toLowerCase() === k)?.name?.trim();
+    return name ? { email, name } : { email };
+  });
+  const mergeNames = (n: Record<string, string>) => setNames((prev) => ({ ...n, ...prev }));
   // Outbound rules (same cache as RulesView): evaluated on send to apply automatic Bcc.
   const rulesQ = useQuery({
     queryKey: ["sieve"],
@@ -118,22 +126,21 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
       const clean = sanitize(tpl.body_html).html;
       editor.current.innerHTML = clean + (editor.current.innerHTML || "");
     }
-    dirty.current = true;
+    markDirty();
     setTplOpen(false);
   };
   const qcTpl = useQueryClient();
-  const saveAsTemplate = async () => {
-    const name = window.prompt(t("webmail.templates.namePrompt"));
-    if (!name || !name.trim()) return;
+  const saveAsTemplate = async (name: string) => {
+    setTplNaming(false);
     try {
-      await backend.templateCreate({ name: name.trim(), subject, body_html: editor.current?.innerHTML ?? "" });
+      await backend.templateCreate({ name, subject, body_html: editor.current?.innerHTML ?? "" });
       qcTpl.invalidateQueries({ queryKey: ["mail-templates"] });
       toast(t("webmail.templates.saved"));
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toast(composeErrorText(t, e)); }
   };
   const deleteTemplate = async (id: string) => {
     try { await backend.templateDelete(id); qcTpl.invalidateQueries({ queryKey: ["mail-templates"] }); }
-    catch (e) { toast((e as Error).message); }
+    catch (e) { toast(composeErrorText(t, e)); }
   };
   const driveLimit = limits.data?.max_upload_bytes ?? DRIVE_LIMIT; // per-file cap on Files (env)
 
@@ -147,15 +154,17 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
     if (initial?.bodyHtml) return sanitize(initial.bodyHtml).html;
     const base = initial?.body ?? "";
     const baseHtml = base ? escapeHtml(base).replace(/\n/g, "<br>") : "";
-    if (base || draftId || !sig?.signature || sig.signatureOn === false) return baseHtml;
+    if (base || initial?.draftId || !sig?.signature || sig.signatureOn === false) return baseHtml;
     return `<br><br>-- <br>${sig.signature}`;
   };
   // Only injects after settings load (the editor starts empty and receives the signature).
   const sigApplied = useRef(false);
+  const startHtml = useRef(""); // editor content as first rendered (body/signature), to tell "untouched" from "written"
   useEffect(() => {
     if (sigApplied.current || settings.isLoading) return;
     sigApplied.current = true;
     if (editor.current && !editor.current.innerHTML.trim()) editor.current.innerHTML = startBodyHtml();
+    startHtml.current = editor.current?.innerHTML ?? "";
   }, [settings.isLoading]);
 
   // Block of links for the large attachments, appended at the end of the body (plain text).
@@ -172,7 +181,7 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
   };
 
   const buildDraft = () => ({
-    from: { email: fromAddr },
+    from: (() => { const name = fromName(fromAddr); return name ? { email: fromAddr, name } : { email: fromAddr }; })(),
     to: toAddrs(to),
     cc: cc.length ? toAddrs(cc) : undefined,
     bcc: bcc.length ? toAddrs(bcc) : undefined,
@@ -183,27 +192,67 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
     attachments: atts, inReplyTo: initial?.inReplyTo, references: initial?.references,
   });
 
+  // The save always builds the draft from the latest render, however long it waited in the queue.
+  const buildRef = useRef(buildDraft);
+  buildRef.current = buildDraft;
+  const dirty = useRef(false);
+  const finished = useRef(false); // sent or closing: nothing may save a draft any more
+  const markDirty = () => { dirty.current = true; setRev((n) => n + 1); };
+
+  const hasContent = () => to.length > 0 || cc.length > 0 || bcc.length > 0 || subject.trim() !== "" || atts.length > 0 || bigAtts.length > 0
+    || (editor.current?.innerText.trim() !== "" && editor.current?.innerHTML !== startHtml.current);
+
+  // Saves the draft through the queue. Marks it clean first so edits made while it runs re-dirty it;
+  // a failure restores the flag so the next attempt retries.
+  const persistDraft = () => {
+    dirty.current = false;
+    return drafts.enqueue((id) => service.saveDraft(buildRef.current(), id), (newId) => newId)
+      .catch((e) => { dirty.current = true; throw e; });
+  };
+
   const saveDraft = useMutation({
-    mutationFn: () => service.saveDraft(buildDraft(), draftId),
-    onSuccess: (id) => { setDraftId(id); toast(t("webmail.compose.draftSaved")); },
-    onError: (e) => setErr((e as Error).message),
+    mutationFn: persistDraft,
+    onSuccess: () => toast(t("webmail.compose.draftSaved")),
+    onError: (e) => setErr(composeErrorText(t, e)),
   });
 
-  // Autosave draft: saves silently 2s after the person stops typing, so what was typed is never
-  // lost. Does not run right after sending, nor while sending is in progress.
-  const dirty = useRef(false);
+  // Autosave: saves 2s after the last edit (typing in the body included), so what was written is
+  // never lost. Never creates a draft for a composer that was opened and left untouched.
   useEffect(() => {
-    if (!dirty.current || sending) return;
+    if (!dirty.current || sending || finished.current) return;
     const id = setTimeout(() => {
-      if (!editor.current) return;
-      const empty = !to.length && !subject.trim() && !editor.current.innerText.trim() && !atts.length;
-      if (empty) return; // does not create an empty draft
-      service.saveDraft(buildDraft(), draftId).then((newId) => setDraftId(newId)).catch(() => { /* silent */ });
-    }, 2000);
+      if (!hasContent()) return;
+      persistDraft().catch((e) => console.error("draft autosave failed:", e));
+    }, AUTOSAVE_MS);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to, cc, bcc, subject, atts, sending]);
-  const markDirty = () => { dirty.current = true; };
+  }, [rev, to, cc, bcc, subject, atts, bigAtts, sending]);
+
+  // Save on the way out: closing with unsaved changes saves first and stays open if that fails, so
+  // the text is not lost; a second click on close then discards on purpose.
+  const closeFailed = useRef(false);
+  const handleClose = async () => {
+    if (sending || finished.current || closeFailed.current || !dirty.current || !hasContent()) { finished.current = true; onClose(); return; }
+    finished.current = true; // stops the autosave timer from racing this save
+    try {
+      await persistDraft();
+      toast(t("webmail.compose.draftSaved"));
+      onClose();
+    } catch (e) {
+      finished.current = false; closeFailed.current = true;
+      setErr(`${composeErrorText(t, e)} ${t("webmail.compose.closeUnsaved")}`);
+    }
+  };
+  // Tab hidden or page leaving: flush an unsaved draft (best effort, silent).
+  const flushRef = useRef<() => void>(() => {});
+  flushRef.current = () => { if (dirty.current && !finished.current && !sending && hasContent()) persistDraft().catch(() => {}); };
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === "hidden") flushRef.current(); };
+    const onPageHide = () => flushRef.current();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    return () => { document.removeEventListener("visibilitychange", onHide); window.removeEventListener("pagehide", onPageHide); };
+  }, []);
 
   // Shares the large attachments with recipients from the same organization — so they show up in
   // "Shared with me" in their Files. External recipients are ignored by the backend (they only get the link).
@@ -216,11 +265,17 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
 
   // Send with an "undo" window: closes the composer and only actually fires after UNDO_MS.
   // The toast offers "Undo" during that window. sendAt (optional) schedules it on the server.
-  function doSend(sendAt?: Date) {
+  function doSend(sendAt?: Date, attachConfirmed = false) {
     setErr("");
+    setAttachAsk(null);
+    const badRcpt = [...to, ...cc, ...bcc].find((e) => !isValidAddress(e));
+    if (badRcpt) { setErr(t("webmail.compose.invalidRecipient", { address: badRcpt })); return; }
     // Forgotten attachment: the body/subject mentions an attachment but nothing was attached -> confirm before sending.
     const hasAtt = atts.length > 0 || bigAtts.length > 0 || pendingBig.length > 0;
-    if (!hasAtt && ATTACH_RE.test(`${subject} ${editor.current?.innerText ?? ""}`) && !window.confirm(t("webmail.compose.attachWarn"))) return;
+    if (!hasAtt && !attachConfirmed && ATTACH_RE.test(`${subject} ${editor.current?.innerText ?? ""}`)) {
+      setAttachAsk({ sendAt });
+      return;
+    }
     const draft = buildDraft();
     // OUTBOUND rules: adds an automatic Bcc for the ones that match (e.g. "when sending to @client.com, Bcc archive").
     const extraBcc = outboundBcc(rulesQ.data ?? [], {
@@ -229,19 +284,20 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
     if (extraBcc.length) {
       draft.bcc = toAddrs([...new Set([...bcc, ...extraBcc])]);
     }
-    const dId = draftId;
     dirty.current = false;
     setSending(true);
     // Server-side send: creates the draft in JMAP and registers the send in the outbox. The worker submits it
     // when it is due — scheduled (chosen time) or undo-send (now + window). Survives closing the tab, and
     // "undo" cancels it on the server (it does not depend on a timer on the client).
-    const when = sendAt ?? new Date(Date.now() + UNDO_MS);
-    service.prepareOutbox(draft, dId)
+    // Queued behind any pending save, so it destroys the draft that save produced rather than a stale
+    // id; afterwards the id is the email just created, so a retry after a failure replaces it.
+    drafts.enqueue((id) => service.prepareOutbox(draft, id), (prep) => prep.emailId)
       .then((prep) => backend.outboxCreate({
         email_id: prep.emailId, identity_id: prep.identityId, from: prep.from, rcpts: prep.rcpts,
-        subject, send_at: when.toISOString(),
+        subject, ...(sendAt ? { send_at: sendAt.toISOString() } : { undo_ms: UNDO_MS }),
       }))
       .then(({ id }) => {
+        qcTpl.invalidateQueries({ queryKey: ["identities"] }); // an identity may have just been created for this From
         shareBigWithOrg();
         // Saves the recipients as contacts, to suggest them in the next "To". Does not block
         // sending or show an error if it fails — it is a nice-to-have.
@@ -255,9 +311,13 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
               .catch(() => toast(t("webmail.compose.undoTooLate")));
           }, UNDO_MS);
         }
+        finished.current = true;
         onClose();
       })
-      .catch((e) => { setSending(false); dirty.current = true; setErr((e as Error).message); });
+      .catch((e) => {
+        setSending(false); dirty.current = true;
+        setErr(composeErrorText(t, e));
+      });
   }
 
   // Total already attached inline (the 10 MB limit applies to the WHOLE set, not each file).
@@ -298,7 +358,7 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
     for (const f of toInline) {
       setUploading((n) => n + 1);
       try { const b = await service.uploadBlob(f); setAtts((a) => [...a, b]); }
-      catch (e) { toast((e as Error).message); }
+      catch (e) { toast(composeErrorText(t, e)); }
       finally { setUploading((n) => n - 1); }
     }
   }
@@ -313,7 +373,7 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
         const rec = await backend.uploadFile(f);
         const { token } = await backend.fileLink(rec.id);
         setBigAtts((a) => [...a, { fileId: rec.id, name: f.name, size: f.size, token }]);
-      } catch (e) { toast((e as Error).message); }
+      } catch (e) { toast(composeErrorText(t, e)); }
       finally { setUploading((n) => n - 1); }
     }
   }
@@ -337,10 +397,8 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
   };
 
   // Insert link: wraps the selection (or inserts the URL itself) in an <a>.
-  const insertLink = () => {
-    saveSelection();
-    const url = window.prompt(t("webmail.compose.linkPrompt"), "https://");
-    if (!url) return;
+  const insertLink = (url: string) => {
+    setLinkAsk(false);
     restoreSelection();
     const sel = window.getSelection();
     if (sel && sel.toString()) document.execCommand("createLink", false, url);
@@ -386,7 +444,7 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
               onClick={() => { if (min) { setMin(false); setMaxed(true); } else { setMaxed((v) => !v); } }}>
               {maxed ? <IcRestoreWin size={15} /> : <IcMaximize size={15} />}
             </button>
-            <button className="ib" title={t("webmail.compose.close")} onClick={onClose}><IcX size={15} /></button>
+            <button className="ib" title={t("webmail.compose.close")} onClick={() => void handleClose()}><IcX size={15} /></button>
           </div>
         </header>
 
@@ -398,11 +456,11 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
             </select>
           </div>
         )}
-        <RecipientField label={t("webmail.compose.to")} value={to} onChange={(v) => { markDirty(); setTo(v); }} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} autoFocus />
+        <RecipientField label={t("webmail.compose.to")} value={to} onChange={(v) => { markDirty(); setTo(v); }} onNames={mergeNames} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} autoFocus />
         {showCc
           ? <>
-              <RecipientField label={t("webmail.compose.cc")} value={cc} onChange={(v) => { markDirty(); setCc(v); }} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} />
-              <RecipientField label={t("webmail.compose.bcc")} value={bcc} onChange={(v) => { markDirty(); setBcc(v); }} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} />
+              <RecipientField label={t("webmail.compose.cc")} value={cc} onChange={(v) => { markDirty(); setCc(v); }} onNames={mergeNames} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} />
+              <RecipientField label={t("webmail.compose.bcc")} value={bcc} onChange={(v) => { markDirty(); setBcc(v); }} onNames={mergeNames} contacts={contacts.data ?? []} groups={contactGroups.data ?? []} />
             </>
           : <button className="cc-toggle" onClick={() => setShowCc(true)}>{t("webmail.compose.addCc")}</button>}
 
@@ -423,7 +481,7 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
           <button title="Quote" onMouseDown={(e) => fmt(e, "formatBlock", "blockquote")}>❝</button>
           <button title="Clear" onMouseDown={(e) => fmt(e, "removeFormat")}>⌫</button>
           <span className="sep" />
-          <button title={t("webmail.compose.insertLink")} onMouseDown={(e) => { e.preventDefault(); insertLink(); }}><IcLink size={15} /></button>
+          <button title={t("webmail.compose.insertLink")} onMouseDown={(e) => { e.preventDefault(); saveSelection(); setLinkAsk(true); }}><IcLink size={15} /></button>
           <button title={t("webmail.compose.insertImage")} onMouseDown={(e) => { e.preventDefault(); saveSelection(); imgIn.current?.click(); }}><IcImage size={15} /></button>
           <button title={t("webmail.compose.emoji")} onMouseDown={(e) => { e.preventDefault(); saveSelection(); setEmojiAnchor(emojiAnchor ? null : (e.currentTarget as HTMLElement).getBoundingClientRect()); }}>😊</button>
           <span className="sep" />
@@ -431,10 +489,14 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
           <button title={t("webmail.ai.writeWithAI")} className={aiOpen ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); setAiOpen((v) => !v); }}><IcSparkle size={15} /></button>
         </div>
 
+        {linkAsk && (
+          <ComposePrompt label={t("webmail.compose.linkPrompt")} initial="https://" confirmLabel={t("webmail.compose.insertLink")}
+            onConfirm={insertLink} onCancel={() => { setLinkAsk(false); restoreSelection(); }} />
+        )}
         {emojiAnchor && <EmojiPicker anchor={emojiAnchor} onPick={pickEmoji} onClose={() => setEmojiAnchor(null)} />}
         <input ref={imgIn} type="file" accept="image/*" hidden onChange={(e) => { onImageFile(e.target.files); e.target.value = ""; }} />
 
-        {aiOpen && <AICompose onUse={(text) => { if (editor.current) editor.current.innerText = text; setAiOpen(false); }} onClose={() => setAiOpen(false)} />}
+        {aiOpen && <AICompose onUse={(text) => { if (editor.current) editor.current.innerText = text; markDirty(); setAiOpen(false); }} onClose={() => setAiOpen(false)} />}
 
         <div className="editor" ref={editor} contentEditable suppressContentEditableWarning
           onInput={markDirty} data-ph={t("webmail.compose.body")} />
@@ -475,6 +537,17 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
           </div>
         )}
 
+        {attachAsk && (
+          // Forgotten attachment: confirm inline instead of a native dialog.
+          <div className="bigask">
+            <div className="bigask-txt"><p>{t("webmail.compose.attachWarn")}</p></div>
+            <div className="bigask-actions">
+              <button className="chipbtn" onClick={() => setAttachAsk(null)}>{t("common.cancel")}</button>
+              <button className="send" onClick={() => doSend(attachAsk.sendAt, true)}>{t("webmail.compose.send")}</button>
+            </div>
+          </div>
+        )}
+
         <footer>
           <div className="send-split">
             <button className="send" disabled={sending || !to.length || uploading > 0} onClick={() => doSend()}>
@@ -503,92 +576,16 @@ export function Compose({ service, from, onClose, initial, dockIndex = 0 }: {
                       <button className="tpl-del" title={t("common.delete")} onClick={() => void deleteTemplate(tpl.id)}><IcTrash size={13} /></button>
                     </div>
                   ))}
-                  <button className="tpl-save" onClick={() => void saveAsTemplate()}>{t("webmail.templates.saveCurrent")}</button>
+                  {tplNaming
+                    ? <ComposePrompt label={t("webmail.templates.namePrompt")} confirmLabel={t("common.save")}
+                        onConfirm={(name) => void saveAsTemplate(name)} onCancel={() => setTplNaming(false)} />
+                    : <button className="tpl-save" onClick={() => setTplNaming(true)}>{t("webmail.templates.saveCurrent")}</button>}
                 </div>
               </>
             )}
           </div>
           {err && <span className="err">{err}</span>}
         </footer>
-      </div>
-    </div>
-  );
-}
-
-// Formats the scheduled instant for the toast/label, in the active locale.
-function fmtWhen(d: Date): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d);
-}
-
-// Scheduling menu: useful presets + a custom time. The presets are computed from
-// now (only here, in UI code — no Date restriction). datetime-local returns local time.
-function ScheduleMenu({ onPick, onClose }: { onPick: (d: Date) => void; onClose: () => void }) {
-  const { t } = useTranslation();
-  const [custom, setCustom] = useState("");
-  const now = new Date();
-
-  const atHour = (dayOffset: number, h: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + dayOffset);
-    d.setHours(h, 0, 0, 0);
-    return d;
-  };
-  // Tomorrow 08:00; today/tomorrow 13:00; next Monday 08:00.
-  const tomorrowAm = atHour(1, 8);
-  const laterToday = now.getHours() < 12 ? atHour(0, 13) : atHour(1, 13);
-  const nextMon = (() => { const d = atHour(1, 8); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; })();
-
-  const presets = [
-    { label: t("webmail.compose.schedTomorrowAm"), d: tomorrowAm },
-    { label: t("webmail.compose.schedLater"), d: laterToday },
-    { label: t("webmail.compose.schedNextMon"), d: nextMon },
-  ];
-
-  const pickCustom = () => {
-    const d = new Date(custom);
-    if (isNaN(d.getTime()) || d.getTime() <= Date.now()) return;
-    onPick(d);
-  };
-
-  return (
-    <>
-      <div className="sched-backdrop" onClick={onClose} />
-      <div className="sched-menu">
-        <div className="sched-head"><IcCalendar size={15} /> {t("webmail.compose.scheduleSend")}</div>
-        {presets.map((p) => (
-          <button key={p.label} className="sched-opt" onClick={() => onPick(p.d)}>
-            <span>{p.label}</span><small>{fmtWhen(p.d)}</small>
-          </button>
-        ))}
-        <div className="sched-custom">
-          <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} />
-          <button className="chipbtn" disabled={!custom} onClick={pickCustom}>{t("webmail.compose.schedPick")}</button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-// Inline "Write with AI" panel: generates the body from scratch based on an instruction.
-function AICompose({ onUse, onClose }: { onUse: (text: string) => void; onClose: () => void }) {
-  const { t } = useTranslation();
-  const [instruction, setInstruction] = useState("");
-  const gen = useMutation({
-    mutationFn: (tone: string) => backend.draft("", instruction, tone),
-    onSuccess: (r) => onUse(r.draft),
-    onError: (e) => toast((e as Error).message),
-  });
-  return (
-    <div className="cmp-ai">
-      <div className="cmp-ai-row">
-        <IcSparkle size={15} />
-        <input autoFocus value={instruction} placeholder={t("webmail.ai.composePlaceholder")}
-          onChange={(e) => setInstruction(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && instruction.trim()) gen.mutate("neutro"); }} />
-        <button className="chipbtn" disabled={!instruction.trim() || gen.isPending} onClick={() => gen.mutate("neutro")}>
-          {gen.isPending ? <Spinner size={14} /> : t("webmail.ai.generate")}
-        </button>
-        <button className="ib" title={t("common.close")} onClick={onClose}><IcX size={14} /></button>
       </div>
     </div>
   );

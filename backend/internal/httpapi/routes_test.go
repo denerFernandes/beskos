@@ -35,6 +35,8 @@ func TestRoutesRegistered(t *testing.T) {
 		"GET /api/healthz", "GET /api/readyz",
 		// Email aliases (the case that motivated the test).
 		"GET /api/aliases", "POST /api/aliases", "DELETE /api/aliases/{id}", "GET /api/me/addresses",
+		// The forced change on first access: without it a flagged person is locked out entirely.
+		"POST /api/me/password/first",
 	}
 	for _, w := range want {
 		if !got[w] {

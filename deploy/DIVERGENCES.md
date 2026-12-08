@@ -391,6 +391,52 @@ As long as it sits there, with comments saying "uncomment for production", it wi
 whoever reads it — which is exactly what happened, and led to planning a migration that wasn't
 actually needed.
 
+## Daily sending limit: mail the server sends on its own, counted from SES (2026-12-08)
+
+The plan's daily limit counts recipients in `tenant_mail_sent`, incremented only by the paths we
+control (JMAP proxy, outbox worker, assistant). Stalwart also sends on its own: Sieve `redirect`,
+vacation replies, and SMTP submission from external clients. None of that passes through our code.
+
+**What runs:** the worker's send-counter sync (`backend/cmd/worker/sendsync.go`), every
+`SES_SEND_SYNC_INTERVAL` (default `1h`, minimum `5m`). For each tenant it reads today's VDM `SEND`
+metric for every domain's configuration set (`ses.TenantName(domain)`) with `BatchGetMetricData`,
+ten queries per request, sums them per tenant, and raises the counter to at least that sum
+(`RaiseMailSent`: `GREATEST`-style, never a sum, so mail our paths already counted is not counted
+twice). It is off when SES is not configured (no `SES_REGION`/AWS keys) and says so once at start.
+
+**What is counted, and what is not:**
+- Unit: per the SES API reference (`BatchGetMetricDataQuery`) and the VDM dashboard guide, VDM
+  counts only messages with exactly one recipient. A message relayed with several recipients in one
+  SMTP transaction counts zero. The SES figure is therefore a lower bound in recipients; the counter
+  never goes down, so the worst case is undercounting server-originated mail.
+- Day: SES only answers whole UTC days (a partial-day interval returns HTTP 400, found by the
+  reputation sentinel), so the job asks for today's UTC midnight to tomorrow's. The counter's day is
+  Postgres `current_date`, UTC in our deployment (no `TZ`/`PGTZ` set on the container). A pass where
+  the two dates differ is skipped and logged; the raise itself is a no-op once the day has turned.
+- Lag: VDM data appears within minutes of sending; a late data point is picked up on the next pass.
+  Between passes, server-originated mail is not counted.
+- No hard stop: past the limit, our own paths refuse to send. Mail the server sends on its own keeps
+  leaving; pausing the configuration set was deliberately not done.
+- A domain without a configuration set is logged once by name and not measured
+  (`ses-tenants -create` repairs it).
+
+**Unverified, to check in production:**
+1. That a future `EndDate` (tomorrow's midnight) is accepted and returns today's partial total. If
+   SES refuses it, every pass fails and the job escalates (`send-sync: FAILING`).
+2. Attribution. SES applies the configuration set attached to the domain identity as its default
+   (`SetIdentityConfigurationSet`); no `X-SES-CONFIGURATION-SET` header is added, and the
+   `X-SES-TENANT` header from the system Sieve script only selects the SES tenant, not the set, and
+   may not run for server-generated mail. SES documents the default set as applied to mail "sent
+   from the identity" without saying, for SMTP, whether that is the envelope sender or the `From`
+   header. Consequently: SMTP submission from a tenant's own client (both in the tenant's domain) is
+   covered; a vacation reply (`From` in the tenant's domain, null envelope sender `<>`) is covered
+   only if SES matches on `From`; a Sieve redirect (original external `From`, envelope sender
+   rewritten by SRS, possibly to the server's own domain) is covered only if the rewritten sender is
+   in the tenant's domain. The Stalwart relay settings live in its registry, not in this repository.
+3. The metric's unit (above): verify by comparing one tenant's SES figure with our counter after an
+   hour of single-recipient sends, and by sending a redirect-rule message and finding it under the
+   tenant's configuration set in the VDM dashboard.
+
 
 ## How to reproduce / re-verify
 Test container: `docker run -d --name beskos-sw-probe -e STALWART_RECOVERY_ADMIN='admin:probe-secret' -p 18080:8080 stalwartlabs/stalwart:v0.16.4`

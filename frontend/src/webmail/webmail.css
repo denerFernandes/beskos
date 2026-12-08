@@ -686,6 +686,11 @@
 .wm .rcpt-chip{display:inline-flex;align-items:center;gap:5px;background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:2px 4px 2px 10px;font-size:12.5px;}
 .wm .rcpt-chip button{border:none;background:none;color:var(--faint);cursor:pointer;font-size:12px;padding:0 3px;}
 .wm .rcpt-chip button:hover{color:var(--ink);}
+.wm .rcpt-chip.bad{border-color:var(--danger,#b44d3a);color:var(--danger,#b44d3a);background:color-mix(in srgb, var(--danger,#b44d3a) 8%, transparent);}
+.wm .cmp-prompt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--surface-2);}
+.wm .cmp-prompt input{flex:1;min-width:140px;border:1px solid var(--border);border-radius:9px;padding:7px 10px;background:var(--paper);color:var(--ink);font:inherit;outline:none;}
+.wm .cmp-prompt .send{padding:7px 14px;}
+.wm .tpl-menu .cmp-prompt{border-bottom:none;padding:6px;border-radius:8px;}
 .wm .rcpt-in{position:relative;flex:1;min-width:140px;}
 .wm .rcpt-in>input{width:100%;border:none;background:none;outline:none;color:var(--ink);font:inherit;padding:5px 2px;}
 .wm .rcpt-sugg{position:absolute;top:100%;inset-inline-start:0;inset-inline-end:0;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);margin-top:4px;overflow:hidden;}
@@ -1071,6 +1076,8 @@
 .wm .md-rsvp.pending{color:var(--faint);}
 .wm .md-notif{font-size:10.5px;color:var(--faint);border:1px solid var(--border);border-radius:20px;padding:2px 7px;}
 .wm .md-notif.on{color:var(--blue);border-color:var(--blue);}
+.wm .md-copy{margin-right:auto;border:none;background:none;color:var(--muted);font:inherit;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;}
+.wm .md-copy:hover{color:var(--accent);}
 .wm .fx-upload{width:44px;height:40px;border-radius:9px;border:1px dashed rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;display:grid;place-items:center;}
 .wm .fx-upload:hover{background:rgba(255,255,255,.14);}
 /* Record button */
@@ -2426,6 +2433,7 @@
 .wm .sched-who b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .wm .sched-who small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .wm .sched-when{display:inline-flex;align-items:center;gap:4px;}
+.wm .sched-who small.sched-fail{color:var(--danger,#c96c53);white-space:normal;}
 /* Bot/integration messages */
 .wm .av.bot-av{background:var(--accent-solid);color:var(--on-accent);border-radius:6px;}
 .wm .bot-badge{font-size:10px;font-weight:700;letter-spacing:.3px;color:var(--accent-ink);background:var(--accent-tint);border-radius:4px;padding:0 4px;margin-inline-start:5px;vertical-align:middle;}

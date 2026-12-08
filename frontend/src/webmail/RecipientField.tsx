@@ -6,13 +6,15 @@ import { toast } from "./toast";
 import { hueFor } from "./util";
 import { Avatar } from "./Avatar";
 import { IcUsers } from "../panel/icons";
+import { isIncomplete, isValidAddress, parseRecipients } from "./recipients";
 
 // Recipient field as chips with contact autocomplete. Reused by To/Cc/Bcc.
 // Contact groups appear as distribution lists: picking one expands to all the emails.
-export function RecipientField({ label, value, onChange, contacts, groups, autoFocus }: {
+export function RecipientField({ label, value, onChange, onNames, contacts, groups, autoFocus }: {
   label: string;
   value: string[];
   onChange: (v: string[]) => void;
+  onNames?: (names: Record<string, string>) => void; // display names found in typed/pasted `Name <addr>` text, by lowercase address
   contacts: Contact[];
   groups?: ContactGroup[];
   autoFocus?: boolean;
@@ -47,7 +49,18 @@ export function RecipientField({ label, value, onChange, contacts, groups, autoF
     : [];
   const groupSuggestions = q ? (groups ?? []).filter((g) => g.name.toLowerCase().includes(q)).slice(0, 4) : [];
 
-  const add = (email: string) => { const e = email.trim().replace(/[,;]$/, ""); if (e && !value.includes(e)) onChange([...value, e]); setInput(""); };
+  // Adds one or several recipients from typed or pasted text: split, parsed, de-duplicated.
+  // Entries that are not valid addresses still become chips (marked), so nothing typed is lost
+  // silently; the composer refuses to send while one remains.
+  const add = (text: string) => {
+    const parsed = parseRecipients(text);
+    const have = new Set(value.map((e) => e.toLowerCase()));
+    const fresh = parsed.filter((r) => !have.has(r.email.toLowerCase()));
+    if (fresh.length) onChange([...value, ...fresh.map((r) => r.email)]);
+    const names = Object.fromEntries(parsed.filter((r) => r.name).map((r) => [r.email.toLowerCase(), r.name!]));
+    if (onNames && Object.keys(names).length) onNames(names);
+    setInput("");
+  };
   // Distribution list: fetches the group's emails and adds the ones not already present.
   const addGroup = async (g: ContactGroup) => {
     setInput("");
@@ -60,7 +73,9 @@ export function RecipientField({ label, value, onChange, contacts, groups, autoF
     } catch (e) { toast((e as Error).message); }
   };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if ((e.key === "Enter" || e.key === "," || e.key === ";") && input.trim()) { e.preventDefault(); add(input); }
+    // A comma inside an open quote or angle bracket belongs to the display name being typed.
+    const separator = e.key === "Enter" || ((e.key === "," || e.key === ";") && !isIncomplete(input));
+    if (separator && input.trim()) { e.preventDefault(); add(input); }
     else if (e.key === "Backspace" && !input && value.length) onChange(value.slice(0, -1));
   };
 
@@ -69,10 +84,16 @@ export function RecipientField({ label, value, onChange, contacts, groups, autoF
       <label>{label}</label>
       <div className="rcpt-box">
         {value.map((e) => (
-          <span key={e} className="rcpt-chip">{e}<button type="button" title={t("common.remove")} onClick={() => onChange(value.filter((x) => x !== e))}>✕</button></span>
+          <span key={e} className={"rcpt-chip" + (isValidAddress(e) ? "" : " bad")} title={isValidAddress(e) ? undefined : t("webmail.compose.invalidRecipient", { address: e })}>{e}<button type="button" title={t("common.remove")} onClick={() => onChange(value.filter((x) => x !== e))}>✕</button></span>
         ))}
         <div className="rcpt-in">
           <input value={input} autoFocus={autoFocus} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
+            onPaste={(ev) => {
+              const text = ev.clipboardData.getData("text");
+              if (!/[,;\n\r]|<.*>/.test(text)) return; // a single plain address pastes as ordinary text
+              ev.preventDefault();
+              add(input + text);
+            }}
             onBlur={() => input.trim() && add(input)} placeholder={t("webmail.compose.recipientPh")} />
           {(suggestions.length > 0 || groupSuggestions.length > 0) && (
             <div className="rcpt-sugg">

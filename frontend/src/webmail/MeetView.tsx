@@ -8,7 +8,8 @@ import { InviteePicker, type Invitee } from "./InviteePicker";
 import { openRoom } from "./MeetRoom";
 import { toast } from "./toast";
 import { MeetAgenda, useAgendaNav, agendaLabel } from "./MeetAgenda";
-import { IcVideo, IcPlus, IcCalendar, IcCheck, IcX, IcUsers, IcList, IcDownload, IcTrash, IcChevron } from "../panel/icons";
+import { IcVideo, IcPlus, IcCalendar, IcCheck, IcX, IcUsers, IcList, IcDownload, IcTrash, IcChevron, IcLink } from "../panel/icons";
+import { publicUrl } from "../apiBase";
 
 // Meet: home with upcoming meetings (scheduled/invited) and past ones (duration/date), RSVP and
 // scheduling. The call uses LiveKit's ready-made component (grid/mute/camera/screen/leave).
@@ -211,7 +212,7 @@ export function MeetView({ roomParam, meetingParam }: {
           </div>
         </div>
         <div className="mc-actions">
-          {!past && <button className="mc-join" onClick={onJoin}><IcVideo size={15} /> {t("meet.enter")}</button>}
+          {!past && m.status !== "canceled" && <button className="mc-join" onClick={onJoin}><IcVideo size={15} /> {t("meet.enter")}</button>}
           {!past && !m.is_owner && <RsvpButtons m={m} />}
           {!past && m.is_owner && m.scheduled_start && <button className="mc-cancel" onClick={() => setEditMeeting(m)}>{t("meet.edit")}</button>}
           {!past && m.is_owner && <button className="mc-cancel" onClick={() => cancel.mutate()}>{t("meet.cancel")}</button>}
@@ -255,9 +256,13 @@ export function MeetView({ roomParam, meetingParam }: {
             ))}
           </div>
           <footer>
-            {m.is_owner && <button className="mc-cancel" onClick={() => cancel.mutate()}>{t("meet.cancel")}</button>}
+            {m.status !== "canceled" && <CopyGuestLink room={m.room} />}
+            {m.is_owner && m.status !== "canceled" && <button className="mc-cancel" onClick={() => cancel.mutate()}>{t("meet.cancel")}</button>}
             {!m.is_owner && <RsvpButtons m={m} />}
-            <button className="add" onClick={onJoin}>{t("meet.enter")}</button>
+            {/* A canceled meeting is not a room: the server refuses the join for everyone. */}
+            {m.status === "canceled"
+              ? <span className="md-rsvp declined">{t("meet.canceled")}</span>
+              : <button className="add" onClick={onJoin}>{t("meet.enter")}</button>}
           </footer>
         </div>
       </div>
@@ -267,6 +272,18 @@ export function MeetView({ roomParam, meetingParam }: {
 
 
 
+// The guest link (/j/<room>) of a scheduled meeting: it joins without an account, so it is the
+// address to send to people outside the organization. The meeting sheet's own URL is not.
+function CopyGuestLink({ room }: { room: string }) {
+  const { t } = useTranslation();
+  const link = publicUrl(`/j/${encodeURIComponent(room)}`);
+  return (
+    <button className="md-copy" title={link}
+      onClick={() => { void navigator.clipboard?.writeText(link); toast(t("meet.linkCopied")); }}>
+      <IcLink size={14} /> {t("meet.copyLink")}
+    </button>
+  );
+}
 
 function PlayModal({ rc, onClose }: { rc: Recording; onClose: () => void }) {
   const { t } = useTranslation();

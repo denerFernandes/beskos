@@ -77,10 +77,10 @@ type recordingMailBox struct {
 }
 
 func (b recordingMailBox) SendEmail(ctx context.Context, d mailbox.Draft) (string, error) {
-	// The plan's daily send limit also applies to the assistant.
+	// The same refusal as every other send path: the account gate, then the plan's daily limit.
 	rcpts := len(d.To) + len(d.Cc)
-	if !b.s.mailSendAllowed(ctx, b.id.TenantID, rcpts) {
-		return "", fmt.Errorf("daily send limit reached for this plan")
+	if _, code, ok := b.s.sendRefusal(ctx, b.id.TenantID, rcpts); !ok {
+		return "", fmt.Errorf("sending refused: %s", code)
 	}
 	emailID, err := b.MailBox.SendEmail(ctx, d)
 	if err == nil {

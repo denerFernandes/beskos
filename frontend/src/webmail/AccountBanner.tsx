@@ -12,7 +12,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { Link } from "react-router-dom";
+import { api, hasPerm } from "../api";
 
 export function AccountBanner() {
   const { t } = useTranslation();
@@ -23,7 +24,7 @@ export function AccountBanner() {
   if (me.domain && !me.domain.published) {
     return (
       <Bar tone="danger" text={t("accountBanner.domainUnpublished", { domain: me.domain.domain })}
-        actionLabel={t("accountBanner.domainAction")} href="/panel/domains" />
+        actionLabel={hasPerm(me, "domains.view") ? t("accountBanner.domainAction") : undefined} href="/mail/admin/domains" />
     );
   }
 
@@ -35,13 +36,13 @@ export function AccountBanner() {
   switch (a.state) {
     case "ending":
       return <Bar tone="warn" text={t("accountBanner.trialEnding", { count: days })}
-        actionLabel={t("accountBanner.payAction")} href="/panel/billing" />;
+        actionLabel={hasPerm(me, "billing.manage") ? t("accountBanner.payAction") : undefined} href="/mail/admin/billing" />;
     case "past_due":
       return <Bar tone="warn" text={t("accountBanner.pastDue")}
-        actionLabel={t("accountBanner.payAction")} href="/panel/billing" />;
+        actionLabel={hasPerm(me, "billing.manage") ? t("accountBanner.payAction") : undefined} href="/mail/admin/billing" />;
     case "send_blocked":
       return <Bar tone="danger" text={t("accountBanner.sendBlocked", { count: days })}
-        actionLabel={t("accountBanner.payAction")} href="/panel/billing" />;
+        actionLabel={hasPerm(me, "billing.manage") ? t("accountBanner.payAction") : undefined} href="/mail/admin/billing" />;
     default:
       // "locked" never reaches here: the server has already ended the session and the app is back
       // at the sign-in screen by the time this would render.
@@ -50,12 +51,12 @@ export function AccountBanner() {
 }
 
 function Bar({ tone, text, actionLabel, href }: {
-  tone: "warn" | "danger"; text: string; actionLabel: string; href: string;
+  tone: "warn" | "danger"; text: string; actionLabel?: string; href: string;
 }) {
   return (
     <div className={`acct-bar ${tone}`} role="status">
       <span>{text}</span>
-      <a href={href}>{actionLabel}</a>
+      {actionLabel && <Link to={href}>{actionLabel}</Link>}
     </div>
   );
 }
@@ -71,11 +72,12 @@ export function MailOrDomainNotice({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false }).data;
   if (!me?.domain || me.domain.published) return <>{children}</>;
+  const canPublish = hasPerm(me, "domains.view");
   return (
     <div className="wm-blocked">
       <h2>{t("accountBanner.mailBlockedTitle")}</h2>
       <p>{t("accountBanner.mailBlockedBody", { domain: me.domain.domain })}</p>
-      <a className="wm-blocked-cta" href="/panel/domains">{t("accountBanner.domainAction")}</a>
+      {canPublish && <Link className="wm-blocked-cta" to="/mail/admin/domains">{t("accountBanner.domainAction")}</Link>}
     </div>
   );
 }

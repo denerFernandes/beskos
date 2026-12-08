@@ -1,10 +1,25 @@
 // Webmail operations on top of JmapClient. Payloads per DIVERGENCES §D7 (tested).
 import { JmapClient, USING_MAIL, USING_SEND } from "./client";
-import type { Mailbox, EmailSummary, EmailFull, EmailPage, SendDraft, UploadedBlob } from "./types";
+import type { Mailbox, EmailAddress, EmailSummary, EmailFull, EmailPage, SendDraft, UploadedBlob } from "./types";
 import { SieveApi } from "./sieve";
+import { buildEmail } from "./buildEmail";
+import { listIdentities, resolveIdentityId, type Identity } from "./identity";
+import { chunk, conversationMembers, maxObjects, runChunked, type RowRef, type ThreadRef } from "./mailBatch";
 
 export class MailService {
   constructor(private c: JmapClient, private accountId: string) {}
+
+  // Session capabilities, fetched once: they carry maxObjectsInSet / maxObjectsInGet. A failed
+  // fetch is not cached, and the limits fall back to DEFAULT_MAX_OBJECTS meanwhile.
+  private caps?: Promise<Record<string, unknown>>;
+  private async limit(name: "maxObjectsInSet" | "maxObjectsInGet"): Promise<number> {
+    if (!this.caps) {
+      this.caps = this.c.session().then((s) => s.capabilities);
+      this.caps.catch(() => { this.caps = undefined; });
+    }
+    try { return maxObjects(await this.caps, name); }
+    catch { return maxObjects(undefined, name); }
+  }
 
   // rules returns this account's Sieve API. Kept behind the service instead of exposing the raw
   // client: whoever needs rules asks for rules, not an open door to the whole of JMAP.
@@ -178,7 +193,7 @@ export class MailService {
     };
   }
 
-  private static readonly FULL_PROPS = ["id", "threadId", "messageId", "from", "to", "cc", "replyTo", "subject",
+  private static readonly FULL_PROPS = ["id", "threadId", "messageId", "from", "to", "cc", "bcc", "replyTo", "subject",
     "inReplyTo", "references",
     "receivedAt", "sentAt", "preview", "hasAttachment", "keywords", "bodyValues", "textBody",
     "htmlBody", "attachments"];
@@ -233,9 +248,7 @@ export class MailService {
   }
 
   async markRead(id: string, read: boolean): Promise<void> {
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, update: { [id]: { "keywords/$seen": read ? true : null } } }, "0"],
-    ]);
+    await this.markReadMany([id], read);
   }
 
   // markThreadRead marks the WHOLE conversation as read. Opening a conversation shows all of it,
@@ -254,9 +267,7 @@ export class MailService {
   // Star/unstar. Just a mark ($flagged, the same one IMAP and Sieve use), so it doesn't touch the
   // folder: the message stays where it is and starts also showing up in Starred.
   async setStarred(id: string, starred: boolean): Promise<void> {
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, update: { [id]: { "keywords/$flagged": starred ? true : null } } }, "0"],
-    ]);
+    await this.setStarredMany([id], starred);
   }
 
   // Labels: applied as a JMAP keyword (the name/color catalog lives in our own API). Like
@@ -275,49 +286,73 @@ export class MailService {
   // Moves the email to a folder (replaces membership → removes it from the others). Used by
   // "mark as spam" / "not spam" and archiving. Clears the $junk keyword according to the destination.
   async moveTo(id: string, mailboxId: string, junk?: boolean): Promise<void> {
-    const patch: Record<string, unknown> = { mailboxIds: { [mailboxId]: true } };
-    if (junk !== undefined) patch["keywords/$junk"] = junk ? true : null;
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, update: { [id]: patch } }, "0"],
-    ]);
+    await this.moveMany([id], mailboxId, junk);
   }
 
   // --- BATCH operations ---
-  // A single Email/set accepts many ids at once: moving/marking/deleting 50 messages is ONE
-  // request, not 50. Fewer round trips, and the server applies everything atomically.
+  // One Email/set carries many ids, in chunks of the server's maxObjectsInSet. Every method
+  // throws MailActionError when the server refuses any id (notUpdated / notDestroyed), so the
+  // caller never reports success for a stale or rejected message.
+
+  private async updateMany(ids: string[], patch: Record<string, unknown>): Promise<void> {
+    if (!ids.length) return;
+    await runChunked(ids, await this.limit("maxObjectsInSet"), "update", async (part) => {
+      const [r] = await this.c.request(USING_MAIL, [
+        ["Email/set", { accountId: this.accountId, update: Object.fromEntries(part.map((id) => [id, patch])) }, "0"],
+      ]);
+      return r;
+    });
+  }
 
   async moveMany(ids: string[], mailboxId: string, junk?: boolean): Promise<void> {
-    if (!ids.length) return;
     const patch: Record<string, unknown> = { mailboxIds: { [mailboxId]: true } };
     if (junk !== undefined) patch["keywords/$junk"] = junk ? true : null;
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, update: Object.fromEntries(ids.map((id) => [id, patch])) }, "0"],
-    ]);
+    await this.updateMany(ids, patch);
   }
 
   async markReadMany(ids: string[], read: boolean): Promise<void> {
-    if (!ids.length) return;
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId,
-        update: Object.fromEntries(ids.map((id) => [id, { "keywords/$seen": read ? true : null }])) }, "0"],
-    ]);
+    await this.updateMany(ids, { "keywords/$seen": read ? true : null });
   }
 
   async setStarredMany(ids: string[], starred: boolean): Promise<void> {
-    if (!ids.length) return;
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId,
-        update: Object.fromEntries(ids.map((id) => [id, { "keywords/$flagged": starred ? true : null }])) }, "0"],
-    ]);
+    await this.updateMany(ids, { "keywords/$flagged": starred ? true : null });
   }
 
   // deleteMany deletes PERMANENTLY (destroy). Used only when already in Trash/Spam -- everywhere
   // else, "delete" means moving to Trash, which can be undone.
   async deleteMany(ids: string[]): Promise<void> {
     if (!ids.length) return;
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, destroy: ids }, "0"],
-    ]);
+    await runChunked(ids, await this.limit("maxObjectsInSet"), "destroy", async (part) => {
+      const [r] = await this.c.request(USING_MAIL, [
+        ["Email/set", { accountId: this.accountId, destroy: part }, "0"],
+      ]);
+      return r;
+    });
+  }
+
+  // conversationIds expands list rows (each the representative message of a conversation) into
+  // every message of those conversations that is in `folderId` -- or, without a folder (search),
+  // in the row message's own folders. Two round trips whatever the number of rows: the threads,
+  // then the folders of their messages, each in chunks of maxObjectsInGet.
+  async conversationIds(rowIds: string[], folderId: string | null): Promise<string[]> {
+    if (!rowIds.length) return [];
+    const max = await this.limit("maxObjectsInGet");
+    const rowChunks = chunk(rowIds, max);
+    const first = await this.c.request(USING_MAIL, rowChunks.flatMap((part, i) => [
+      ["Email/get", { accountId: this.accountId, ids: part, properties: ["id", "threadId"] }, `e${i}`],
+      ["Thread/get", { accountId: this.accountId, "#ids": { resultOf: `e${i}`, name: "Email/get", path: "/list/*/threadId" } }, `t${i}`],
+    ] as [string, Record<string, unknown>, string][]));
+    const rows = first.filter((_, i) => i % 2 === 0).flatMap((r) => (r.list as RowRef[]) ?? []);
+    const threads = first.filter((_, i) => i % 2 === 1).flatMap((r) => (r.list as ThreadRef[]) ?? []);
+    const memberIds = [...new Set([...rowIds, ...threads.flatMap((th) => th.emailIds)])];
+    const second = await this.c.request(USING_MAIL, chunk(memberIds, max).map((part, i) => (
+      ["Email/get", { accountId: this.accountId, ids: part, properties: ["id", "mailboxIds"] }, `m${i}`]
+    ) as [string, Record<string, unknown>, string]));
+    const mailboxesOf = new Map(second.flatMap((r) => (r.list as { id: string; mailboxIds: Record<string, boolean> }[]) ?? [])
+      .map((e) => [e.id, e.mailboxIds ?? {}]));
+    // A row the server no longer knows stays in the result: acting on it then fails visibly.
+    const known = new Set(rows.map((r) => r.id));
+    return conversationMembers([...rows, ...rowIds.filter((id) => !known.has(id)).map((id) => ({ id }))], threads, mailboxesOf, folderId);
   }
 
   // allIds returns ALL ids in the folder -- for "select all N", not just the visible page.
@@ -423,46 +458,10 @@ export class MailService {
     return { blobId: meta.blobId, type: file.type || meta.type || "application/octet-stream", name: file.name, size: file.size };
   }
 
-  // Builds the Email object from the draft. The body is the "content" (text/plain, or
-  // multipart/alternative text+html when there's HTML); with attachments, it's wrapped in multipart/mixed.
-  private buildEmail(draft: SendDraft, draftsId: string): Record<string, unknown> {
-    const atts = draft.attachments ?? [];
-    const email: Record<string, unknown> = {
-      mailboxIds: { [draftsId]: true },
-      keywords: { $draft: true },
-      from: [draft.from],
-      to: draft.to,
-      subject: draft.subject,
-    };
-    if (draft.cc?.length) email.cc = draft.cc;
-    if (draft.bcc?.length) email.bcc = draft.bcc;
-    if (draft.inReplyTo?.length) email.inReplyTo = draft.inReplyTo;
-    if (draft.references?.length) email.references = draft.references;
-
-    const hasHtml = !!draft.htmlBody;
-    const bodyValues: Record<string, { value: string }> = { p1: { value: draft.textBody } };
-    if (hasHtml) bodyValues.p2 = { value: draft.htmlBody! };
-    // The email's "content": text only, or a text+HTML alternative (the client picks what to render).
-    const content = hasHtml
-      ? { type: "multipart/alternative", subParts: [{ type: "text/plain", partId: "p1" }, { type: "text/html", partId: "p2" }] }
-      : { type: "text/plain", partId: "p1" };
-
-    if (!atts.length) {
-      email.bodyStructure = content;
-    } else {
-      email.bodyStructure = {
-        type: "multipart/mixed",
-        subParts: [content, ...atts.map((a) => ({ blobId: a.blobId, type: a.type, name: a.name, disposition: "attachment" }))],
-      };
-    }
-    email.bodyValues = bodyValues;
-    return email;
-  }
-
   // Saves/updates a draft in the Drafts folder. Returns the draft's id.
   async saveDraft(draft: SendDraft, existingId?: string): Promise<string> {
     const draftsId = await this.draftsMailboxId();
-    const email = this.buildEmail(draft, draftsId);
+    const email = buildEmail(draft, draftsId);
     if (existingId) {
       // Recreates it (an Email's content is immutable): destroys the old one and creates the new
       // one, atomically in the same /set.
@@ -481,26 +480,16 @@ export class MailService {
     return created["d"].id;
   }
 
-  // Sending identities ("From:" addresses the account can use — the primary one + aliases). The
-  // server populates them from the account's addresses; the UI offers a choice when there's more than one.
-  async identities(): Promise<{ id: string; email: string; name: string }[]> {
-    const [r] = await this.c.request(USING_SEND, [
-      ["Identity/get", { accountId: this.accountId, ids: null }, "0"],
-    ]);
-    return ((r.list as { id: string; email?: string; name?: string }[]) ?? [])
-      .map((i) => ({ id: i.id, email: i.email ?? "", name: i.name ?? "" }));
+  // Sending identities ("From:" addresses the account can use -- the primary one + aliases).
+  async identities(): Promise<Identity[]> {
+    return listIdentities(this.c, this.accountId);
   }
 
-  // identityId picks the identity whose email matches the requested "From:" (so the Identity and
-  // the envelope line up); with no match, falls back to the first one.
-  private async identityId(fromEmail?: string): Promise<string> {
-    const list = await this.identities();
-    if (!list.length) throw new Error("no sending identity available");
-    if (fromEmail) {
-      const m = list.find((i) => i.email.toLowerCase() === fromEmail.toLowerCase());
-      if (m) return m.id;
-    }
-    return list[0].id;
+  // identityId returns the identity matching the requested From, creating it for an address the
+  // account holds but has no identity for yet (an alias added later). Throws IdentityError when
+  // the server refuses; never substitutes another identity.
+  private identityId(from: EmailAddress): Promise<string> {
+    return resolveIdentityId(this.c, this.accountId, from.email, from.name);
   }
 
   private async draftsMailboxId(): Promise<string> {
@@ -520,11 +509,11 @@ export class MailService {
   // the worker via JMAP -- so this does NOT submit here. Returns the email's id, the identity, and
   // the envelope.
   async prepareOutbox(draft: SendDraft, draftId?: string): Promise<{ emailId: string; identityId: string; from: string; rcpts: string[] }> {
-    const [identityId, draftsId] = await Promise.all([this.identityId(draft.from.email), this.draftsMailboxId()]);
+    const [identityId, draftsId] = await Promise.all([this.identityId(draft.from), this.draftsMailboxId()]);
     const [r] = await this.c.request(USING_SEND, [
       ["Email/set", {
         accountId: this.accountId,
-        create: { draft: this.buildEmail(draft, draftsId) },
+        create: { draft: buildEmail(draft, draftsId) },
         ...(draftId ? { destroy: [draftId] } : {}),
       }, "c1"],
     ]);
@@ -542,7 +531,7 @@ export class MailService {
   // draftId optional: an existing draft to destroy along with it (avoids a duplicate in Drafts).
   async send(draft: SendDraft, draftId?: string, sendAt?: Date): Promise<void> {
     const [identityId, draftsId, sentId] = await Promise.all([
-      this.identityId(draft.from.email),
+      this.identityId(draft.from),
       this.draftsMailboxId(),
       this.sentMailboxId(),
     ]);
@@ -553,7 +542,7 @@ export class MailService {
     const responses = await this.c.request(USING_SEND, [
       ["Email/set", {
         accountId: this.accountId,
-        create: { draft: this.buildEmail(draft, draftsId) },
+        create: { draft: buildEmail(draft, draftsId) },
         ...(draftId ? { destroy: [draftId] } : {}),
       }, "c1"],
       ["EmailSubmission/set", {

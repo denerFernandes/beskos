@@ -100,8 +100,13 @@ func (u *UserClient) inboxID(ctx context.Context, acc string) (string, error) {
 
 // jmap makes a /jmap/ call and returns the arguments of each methodResponse (in order).
 func (u *UserClient) jmap(ctx context.Context, calls []any) ([]json.RawMessage, error) {
+	return u.jmapUsing(ctx, []string{"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"}, calls)
+}
+
+// jmapUsing is jmap with an explicit capability list (e.g. submission for Identity methods).
+func (u *UserClient) jmapUsing(ctx context.Context, using []string, calls []any) ([]json.RawMessage, error) {
 	raw, err := u.do(ctx, "/jmap/", map[string]any{
-		"using":       []string{"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"},
+		"using":       using,
 		"methodCalls": calls,
 	})
 	if err != nil {
@@ -246,24 +251,4 @@ func (u *UserClient) SubmitEmail(ctx context.Context, emailID, identityID, from 
 		return fmt.Errorf("jmap user: submission rejected: %s", responses[0][1])
 	}
 	return nil
-}
-
-// MoveToInbox returns the message to the Inbox (mailboxIds = {inbox: true}). Idempotent: if the
-// e-mail no longer exists, Email/set just ignores it (notUpdated), with no error for the worker.
-func (u *UserClient) MoveToInbox(ctx context.Context, emailID string) error {
-	acc, err := u.accountID(ctx)
-	if err != nil {
-		return err
-	}
-	inbox, err := u.inboxID(ctx, acc)
-	if err != nil {
-		return err
-	}
-	_, err = u.jmap(ctx, []any{
-		[]any{"Email/set", map[string]any{
-			"accountId": acc,
-			"update":    map[string]any{emailID: map[string]any{"mailboxIds": map[string]any{inbox: true}}},
-		}, "s"},
-	})
-	return err
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // setProductionBase sets every env var validateProduction requires regardless of which
@@ -89,5 +90,28 @@ func TestDevSignupDisabledByDefaultInProduction(t *testing.T) {
 	}
 	if c.DevSignupEnabled {
 		t.Fatal("DevSignupEnabled defaulted to true")
+	}
+}
+
+// The send-counter sync talks to SES on every pass; a typo must fall back to the default instead
+// of zero (a busy loop) or an error at boot, and a tiny value must not hammer the metrics API.
+func TestSESSendSyncInterval(t *testing.T) {
+	cases := map[string]time.Duration{
+		"":     time.Hour,
+		"90m":  90 * time.Minute,
+		"junk": time.Hour,
+		"-1h":  time.Hour,
+		"10s":  5 * time.Minute,
+	}
+	for in, want := range cases {
+		t.Setenv("DATABASE_URL", "postgres://x")
+		t.Setenv("SES_SEND_SYNC_INTERVAL", in)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("%q: Load: %v", in, err)
+		}
+		if c.SESSendSyncInterval != want {
+			t.Errorf("SES_SEND_SYNC_INTERVAL=%q gives %s, want %s", in, c.SESSendSyncInterval, want)
+		}
 	}
 }

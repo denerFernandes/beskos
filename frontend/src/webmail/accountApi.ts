@@ -15,7 +15,8 @@ export interface MailConnection {
   smtp: { host: string; port: number; security: string }[];
   jmap: { url: string }; caldav: { url: string };
 }
-export interface OutboxItem { id: string; email_id: string; from_email: string; rcpts: string[]; subject: string; send_at: string; status: string; created_at: string }
+// status "failed" carries fail_reason, an error code translated as server.<code>.
+export interface OutboxItem { id: string; email_id: string; from_email: string; rcpts: string[]; subject: string; send_at: string; status: "pending" | "failed"; attempts: number; fail_reason: string; created_at: string }
 export interface MailTemplate { id: string; name: string; subject: string; body_html: string; created_at: string; updated_at: string }
 
 export const accountApi = {
@@ -36,15 +37,23 @@ export const accountApi = {
     req<{ status: string }>("/api/me/profile", { method: "PUT", body: JSON.stringify(p) }),
   changeMyPassword: (current: string, newPw: string) =>
     req<{ status: string }>("/api/me/password", { method: "POST", body: JSON.stringify({ current, "new": newPw }) }),
+  // Forced change on first access: no current password, accepted only while the server's flag is set.
+  firstPassword: (newPw: string) =>
+    req<{ status: string }>("/api/me/password/first", { method: "POST", body: JSON.stringify({ "new": newPw }) }),
   setPresence: (presence: "active" | "away" | "dnd") => req<{ presence: string }>("/api/me/presence", { method: "PUT", body: JSON.stringify({ presence }) }),
   // Snooze: records the wake time; the worker returns the message to the inbox (the client already
   // moved it to Snoozed).
   snoozeEmail: (emailId: string, wakeAt: string) => req<{ status: string }>("/api/mail/snooze", { method: "POST", body: JSON.stringify({ email_id: emailId, wake_at: wakeAt }) }),
   // Server-side outbox: schedules the real send (undo-send / scheduled). The worker submits via JMAP.
-  outboxCreate: (b: { email_id: string; identity_id: string; from: string; rcpts: string[]; subject: string; send_at: string }) =>
-    req<{ id: string }>("/api/mail/outbox", { method: "POST", body: JSON.stringify(b) }),
+  // An immediate send passes undo_ms (the server adds it to its own clock); a scheduled one, send_at.
+  outboxCreate: (b: { email_id: string; identity_id: string; from: string; rcpts: string[]; subject: string; send_at?: string; undo_ms?: number }) =>
+    req<{ id: string; send_at: string }>("/api/mail/outbox", { method: "POST", body: JSON.stringify(b) }),
   outboxList: () => req<OutboxItem[]>("/api/mail/outbox"),
+  // Cancels a pending send, or removes a failed one from the list.
   outboxCancel: (id: string) => req<{ status: string }>(`/api/mail/outbox/${id}`, { method: "DELETE" }),
+  // A draft opened for editing: cancels its scheduled send, if any (canceled=true means there was one).
+  outboxReleaseDraft: (emailId: string) =>
+    req<{ canceled: boolean }>("/api/mail/outbox/release", { method: "POST", body: JSON.stringify({ email_id: emailId }) }),
   // Canned responses owned by the user.
   templatesList: () => req<MailTemplate[]>("/api/mail/templates"),
   templateCreate: (b: { name: string; subject: string; body_html: string }) => req<MailTemplate>("/api/mail/templates", { method: "POST", body: JSON.stringify(b) }),

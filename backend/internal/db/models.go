@@ -642,35 +642,36 @@ type MailTemplate struct {
 }
 
 type MailUser struct {
-	ID                uuid.UUID          `json:"id"`
-	TenantID          uuid.UUID          `json:"tenant_id"`
-	Email             string             `json:"email"`
-	Name              string             `json:"name"`
-	Role              string             `json:"role"`
-	StalwartAccountID *string            `json:"stalwart_account_id"`
-	QuotaBytes        int64              `json:"quota_bytes"`
-	CreatedAt         time.Time          `json:"created_at"`
-	PasswordHash      string             `json:"password_hash"`
-	Language          string             `json:"language"`
-	TotpSecret        string             `json:"totp_secret"`
-	MfaTotpEnabled    bool               `json:"mfa_totp_enabled"`
-	Phone             string             `json:"phone"`
-	MfaSmsEnabled     bool               `json:"mfa_sms_enabled"`
-	NotifyEmail       bool               `json:"notify_email"`
-	Settings          []byte             `json:"settings"`
-	StatusEmoji       string             `json:"status_emoji"`
-	StatusText        string             `json:"status_text"`
-	LastTotpStep      int64              `json:"last_totp_step"`
-	JmapCred          string             `json:"jmap_cred"`
-	Presence          string             `json:"presence"`
-	MailSeenAt        pgtype.Timestamptz `json:"mail_seen_at"`
-	JobTitle          string             `json:"job_title"`
-	Avatar            string             `json:"avatar"`
-	Status            string             `json:"status"`
-	DeletedAt         pgtype.Timestamptz `json:"deleted_at"`
-	SuccessorEmail    string             `json:"successor_email"`
-	PurgeWarnedAt     pgtype.Timestamptz `json:"purge_warned_at"`
-	RecoveryEmail     string             `json:"recovery_email"`
+	ID                 uuid.UUID          `json:"id"`
+	TenantID           uuid.UUID          `json:"tenant_id"`
+	Email              string             `json:"email"`
+	Name               string             `json:"name"`
+	Role               string             `json:"role"`
+	StalwartAccountID  *string            `json:"stalwart_account_id"`
+	QuotaBytes         int64              `json:"quota_bytes"`
+	CreatedAt          time.Time          `json:"created_at"`
+	PasswordHash       string             `json:"password_hash"`
+	Language           string             `json:"language"`
+	TotpSecret         string             `json:"totp_secret"`
+	MfaTotpEnabled     bool               `json:"mfa_totp_enabled"`
+	Phone              string             `json:"phone"`
+	MfaSmsEnabled      bool               `json:"mfa_sms_enabled"`
+	NotifyEmail        bool               `json:"notify_email"`
+	Settings           []byte             `json:"settings"`
+	StatusEmoji        string             `json:"status_emoji"`
+	StatusText         string             `json:"status_text"`
+	LastTotpStep       int64              `json:"last_totp_step"`
+	JmapCred           string             `json:"jmap_cred"`
+	Presence           string             `json:"presence"`
+	MailSeenAt         pgtype.Timestamptz `json:"mail_seen_at"`
+	JobTitle           string             `json:"job_title"`
+	Avatar             string             `json:"avatar"`
+	Status             string             `json:"status"`
+	DeletedAt          pgtype.Timestamptz `json:"deleted_at"`
+	SuccessorEmail     string             `json:"successor_email"`
+	PurgeWarnedAt      pgtype.Timestamptz `json:"purge_warned_at"`
+	RecoveryEmail      string             `json:"recovery_email"`
+	MustChangePassword bool               `json:"must_change_password"`
 }
 
 type ManagerAudit struct {
@@ -908,17 +909,20 @@ type Notification struct {
 }
 
 type OutboxEmail struct {
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-	UserID     uuid.UUID `json:"user_id"`
-	EmailID    string    `json:"email_id"`
-	IdentityID string    `json:"identity_id"`
-	FromEmail  string    `json:"from_email"`
-	Rcpts      []string  `json:"rcpts"`
-	Subject    string    `json:"subject"`
-	SendAt     time.Time `json:"send_at"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	EmailID       string             `json:"email_id"`
+	IdentityID    string             `json:"identity_id"`
+	FromEmail     string             `json:"from_email"`
+	Rcpts         []string           `json:"rcpts"`
+	Subject       string             `json:"subject"`
+	SendAt        time.Time          `json:"send_at"`
+	Status        string             `json:"status"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Attempts      int32              `json:"attempts"`
+	NextAttemptAt pgtype.Timestamptz `json:"next_attempt_at"`
+	FailReason    string             `json:"fail_reason"`
 }
 
 type PasswordReset struct {
@@ -1035,13 +1039,16 @@ type Session struct {
 }
 
 type SnoozedEmail struct {
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-	MailUserID uuid.UUID `json:"mail_user_id"`
-	EmailID    string    `json:"email_id"`
-	WakeAt     time.Time `json:"wake_at"`
-	Done       bool      `json:"done"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	MailUserID    uuid.UUID          `json:"mail_user_id"`
+	EmailID       string             `json:"email_id"`
+	WakeAt        time.Time          `json:"wake_at"`
+	Done          bool               `json:"done"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Attempts      int32              `json:"attempts"`
+	NextAttemptAt pgtype.Timestamptz `json:"next_attempt_at"`
+	FailReason    string             `json:"fail_reason"`
 }
 
 type StorageFile struct {

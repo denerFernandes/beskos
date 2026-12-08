@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { MFAGate } from "./MFAGate";
+import { FirstPasswordGate } from "./FirstPasswordGate";
 import { useOverlayOpen } from "./overlay";
 import { ProfileView } from "./ProfileView";
 import { useNavigate, useParams } from "react-router-dom";
@@ -33,7 +34,7 @@ import { NotesView } from "./NotesView";
 import { useChatSocket } from "./useChatSocket";
 import { toastAction } from "./toast";
 import { ChatView } from "./ChatView";
-import { AdminView, useAdminEnabled, useAssistantEnabled, useDisabledApps } from "./AdminView";
+import { AdminView, useAdminEnabled, useAssistantEnabled, useDisabledApps, useOnboardingOwner } from "./AdminView";
 import { SettingsView } from "./SettingsView";
 import { NotificationsBell } from "./NotificationsBell";
 import { AssistantBubble } from "./assistant/AssistantBubble";
@@ -45,9 +46,14 @@ type View = "today" | "mail" | "chat" | "kanban" | "cal" | "files" | "docs" | "c
 const SEARCHABLE: View[] = ["mail", "chat", "kanban", "cal", "files", "docs", "contacts", "meet"];
 const VIEWS: View[] = ["today", "mail", "chat", "kanban", "cal", "files", "docs", "contacts", "meet", "notes", "wiki", "admin", "settings", "profile"];
 
+// A password an administrator chose has to be replaced before the app mounts (FirstPasswordGate).
+export function App({ session }: { session: WebmailSession }) {
+  return <FirstPasswordGate email={session.email} onLogout={session.logout}><AppShell session={session} /></FirstPasswordGate>;
+}
+
 // Mail app shell: top bar + app rail + active view. The active view lives in the URL
 // (/mail/<view>), so links are navigable and reloadable. "Today" is the default.
-export function App({ session }: { session: WebmailSession }) {
+function AppShell({ session }: { session: WebmailSession }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   // 2nd URL segment: room (Meet) or section (Admin). Every menu item lives in the URL —
@@ -155,11 +161,12 @@ export function App({ session }: { session: WebmailSession }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const canAdmin = useAdminEnabled();
+  const isOwner = useOnboardingOwner();
   // First access for someone who just signed up: sets the mailbox password, dresses up the house
-  // (logo and color), and invites the team. Only shown to whoever can do it (the owner) and while
+  // (logo and color), and invites the team. Only shown to the organization owner and while
   // the flag isn't set in settings.
   const [obDone, setObDone] = useState(false);
-  const needsOnboarding = !obDone && settingsQ.isSuccess && settingsQ.data?.general?.onboarded !== true && canAdmin;
+  const needsOnboarding = !obDone && settingsQ.isSuccess && settingsQ.data?.general?.onboarded !== true && isOwner;
   // The AI wrote to the wiki (hub's wiki_page event): if you're NOT in the wiki, offers "Open" in a
   // toast; inside the wiki, WikiView handles it (navigates to the created page / refreshes the open one).
   useChatSocket((ev) => {
@@ -216,6 +223,8 @@ export function App({ session }: { session: WebmailSession }) {
   useJmapPush(session.service, () => {
     void qc.invalidateQueries({ queryKey: ["emails"] });
     void qc.invalidateQueries({ queryKey: ["mailboxes"] });
+    // The open conversation too: a new reply (or one's own, once sent) appears without reopening it.
+    void qc.invalidateQueries({ queryKey: ["thread"] });
     notifyEmail();
   });
   const unreadOf = (kind: string) => items.filter((n) => n.kind === kind && !n.read_at).length;

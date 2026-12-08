@@ -189,6 +189,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"presence":            u.Presence,
 		"disabled_apps":       orEmpty(disabled), // the rail disappears for these; the AI loses their tools
 		"assistant_enabled":   assistantEnabled,
+		// An administrator chose the current password: the app shows only the change screen.
+		"must_change_password": u.MustChangePassword,
 		// The organisation's billing state. Here rather than in a call of its own: the warning banner
 		// has to be on screen at the first render, not a moment later.
 		"account": accountView(s.accountState(r.Context(), u.TenantID)),

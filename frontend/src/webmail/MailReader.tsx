@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MailService } from "../jmap/mail";
-import type { EmailAttachment, EmailFull, EmailAddress, ReplyRef } from "../jmap/types";
+import type { EmailAttachment, EmailFull, EmailAddress, UploadedBlob } from "../jmap/types";
+import type { ComposeInit } from "./Compose";
+import { addressNames, canReplyAll, isOwn, joinEmails, ownAddresses, replyFrom, replyRecipients } from "./replyAddressing";
+import { forwardSubject, replySubject } from "./mailSubject";
 import { backend, contactsApi, settingsApi } from "./backend";
 import { toast } from "./toast";
 import { AiThinking } from "./Spinner";
@@ -27,8 +30,8 @@ export function MailReader({
   locale: string;
   me: string;
   isSpam?: boolean;
-  onReply: (draft: { to?: string; cc?: string; subject?: string; body?: string; bodyHtml?: string } & ReplyRef) => void;
-  onDraftAI: (original: string, reply: { to?: string; cc?: string; subject?: string }) => void;
+  onReply: (draft: ComposeInit) => void;
+  onDraftAI: (original: string, reply: ComposeInit) => void;
   onExtractTasks: (subject: string, body: string) => void;
   onSchedule: (subject: string) => void;
   spamAction?: { label: string; junk: boolean; run: () => void };
@@ -52,6 +55,10 @@ export function MailReader({
   const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels() });
   const { t } = useTranslation();
   const thread = useQuery({ queryKey: ["thread", emailId], queryFn: () => service.getThread(emailId!), enabled: !!emailId });
+  // The person's own addresses (primary + aliases): replies go out from the one that received the
+  // message and never copy any of them back in.
+  const myAddr = useQuery({ queryKey: ["my-addresses"], queryFn: () => backend.myAddresses(), retry: false, staleTime: 300000 });
+  const mine = ownAddresses(me, [myAddr.data?.primary ?? "", ...(myAddr.data?.aliases ?? [])]);
 
   const msgs = thread.data ?? [];
   // By default, only the most recent one is open. Recalculated when the conversation changes.
@@ -60,20 +67,8 @@ export function MailReader({
   }, [emailId, msgs.length]);
   // Switching emails hides the summary again (it's on-demand per email).
   useEffect(() => { setWantSummary(false); }, [emailId]);
-  // "E" shortcut archives the open conversation (Gmail style). Ignored while typing in a field.
-  useEffect(() => {
-    if (!emailId || !onArchive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "e" && e.key !== "E") return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
-      e.preventDefault();
-      onArchive();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [emailId, onArchive]);
+  // Keyboard shortcuts (e archives the open conversation, # deletes it) live in useMailKeyboardNav:
+  // a single handler per key.
   const toggle = (id: string) => setExpanded((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   // Actions act on the most recent message of the conversation (like Gmail).
@@ -111,8 +106,7 @@ export function MailReader({
   if (thread.isLoading || !m) return <div className="loading">…</div>;
 
   const name = displayName(m.from);
-  const addr = m.from?.[0]?.email ?? "";
-  const myEmail = me.toLowerCase();
+  const sendAs = replyFrom(m, mine, me);
 
   const quoted = () => `\n\n${t("webmail.reader.quoteHeader", { who: name, date: fullDateTime(m.receivedAt, locale) })}\n` +
     body.split("\n").map((l) => "> " + l).join("\n");
@@ -132,28 +126,33 @@ export function MailReader({
     `${t("webmail.reader.subject")}: ${m.subject}`,
   ].map(escHtml).join("<br>"));
 
-  const replyTarget = () => (m.replyTo?.[0]?.email ?? addr);
-  const others = (list?: EmailAddress[] | null) => (list ?? []).map((a) => a.email).filter((e) => {
-    const l = e.toLowerCase(); return l !== myEmail && l !== replyTarget().toLowerCase();
-  });
-  const doReply = (all: boolean) => onReply({
-    to: replyTarget(),
-    cc: all ? [...others(m.to), ...others(m.cc)].join(", ") || undefined : undefined,
-    subject: rePrefix("Re: ", m.subject),
-    body: quoted(),
-    bodyHtml: quotedHtml(),
-    inReplyTo: m.messageId,
-    references: [...(m.references ?? []), ...(m.messageId ?? [])],
-  });
+  const threadRef = { inReplyTo: m.messageId, references: [...(m.references ?? []), ...(m.messageId ?? [])] };
+  const replyInit = (all: boolean): ComposeInit => {
+    const r = replyRecipients(m, mine, all);
+    return {
+      to: joinEmails(r.to), cc: joinEmails(r.cc) || undefined, names: addressNames(r.to, r.cc),
+      from: sendAs, subject: replySubject(m.subject), ...threadRef,
+    };
+  };
+  const doReply = (all: boolean) => onReply({ ...replyInit(all), body: quoted(), bodyHtml: quotedHtml() });
   // "Draft with AI": opens the assistant already with the REPLY context (recipient + "Re:"),
   // so the generated text turns into a reply instead of a new email.
-  const draftAI = () => onDraftAI(body, { to: replyTarget(), subject: rePrefix("Re: ", m.subject) });
+  const draftAI = () => onDraftAI(body, replyInit(false));
+  // A forward carries the original's attachments (blobs are reusable within the account). Inline
+  // images keep their cid only when the HTML that references them is forwarded too.
+  const keepCid = !!origHtml();
+  const fwdAttachments: UploadedBlob[] = (m.attachments ?? []).map((a) => ({
+    blobId: a.blobId, type: a.type, name: a.name || t("webmail.reader.attachment"), size: a.size,
+    ...(keepCid && a.cid ? { cid: a.cid } : {}),
+  }));
   const doForward = () => onReply({
-    subject: rePrefix("Fwd: ", m.subject),
+    from: sendAs,
+    subject: forwardSubject(m.subject),
     body: `\n\n${t("webmail.reader.fwdHeader")}\n` +
       `${t("webmail.reader.from")}: ${fmtAddrs(m.from)}\n${t("webmail.reader.to")}: ${fmtAddrs(m.to)}\n` +
       `${t("webmail.reader.date")}: ${fullDateTime(m.receivedAt, locale)}\n${t("webmail.reader.subject")}: ${m.subject}\n\n${body}`,
     bodyHtml: fwdHtml(),
+    attachments: fwdAttachments.length ? fwdAttachments : undefined,
   });
 
   // Per-email AI actions (on-demand, NOT automatic): summarize, draft reply, extract tasks. Goes
@@ -191,7 +190,7 @@ export function MailReader({
           <button className={"split-caret" + (replyOpen ? " on" : "")} aria-label={t("webmail.reader.forward")} onClick={() => setReplyOpen((v) => !v)}><IcChevron size={14} className="down" /></button>
           {replyOpen && (
             <div className="move-menu" onMouseLeave={() => setReplyOpen(false)}>
-              {hasOthers(m, myEmail) && <button onClick={() => { setReplyOpen(false); doReply(true); }}><IcReplyAll size={15} /> {t("webmail.reader.replyAll")}</button>}
+              {canReplyAll(m, mine) && <button onClick={() => { setReplyOpen(false); doReply(true); }}><IcReplyAll size={15} /> {t("webmail.reader.replyAll")}</button>}
               <button onClick={() => { setReplyOpen(false); doForward(); }}><IcForward size={15} /> {t("webmail.reader.forward")}</button>
               <button onClick={() => { setReplyOpen(false); draftAI(); }}><IcSparkle size={15} /> {t("webmail.ai.replyAI")}</button>
             </div>
@@ -278,7 +277,7 @@ export function MailReader({
       )}
 
       {msgs.map((msg, i) => (
-        <MessageItem key={msg.id} m={msg} service={service} locale={locale} t={t} spam={!!isSpam} me={me}
+        <MessageItem key={msg.id} m={msg} service={service} locale={locale} t={t} spam={!!isSpam} mine={mine}
           single={msgs.length === 1} open={expanded.has(msg.id)} onToggle={() => toggle(msg.id)}
           onOpenAttachment={onOpenAttachment}
           // AI summary sits in the most recent message, between the header and the body.
@@ -317,16 +316,19 @@ function AddSenderButton({ name, email }: { name: string; email: string }) {
 }
 
 // full one (with details and print) and the body. In a single-message conversation, with no collapse chrome.
-function MessageItem({ m, service, locale, t, single, spam, me, open, onToggle, onOpenAttachment, summarySlot }: {
-  m: EmailFull; service: MailService; locale: string; t: TFunction; me: string;
+function MessageItem({ m, service, locale, t, single, spam, mine, open, onToggle, onOpenAttachment, summarySlot }: {
+  m: EmailFull; service: MailService; locale: string; t: TFunction; mine: string[];
   single: boolean; spam: boolean; open: boolean; onToggle: () => void; onOpenAttachment: (a: EmailAttachment) => void;
   summarySlot?: ReactNode;
 }) {
   const [details, setDetails] = useState(false);
   const name = displayName(m.from);
   const addr = m.from?.[0]?.email ?? "";
-  const textPart = m.textBody?.[0]?.partId;
-  const body = textPart ? m.bodyValues[textPart]?.value ?? "" : m.preview;
+  // In an HTML-only email textBody points to the HTML part: print (and the text fallback) use its
+  // readable text, not the markup.
+  const textMeta = m.textBody?.[0];
+  const rawText = textMeta ? m.bodyValues[textMeta.partId]?.value ?? "" : m.preview;
+  const body = textMeta?.type === "text/html" ? htmlToText(rawText) : rawText;
 
   const printEmail = () => {
     const rows: [string, string][] = [
@@ -367,7 +369,7 @@ function MessageItem({ m, service, locale, t, single, spam, me, open, onToggle, 
         <div className="rfrom-id">
           <div className="n">{name} <span className="a">&lt;{addr}&gt;</span></div>
           <button className="rdetails-toggle" onClick={(e) => { e.stopPropagation(); setDetails((v) => !v); }}>
-            {recipientSummary(m, t, me)}
+            {recipientSummary(m, t, mine)}
             <IcChevron size={12} className={details ? "up" : ""} />
           </button>
         </div>
@@ -433,13 +435,11 @@ function fmtAddrs(list?: EmailAddress[] | null): string {
 }
 
 // "to me", "to Ana", "to dener@x.com and +2" — the short summary next to the sender, Gmail-style.
-// It used to always assume "to me"; in Sent (recipient ≠ me) that was wrong. It now uses the real
-// recipient and only says "me" when the address is the user's own.
-function recipientSummary(m: EmailFull, t: TFunction, me: string): string {
+// Uses the real recipient and only says "me" when the address is one of the user's own (aliases included).
+function recipientSummary(m: EmailFull, t: TFunction, mine: string[]): string {
   const all = [...(m.to ?? []), ...(m.cc ?? [])];
   if (!all.length) return t("webmail.reader.toNobody");
-  const meL = me.toLowerCase();
-  const label = (a: EmailAddress) => (a.email.toLowerCase() === meL ? t("webmail.reader.meWord") : a.name || a.email);
+  const label = (a: EmailAddress) => (isOwn(a.email, mine) ? t("webmail.reader.meWord") : a.name || a.email);
   if (all.length === 1) return t("webmail.reader.toOne", { who: label(all[0]) });
   return t("webmail.reader.toMany", { who: label(all[0]), n: all.length - 1 });
 }
@@ -465,18 +465,4 @@ function DetailsPanel({ m, locale }: { m: EmailFull; locale: string }) {
       </tbody></table>
     </div>
   );
-}
-
-// "Re: " / "Fwd: " without stacking prefixes: "Re: Re: x" is noise.
-function rePrefix(prefix: string, subject: string): string {
-  const s = subject ?? "";
-  return s.toLowerCase().startsWith(prefix.toLowerCase()) ? s : prefix + s;
-}
-
-// Is there anyone else besides me and the sender? Decides whether the "reply all" button makes sense.
-function hasOthers(m: EmailFull, myEmail: string): boolean {
-  const from = m.from?.[0]?.email.toLowerCase();
-  return [...(m.to ?? []), ...(m.cc ?? [])].some((a) => {
-    const l = a.email.toLowerCase(); return l !== myEmail.toLowerCase() && l !== from;
-  });
 }

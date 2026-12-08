@@ -1,16 +1,9 @@
 package httpapi
 
 import (
-	"encoding/base64"
-	"errors"
-	"github.com/beskosorg/beskos/backend/internal/stalwart"
-	"log"
 	"net/http"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/beskosorg/beskos/backend/internal/auth"
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
 
@@ -92,7 +85,7 @@ func (s *Server) handleChangeMyPassword(w http.ResponseWriter, r *http.Request) 
 	if !decode(w, r, &req) {
 		return
 	}
-	if len(req.New) < 10 {
+	if len(req.New) < minPasswordLen {
 		writeErr(w, http.StatusBadRequest, "profile.password_weak")
 		return
 	}
@@ -101,29 +94,9 @@ func (s *Server) handleChangeMyPassword(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusForbidden, "auth.invalid_credentials")
 		return
 	}
-	if fresh.StalwartAccountID != nil {
-		if err := s.sw.SetAccountPassword(r.Context(), *fresh.StalwartAccountID, req.New); err != nil {
-			log.Printf("profile: Stalwart refused: %v", err)
-			if errors.Is(err, stalwart.ErrWeakPassword) {
-				writeErr(w, http.StatusBadRequest, "mailbox.password_weak")
-				return
-			}
-			writeErr(w, http.StatusBadGateway, "mailbox.stalwart_failed")
-			return
-		}
-		// JMAP credential follows the new password (brokering H11).
-		basic := base64.StdEncoding.EncodeToString([]byte(fresh.Email + ":" + req.New))
-		_ = s.q.SetJmapCred(r.Context(), db.SetJmapCredParams{ID: u.ID, JmapCred: s.encTOTP(basic)})
+	if status, code := s.applyOwnPassword(r.Context(), fresh, req.New, sessionToken(r), "user.password_change_self"); status != 0 {
+		writeErr(w, status, code)
+		return
 	}
-	if hash, herr := auth.HashPassword(req.New); herr == nil {
-		_ = s.q.UpdateUserPassword(r.Context(), db.UpdateUserPasswordParams{ID: u.ID, PasswordHash: hash})
-	}
-	_ = s.q.DeleteUserWebmailSessionsExcept(r.Context(), db.DeleteUserWebmailSessionsExceptParams{
-		MailUserID: u.ID, KeepToken: sessionToken(r),
-	})
-	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{
-		TenantID: pgtype.UUID{Bytes: u.TenantID, Valid: true}, Actor: u.Email,
-		Action: "user.password_change_self", Target: "",
-	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }

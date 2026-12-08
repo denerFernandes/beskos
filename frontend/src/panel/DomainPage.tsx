@@ -29,7 +29,8 @@ const PROVIDERS = [
   { key: "other", importsZone: false },
 ];
 
-export function DomainPage({ id, canManage, onBack }: { id: string; canManage: boolean; onBack: () => void }) {
+// `canDelete` mirrors DELETE /domains/{id}, which requires domains.delete.
+export function DomainPage({ id, canDelete, onBack }: { id: string; canDelete: boolean; onBack: () => void }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const q = useQuery<DomainDetail>({
@@ -97,7 +98,7 @@ export function DomainPage({ id, canManage, onBack }: { id: string; canManage: b
         <RecordsCard title={t("domains.dnsRequiredTitle")} hint={t("domains.dnsRequiredHint")} records={essential} checks={byKey} />
         <RecordsCard title={t("domains.dnsOptionalTitle")} hint={t("domains.dnsOptionalHint")} records={optional} checks={byKey} collapsible />
 
-        {canManage && d && (
+        {canDelete && d && (
           <div className="pnl-card danger">
             <div className="pnl-card-h"><div><h3>{t("domains.dangerTitle")}</h3><div className="desc">{t("domains.deleteHint")}</div></div></div>
             <div className="pnl-card-b dom-danger">

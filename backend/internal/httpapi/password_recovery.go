@@ -169,6 +169,10 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = s.q.SpendPasswordReset(r.Context(), row.Token)
+	// The person chose this password themselves: nothing left to change at the next sign-in.
+	if u.MustChangePassword {
+		s.setMustChangePassword(r.Context(), u.ID, u.TenantID, false)
+	}
 
 	// Every session ends. Somebody resetting a password has often just been compromised, and leaving
 	// the attacker's session alive is the one outcome that makes the reset pointless.

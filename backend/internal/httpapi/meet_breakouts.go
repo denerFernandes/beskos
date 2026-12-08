@@ -172,6 +172,11 @@ func (s *Server) handleBreakoutToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "meet.not_found")
 		return
 	}
+	// The main room refuses a canceled meeting (handleJoinMeet); its breakouts follow it.
+	if m.Status == "canceled" {
+		writeErr(w, http.StatusConflict, "meet.canceled")
+		return
+	}
 	bid, err := uuid.Parse(chi.URLParam(r, "bid"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "meet.invalid_id")

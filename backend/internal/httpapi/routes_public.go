@@ -24,6 +24,8 @@ func (s *Server) mountPublic(r chi.Router) {
 	r.With(s.publicRateLimit).Get("/public/meet/{room}", s.handlePublicMeetInfo)
 	r.With(s.publicRateLimit).Post("/public/meet/{room}/join", s.handlePublicMeetJoin)
 	r.With(s.publicRateLimit).Get("/public/meet/lobby/{id}", s.handlePublicLobbyPoll)
+	// Meeting sheet link (/mail/meet/m/<id>) opened without a session: resolves to the room.
+	r.With(s.publicRateLimit).Get("/public/meet/m/{id}", s.handlePublicMeetByID)
 	// Presentation PDF (members AND guests) — under /api so Vite/Caddy forward it.
 	// Authorized by the HMAC token (the token is the authorization; no session).
 	r.With(s.presentationRateLimit).Get("/public/meet/presentation/{id}/pdf", s.handlePresentationPDF)

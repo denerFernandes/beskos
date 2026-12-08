@@ -108,6 +108,23 @@ func CanManage(actor, target Role) bool {
 	return roleRank[actor] > roleRank[target]
 }
 
+// CanGovern answers whether the actor can change the target's role or remove them from the
+// organization. It is CanManage with one exception: an owner governs another owner, which is how
+// ownership is transferred and a co-owner removed. Keeping at least one owner is the caller's job.
+func CanGovern(actor, target Role) bool {
+	return CanManage(actor, target) || (actor == RoleOwner && target == RoleOwner)
+}
+
+// CanAssign answers whether the actor can give the role to someone (role change, invite, new user).
+// Only an owner grants owner, and an owner grants any role; anyone else grants only roles strictly
+// below their own, so nobody creates a peer they could not manage afterwards.
+func CanAssign(actor, role Role) bool {
+	if actor == RoleOwner || role == RoleOwner {
+		return actor == RoleOwner
+	}
+	return roleRank[actor] > roleRank[role]
+}
+
 // Has answers whether the role has the permission. Unknown role -> deny (fail-closed).
 func Has(role Role, perm Permission) bool {
 	perms, ok := rolePermissions[role]

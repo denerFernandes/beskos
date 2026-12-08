@@ -10,29 +10,87 @@ export interface SanitizedMail {
   blockedImages: number; // how many external images were removed (to offer "show")
 }
 
-// Single hook: neutralizes links and images BEFORE DOMPurify returns the result.
+// CSS can load remote resources and overlay the page without any script: url(), image-set(),
+// @import, and position:fixed. DOMPurify does not look inside style values, so we do it here.
+// Anything that can fetch a resource is dropped for good — "show images" restores <img> only.
+const CSS_FETCH = /(?:url|src|image|image-set|cross-fade|element|paint)\s*\(|@import|expression\s*\(|javascript:|behavior\s*:|-moz-binding/i;
+const CSS_OVERLAY = /^\s*position\s*:\s*(?:fixed|sticky)\b/i;
+
+// Splits a declaration list on top-level ";" (not inside quotes or parentheses).
+function splitDeclarations(css: string): string[] {
+  const out: string[] = [];
+  let depth = 0, quote = "", cur = "";
+  for (const ch of css) {
+    if (quote) { if (ch === quote) quote = ""; }
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === ";" && depth === 0) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+// cleanStyle removes the declarations that load remote content or escape the message's box.
+// Comments and CSS escapes are resolved first, so "u\72l(" and "u/**/rl(" cannot hide a url().
+export function cleanStyle(style: string): string {
+  const kept = splitDeclarations(style).filter((decl) => {
+    const flat = decl
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, hex: string) => String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd))
+      .replace(/\\(.)/g, "$1");
+    return flat.trim() !== "" && !CSS_FETCH.test(flat) && !CSS_OVERLAY.test(flat);
+  });
+  return kept.map((d) => d.trim()).join("; ");
+}
+
+// Attributes that load a remote resource and that nothing in an email needs. Most are already
+// outside ALLOWED_ATTR; removing them here keeps the guarantee if the allow-list ever grows.
+const REMOTE_ATTRS = ["background", "poster", "srcset", "lowsrc", "dynsrc", "ping", "xlink:href"];
+const REMOTE_TAGS = new Set(["SOURCE", "LINK", "VIDEO", "AUDIO", "TRACK", "EMBED", "OBJECT", "IFRAME", "IMAGE", "USE", "FEIMAGE"]);
+
+// neutralize is the body of the DOMPurify hook; exported so it can be tested without a DOM.
+export function neutralize(node: Element): void {
+  const tag = node.tagName.toUpperCase();
+  // Every link opens in a new tab without passing the referer/opener — an email doesn't control our tab.
+  if (tag === "A") {
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer nofollow");
+  }
+  for (const a of REMOTE_ATTRS) node.removeAttribute(a);
+  if (REMOTE_TAGS.has(tag)) { node.removeAttribute("src"); node.removeAttribute("href"); }
+  const style = node.getAttribute("style");
+  if (style !== null) {
+    const cleaned = cleanStyle(style);
+    if (cleaned) node.setAttribute("style", cleaned); else node.removeAttribute("style");
+  }
+  // External images are trackers until proven otherwise (the "pixel" that confirms the open).
+  // We keep the original src in data-src and remove the real one; the UI decides whether to load them.
+  if (tag === "IMG") {
+    const src = (node.getAttribute("src") ?? "").trim();
+    if (/^https?:/i.test(src)) {
+      node.setAttribute("data-blocked-src", src);
+      node.removeAttribute("src");
+    } else if (!/^(?:cid|data):/i.test(src)) {
+      node.removeAttribute("src"); // odd schemes: out
+    }
+  }
+}
+
+// Content-Security-Policy for the iframe that shows the message (defense in depth behind the
+// sanitizer): no script, no fonts/media/frames, and images only from data:/blob: (inline cid
+// images) plus http(s) once the person chose to show them. This also covers CSS images.
+export function mailCsp(allowRemoteImages: boolean): string {
+  const img = allowRemoteImages ? "img-src data: blob: https: http:" : "img-src data: blob:";
+  return `default-src 'none'; ${img}; style-src 'unsafe-inline'; form-action 'none'`;
+}
+
 let hookInstalled = false;
 function installHook() {
   if (hookInstalled) return;
   hookInstalled = true;
-  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-    // Every link opens in a new tab without passing the referer/opener — an email doesn't control our tab.
-    if (node.tagName === "A") {
-      node.setAttribute("target", "_blank");
-      node.setAttribute("rel", "noopener noreferrer nofollow");
-    }
-    // External images are trackers until proven otherwise (the "pixel" that confirms the open).
-    // We keep the original src in data-src and remove the real one; the UI decides whether to load them.
-    if (node.tagName === "IMG") {
-      const src = node.getAttribute("src") ?? "";
-      if (/^https?:/i.test(src)) {
-        node.setAttribute("data-blocked-src", src);
-        node.removeAttribute("src");
-      } else if (!src.startsWith("cid:") && !src.startsWith("data:")) {
-        node.removeAttribute("src"); // odd schemes: out
-      }
-    }
-  });
+  DOMPurify.addHook("afterSanitizeAttributes", neutralize);
 }
 
 const CONFIG = {

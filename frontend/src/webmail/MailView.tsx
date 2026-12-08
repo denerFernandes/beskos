@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { WebmailSession } from "./auth";
-import type { Mailbox, EmailAttachment, EmailSummary, ReplyRef, UploadedBlob } from "../jmap/types";
+import type { Mailbox, EmailAttachment, EmailSummary, UploadedBlob } from "../jmap/types";
 import { MailReader } from "./MailReader";
-import { Compose } from "./Compose";
+import { Compose, type ComposeInit } from "./Compose";
+import { addressNames, joinEmails } from "./replyAddressing";
 import { ScheduledModal } from "./ScheduledModal";
 import { AIDrawer } from "./AIDrawer";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -25,12 +26,14 @@ import { MailListToolbar } from "./MailListToolbar";
 import { MailSelectionBanners } from "./MailSelectionBanners";
 import { MailListRow } from "./MailListRow";
 import { MailEmptyFolderModal } from "./MailEmptyFolderModal";
-
-type ComposeInit = { to?: string; cc?: string; subject?: string; body?: string; bodyHtml?: string; draftId?: string; attachFiles?: File[]; attachments?: UploadedBlob[] } & ReplyRef;
+import { MailDestroyModal } from "./MailDestroyModal";
+import { useMailActions } from "./useMailActions";
+import type { MailOp } from "./mailActions";
 
 export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClose }: { session: WebmailSession; search: string; sub?: string; sub2?: string; advOpen?: boolean; onAdvClose?: () => void }) {
   const { t, i18n } = useTranslation();
   const svc = session.service;
+  const qc = useQueryClient();
   // Real-time JMAP push lives in App (global). Here just the refetchInterval as a fallback.
 
   // Auto-refreshes the folder counters (new emails / read) every 20s and on window focus.
@@ -46,9 +49,11 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     if (init.draftId && cs.some((c) => c.init.draftId === init.draftId)) return cs;
     return [...cs, { id: ++composerSeq.current, init }];
   });
-  const closeComposer = (id: number) => { setComposers((cs) => cs.filter((c) => c.id !== id)); void listQ.refetch(); void boxesQ.refetch(); };
+  // Closing a composer (sent or discarded) also reloads the open conversation, so a reply just
+  // sent shows up in it.
+  const closeComposer = (id: number) => { setComposers((cs) => cs.filter((c) => c.id !== id)); refresh(); };
   const [scheduledOpen, setScheduledOpen] = useState(false);
-  const [aiOriginal, setAiOriginal] = useState<{ original: string; reply: { to?: string; cc?: string; subject?: string } } | null>(null);
+  const [aiOriginal, setAiOriginal] = useState<{ original: string; reply: ComposeInit } | null>(null);
   const [extract, setExtract] = useState<{ subject: string; body: string; emailId: string } | null>(null);
   const [viewAtt, setViewAtt] = useState<EmailAttachment | null>(null);
   const [meetTitle, setMeetTitle] = useState<string | null>(null);
@@ -106,7 +111,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
         attachFiles: [file],
         subject: vcardName ? t("webmail.compose.vcardSubject", { name: vcardName }) : "",
       }))
-      .catch((e) => toast((e as Error).message));
+      .catch(() => toast(t("webmail.actionFailed")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vcardId, setParams]);
 
@@ -120,7 +125,8 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
 
   // Stable slug for a folder in the URL: the role when it exists (readable), otherwise the id.
   const folderSlug = (f?: Mailbox) => f?.role ?? f?.id ?? "inbox";
-  const openFolder = (f: Mailbox) => nav(`/mail/mail/${folderSlug(f)}`);
+  // Choosing a folder leaves the advanced search, as in any mail client (see the effect below).
+  const openFolder = (f: Mailbox) => { setAdvFilter(null); nav(`/mail/mail/${folderSlug(f)}`); };
   // Base URL when opening/closing an email. Label has its own base; the rest keeps the previous
   // behavior (starred falls back to the active folder, as before).
   const viewBase = labelId ? `label:${labelId}` : (() => { const f = folders.find((x) => x.id === activeFolder); return f ? folderSlug(f) : "inbox"; })();
@@ -135,6 +141,14 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   // Advanced search (Gmail-style): when a JMAP filter is active, it overrides simple search.
   // The panel opens from the chevron in the top search bar (advOpen comes from App).
   const [advFilter, setAdvFilter] = useState<Record<string, unknown> | null>(null);
+  // It applies to the view it was run from: moving to another folder, Starred or a label (sidebar,
+  // link or browser history) clears it, so the folder shows its own messages.
+  const viewKey = rules ? "rules" : starred ? "starred" : labelId ? `label:${labelId}` : activeFolder;
+  const lastView = useRef(viewKey);
+  useEffect(() => {
+    if (lastView.current && viewKey && lastView.current !== viewKey) setAdvFilter(null);
+    if (viewKey) lastView.current = viewKey;
+  }, [viewKey]);
 
   // The list reloads on its own (new emails without reloading the page). Search doesn't stay in polling.
   // Separation by address (Mac Mail style): an alias delivers to the SAME mailbox, so "separating"
@@ -213,18 +227,19 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   useEffect(() => { setSel(new Set()); }, [activeFolder, page, search, starred, labelId]);
   useEffect(() => { if (search || starred || labelId) setUnreadOnly(false); }, [search, starred, labelId]);
 
-  // Keyboard navigation (Gmail-style): j/k moves focus, o/Enter opens, e archives, r replies,
-  // # moves to trash, x (un)checks. Ignored while typing in a field or with the composer open.
+  // Keyboard navigation (Gmail-style, useMailKeyboardNav). Opening a conversation (click, link,
+  // history) moves the keyboard focus to its row, so the shortcuts never act on an older row.
   const [focusIdx, setFocusIdx] = useState(-1);
   useEffect(() => { setFocusIdx(-1); }, [activeFolder, page, search, starred, labelId, sortBy, sortDir]);
+  useEffect(() => {
+    const i = selected ? emails.findIndex((m) => m.id === selected) : -1;
+    if (i >= 0) setFocusIdx(i);
+  }, [selected, emails]);
   const focusedId = focusIdx >= 0 && focusIdx < emails.length ? emails[focusIdx].id : null;
   useEffect(() => { if (focusedId) document.querySelector(`[data-mrow="${focusedId}"]`)?.scrollIntoView({ block: "nearest" }); }, [focusedId]);
 
-  // Starring doesn't change folder: it only marks it. Reloads the list so Starred keeps up.
-  const toggleStar = async (id: string, on: boolean) => {
-    await svc.setStarred(id, on);
-    void listQ.refetch(); void boxesQ.refetch();
-  };
+  // Reloads the list, the folder counters and the open conversation after any change.
+  const refresh = () => { void listQ.refetch(); void boxesQ.refetch(); void qc.invalidateQueries({ queryKey: ["thread"] }); };
 
   // --- Batch selection ---
   const allOnPage = emails.length > 0 && emails.every((m) => sel.has(m.id));
@@ -236,29 +251,8 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   async function selectWholeFolder() {
     if (!activeFolder) return;
     try { setSel(new Set(await svc.allIds(activeFolder))); }
-    catch (e) { toast((e as Error).message); }
+    catch { toast(t("webmail.actionFailed")); }
   }
-  const selIds = () => [...sel];
-
-  async function bulk(fn: () => Promise<void>, msg?: string) {
-    try { await fn(); setSel(new Set()); if (selected && sel.has(selected)) closeEmail();
-      await listQ.refetch(); void boxesQ.refetch(); if (msg) toast(msg); }
-    catch (e) { toast((e as Error).message); }
-  }
-
-  // Dragging onto a folder = a real move (Email/set mailboxIds). It's the opposite of starring.
-  const dropInto = async (folderId: string) => {
-    const id = dragId;
-    setDragId(null); setDropOn(null);
-    if (!id) return;
-    const junkBox = folders.find((f) => f.role === "junk");
-    try {
-      await svc.moveTo(id, folderId, junkBox ? folderId === junkBox.id : undefined);
-      if (selected === id) closeEmail();
-      toast(t("webmail.moved"));
-      void listQ.refetch(); void boxesQ.refetch();
-    } catch (e) { toast((e as Error).message); }
-  };
 
   const inboxId = folders.find((f) => f.role === "inbox")?.id ?? null;
   const junkId = folders.find((f) => f.role === "junk")?.id ?? null;
@@ -290,14 +284,6 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     }
     return undefined;
   })();
-  async function runSpamAction() {
-    if (!spamAction || !selected) return;
-    await svc.moveTo(selected, spamAction.dest, spamAction.junk);
-    closeEmail();
-    await listQ.refetch();
-    void boxesQ.refetch();
-    toast(t(spamAction.junk ? "webmail.markedSpam" : "webmail.markedNotSpam"));
-  }
 
   const trashId = folders.find((f) => f.role === "trash")?.id ?? null;
   // 1-click archive: moves to the Archive folder (role archive). Only where it makes sense — not
@@ -306,30 +292,34 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   // Applicable in any folder except Archive/Sent/Drafts/Trash; the Archive folder is created
   // on demand if it doesn't exist yet (ensureArchiveMailbox).
   const canArchive = !search && !["archive", "sent", "drafts", "trash"].includes(activeRole ?? "");
-  async function archiveSelected() {
-    if (!selected) return;
-    try {
-      const dest = archiveId ?? (await svc.ensureArchiveMailbox());
-      await svc.moveTo(selected, dest);
-      closeEmail();
-      toast(t("webmail.archived"));
-      void listQ.refetch(); void boxesQ.refetch();
-    } catch (e) { toast((e as Error).message); }
-  }
   // Snooze: moves the message to "Snoozed" and records the time; the worker returns it to the
   // inbox. Applicable outside Sent/Drafts/Trash and without a search.
   const canSnooze = !search && !["sent", "drafts", "trash"].includes(activeRole ?? "");
-  async function snoozeSelected(wake: Date) {
-    if (!selected) return;
-    try {
-      const dest = await svc.ensureSnoozedMailbox();
-      await svc.moveTo(selected, dest);
-      await backend.snoozeEmail(selected, wake.toISOString());
-      closeEmail();
-      toast(t("webmail.snoozed"));
-      void listQ.refetch(); void boxesQ.refetch();
-    } catch (e) { toast((e as Error).message); }
-  }
+
+  // --- Actions (useMailActions) ---
+  // Every action covers the whole conversation inside the folder being listed: a row stands for
+  // a conversation, and the open reader shows one. Rows of views that do not collapse (Starred,
+  // labels, "unread only") are single messages and act alone. The folder scope is null in views
+  // that mix folders; there a conversation is scoped to the row message's own folders.
+  const folderView = !search && !advFilter && !starred && !labelId ? activeFolder : null;
+  const collapsedList = !starred && !labelId && !(addrJmapFilter && unreadOnly);
+  // Trash and Spam: "delete" is permanent (after confirmation); everywhere else it moves to Trash.
+  const destroyOnDelete = !!folderView && (activeRole === "trash" || activeRole === "junk");
+  const actions = useMailActions({ svc, t, folderId: folderView, destroyOnDelete, trashId, archiveId, selected, closeEmail, refresh });
+  const rowAct = (id: string, op: MailOp) => actions.run([id], op, { expand: id === selected || collapsedList });
+  const readerAct = (op: MailOp) => { if (selected) void actions.run([selected], op, { expand: true }); };
+  // A whole-folder selection ("select all N") already lists every message of the folder.
+  const bulkAct = (op: MailOp) => void actions.run([...sel], op, {
+    expand: collapsedList && sel.size <= emails.length, after: () => setSel(new Set()),
+  });
+  // Starring doesn't change folder: it only marks it.
+  const toggleStar = (id: string, on: boolean) => rowAct(id, { kind: "star", on });
+  // Dragging onto a folder = a real move. Into Spam marks it as spam; out of Spam, as not spam.
+  const dropInto = async (folderId: string) => {
+    const id = dragId;
+    setDragId(null); setDropOn(null);
+    if (id) await rowAct(id, { kind: "move", dest: folderId, junk: folderId === junkId ? true : activeRole === "junk" ? false : undefined });
+  };
 
   // "Move to" menu targets: every folder except the current one and trash (which has its own button).
   const moveTargets = folders
@@ -340,32 +330,22 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     const box = folders.find((f) => f.id === activeFolder);
     if (!box) return;
     setConfirmEmpty(false);
-    try { const n = await svc.emptyMailbox(box.id); await listQ.refetch(); void boxesQ.refetch(); toast(t("webmail.emptied", { n })); }
-    catch (e) { toast((e as Error).message); }
+    try { const n = await svc.emptyMailbox(box.id); toast(t("webmail.emptied", { n })); }
+    catch { toast(t("webmail.actionFailed")); }
+    refresh();
   }
-
-  async function afterMutate() { closeEmail(); await listQ.refetch(); void boxesQ.refetch(); }
-  // Moves a specific id (keyboard shortcuts), closing the reader only if it's the open one.
-  async function moveOne(id: string, dest: string | null, msg: string) {
-    if (!id || !dest) return;
-    try { await svc.moveTo(id, dest); if (selected === id) closeEmail(); toast(msg); void listQ.refetch(); void boxesQ.refetch(); }
-    catch (e) { toast((e as Error).message); }
-  }
-  async function archiveOne(id: string) { await moveOne(id, archiveId ?? (await svc.ensureArchiveMailbox()), t("webmail.archived")); }
 
   useMailKeyboardNav({
-    emails, focusIdx, setFocusIdx, focusedId, composersCount: composers.length, canArchive, trashId,
-    archiveId, selected, openRow: (id, unread) => openRow(id, unread), archiveOne, moveOne, openEmail, toggleOne, t,
+    emails, focusIdx, setFocusIdx, composersCount: composers.length, canArchive,
+    canDelete: !!trashId || destroyOnDelete, selected, openRow, toggleOne,
+    onArchive: (id) => rowAct(id, { kind: "archive" }), onDelete: (id) => rowAct(id, { kind: "trash" }),
   });
-  async function moveSelected(mailboxId: string) { if (selected) { await svc.moveTo(selected, mailboxId); await afterMutate(); toast(t("webmail.moved")); } }
-  async function trashSelected() { if (selected && trashId) { await svc.moveTo(selected, trashId); await afterMutate(); toast(t("webmail.movedTrash")); } }
-  async function markUnread() { if (selected) { await svc.markRead(selected, false); await afterMutate(); } }
 
   async function createFolder() {
     const name = (newFolder ?? "").trim();
     if (!name) { setNewFolder(null); return; }
     try { await svc.createMailbox(name); void boxesQ.refetch(); toast(t("webmail.folderCreated")); }
-    catch (e) { toast((e as Error).message); }
+    catch { toast(t("webmail.actionFailed")); }
     setNewFolder(null);
   }
 
@@ -373,7 +353,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     const name = folderInput.trim();
     if (name) {
       try { await svc.renameMailbox(id, name); void boxesQ.refetch(); toast(t("webmail.folderRenamed")); }
-      catch (e) { toast((e as Error).message); }
+      catch { toast(t("webmail.actionFailed")); }
     }
     setRenameFolderId(null); setFolderInput("");
   }
@@ -381,7 +361,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     const name = folderInput.trim();
     if (name) {
       try { await svc.createMailbox(name, parentId); void boxesQ.refetch(); toast(t("webmail.folderCreated")); }
-      catch (e) { toast((e as Error).message); }
+      catch { toast(t("webmail.actionFailed")); }
     }
     setSubfolderOf(null); setFolderInput("");
   }
@@ -400,20 +380,25 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
 
   // Opens a draft in the composer (Drafts folder): loads the email and fills in Compose.
   async function openDraft(id: string) {
+    // A scheduled message is an ordinary draft the outbox points at; editing it replaces that draft,
+    // so the schedule is canceled first and the person is told.
+    const rel = await backend.outboxReleaseDraft(id).catch(() => ({ canceled: false }));
+    if (rel.canceled) { toast(t("webmail.scheduled.canceledForEdit")); void qc.invalidateQueries({ queryKey: ["outbox"] }); }
     const m = await svc.getEmail(id);
     const part = m.textBody?.[0]?.partId;
     const body = part ? m.bodyValues[part]?.value ?? "" : m.preview;
     // Preserves the draft's HTML (formatting, inline images) instead of only reloading the text.
     const htmlMeta = m.htmlBody?.[0];
     const bodyHtml = htmlMeta?.type === "text/html" ? m.bodyValues[htmlMeta.partId]?.value : undefined;
-    // Restores the draft's attachments (blobs already on the server). Excludes inline images (they
-    // have a cid — they live in the body's HTML, they aren't file attachments): reattaching them
-    // would duplicate the image.
+    // Restores the draft's attachments (blobs already on the server). Inline images keep their cid,
+    // so the next save puts them back inline next to the HTML that references them.
     const attachments: UploadedBlob[] = (m.attachments ?? [])
-      .filter((a) => !a.cid)
-      .map((a) => ({ blobId: a.blobId, type: a.type, name: a.name || t("webmail.reader.attachment"), size: a.size }));
+      .map((a) => ({ blobId: a.blobId, type: a.type, name: a.name || t("webmail.reader.attachment"), size: a.size, ...(a.cid ? { cid: a.cid } : {}) }));
+    // Every header the composer edits comes back: the next autosave replaces this draft, so
+    // anything not restored here (Cc, Bcc, From) would be lost for good.
     openComposer({
-      to: (m.to ?? []).map((a) => a.email).join(", "),
+      to: joinEmails(m.to ?? []), cc: joinEmails(m.cc ?? []) || undefined, bcc: joinEmails(m.bcc ?? []) || undefined,
+      from: m.from?.[0]?.email, names: addressNames(m.to, m.cc, m.bcc),
       subject: m.subject, body, bodyHtml: bodyHtml || undefined, draftId: id,
       attachments: attachments.length ? attachments : undefined,
       inReplyTo: m.inReplyTo, references: m.references,
@@ -429,8 +414,8 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     // threadId (uncollapsed list) only this one gets marked.
     if (unread) {
       const m = emails.find((e) => e.id === id);
-      const done = () => { void listQ.refetch(); void boxesQ.refetch(); };
-      void (m?.threadId ? svc.markThreadRead(m.threadId) : svc.markRead(id, true)).then(done);
+      void (m?.threadId ? svc.markThreadRead(m.threadId) : svc.markRead(id, true))
+        .then(refresh, () => { toast(t("webmail.actionFailed")); refresh(); });
     }
   }
 
@@ -469,10 +454,10 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
         {/* Action bar: select-all, batch actions, empty (Trash/Spam), and pagination — like
             Gmail. Only shows what makes sense in context. */}
         <MailListToolbar
-          svc={svc} search={search} starred={starred} advFilter={advFilter} setAdvFilter={setAdvFilter}
-          onRefresh={() => void listQ.refetch()} sel={sel} selIds={selIds} allOnPage={allOnPage} toggleAll={toggleAll}
+          search={search} starred={starred} advFilter={advFilter} setAdvFilter={setAdvFilter}
+          onRefresh={refresh} sel={sel} allOnPage={allOnPage} toggleAll={toggleAll}
           emails={emails} sortBy={sortBy} sortDir={sortDir} setSortBy={setSortBy} setSortDir={setSortDir}
-          bulk={bulk} activeRole={activeRole} trashId={trashId} bulkMove={bulkMove} setBulkMove={setBulkMove}
+          onBulk={bulkAct} deleteForever={destroyOnDelete} canTrash={!!trashId} activeRole={activeRole} bulkMove={bulkMove} setBulkMove={setBulkMove}
           moveTargets={moveTargets} title={listTitle} total={total} onRequestEmpty={() => setConfirmEmpty(true)}
           page={page} position={position} goPage={goPage} t={t}
         />
@@ -519,13 +504,13 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
           onDraftAI={(original, reply) => setAiOriginal({ original, reply })}
           onExtractTasks={(subject, body) => setExtract({ subject, body, emailId: selected ?? "" })}
           onSchedule={(subject) => setMeetTitle(subject)}
-          spamAction={spamAction ? { label: spamAction.label, junk: spamAction.junk, run: () => void runSpamAction() } : undefined}
+          spamAction={spamAction ? { label: spamAction.label, junk: spamAction.junk, run: () => readerAct({ kind: "move", dest: spamAction.dest, junk: spamAction.junk }) } : undefined}
           moveTargets={moveTargets}
-          onMove={(id) => void moveSelected(id)}
-          onArchive={canArchive ? () => void archiveSelected() : undefined}
-          onSnooze={canSnooze ? (wake) => void snoozeSelected(wake) : undefined}
-          onTrash={() => void trashSelected()}
-          onMarkUnread={() => void markUnread()}
+          onMove={(id) => readerAct({ kind: "move", dest: id })}
+          onArchive={canArchive ? () => readerAct({ kind: "archive" }) : undefined}
+          onSnooze={canSnooze ? (wake) => readerAct({ kind: "snooze", wake }) : undefined}
+          onTrash={() => readerAct({ kind: "trash" })}
+          onMarkUnread={() => readerAct({ kind: "read", on: false })}
           onOpenAttachment={(a) => setViewAtt(a)} />
       </section>
       </>)}
@@ -534,12 +519,15 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
         <Compose key={c.id} service={svc} from={session.email} initial={c.init} dockIndex={i}
           onClose={() => closeComposer(c.id)} />
       ))}
-      {scheduledOpen && <ScheduledModal onClose={() => setScheduledOpen(false)} />}
+      {scheduledOpen && <ScheduledModal onClose={() => setScheduledOpen(false)} onOpenDraft={(eid) => { setScheduledOpen(false); void openDraft(eid); }} />}
       {aiOriginal !== null && (
         <AIDrawer original={aiOriginal.original} onClose={() => setAiOriginal(null)}
-          onUse={(text) => { const r = aiOriginal.reply; setAiOriginal(null); openComposer({ to: r.to, cc: r.cc, subject: r.subject, body: text }); }} />
+          onUse={(text) => { const r = aiOriginal.reply; setAiOriginal(null); openComposer({ ...r, body: text }); }} />
       )}
       {extract && <ExtractTasksModal subject={extract.subject} body={extract.body} sourceEmailId={extract.emailId} onClose={() => setExtract(null)} />}
+      {actions.pendingDestroyCount > 0 && (
+        <MailDestroyModal count={actions.pendingDestroyCount} onCancel={actions.cancelDestroy} onConfirm={() => void actions.confirmDestroy()} t={t} />
+      )}
       {confirmEmpty && (
         <MailEmptyFolderModal total={total} onCancel={() => setConfirmEmpty(false)} onConfirm={() => void emptyNow()} t={t} />
       )}

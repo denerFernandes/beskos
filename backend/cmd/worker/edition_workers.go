@@ -6,6 +6,7 @@ import (
 	"github.com/beskosorg/beskos/backend/internal/ses"
 	"log"
 	"os"
+	"time"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 	"github.com/beskosorg/beskos/backend/internal/storage"
@@ -16,8 +17,12 @@ func startEditionWorkers(ctx context.Context, q *db.Queries, st *storage.Service
 	startMetering(ctx, q, st)
 }
 
-func configureEditionProvisioning(q *db.Queries, machine *provisioning.Machine) {
-	if relay := ses.NewFromEnv(); relay != nil {
+func configureEditionProvisioning(q *db.Queries, machine *provisioning.Machine, sendSyncInterval time.Duration) {
+	relay := ses.NewFromEnv()
+	// Daily send counter follows SES, so the server's own mail counts toward the limit. Says once
+	// that it is off when SES is not configured.
+	startSendSync(q, relay, sendSyncInterval)
+	if relay != nil {
 		brand := os.Getenv("MAIL_BRAND_DOMAIN")
 		if brand == "" {
 			brand = os.Getenv("STALWART_DEFAULT_DOMAIN")

@@ -27,7 +27,9 @@ export function MailboxStatusPill({ mb }: { mb: Mailbox }) {
   );
 }
 
-export function MailboxActions({ mb }: { mb: Mailbox }) {
+// `canSuspend` mirrors the status route (mailboxes.manage); `canDelete` the delete, restore and
+// export routes (mailboxes.delete). Neither is offered on the actor's own mailbox.
+export function MailboxActions({ mb, canSuspend, canDelete }: { mb: Mailbox; canSuspend: boolean; canDelete: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -46,6 +48,7 @@ export function MailboxActions({ mb }: { mb: Mailbox }) {
   });
 
   if (mb.status === "deleted") {
+    if (!canDelete) return null;
     return (
       <>
         {/* Export before restore in the row order: during these thirty days it is the thing that
@@ -62,16 +65,18 @@ export function MailboxActions({ mb }: { mb: Mailbox }) {
 
   return (
     <>
-      {mb.status === "active"
+      {canSuspend && (mb.status === "active"
         ? <button className="pnl-icon-btn" title={t("mailboxes.suspend")} onClick={() => setSuspending(true)}>
             <IcKey size={16} />
           </button>
         : <button className="pnl-icon-btn" title={t("mailboxes.reactivate")} onClick={() => setStatus.mutate("active")}>
             <IcRefresh size={16} />
-          </button>}
-      <button className="pnl-icon-btn danger" title={t("mailboxes.delete")} onClick={() => setDeleting(true)}>
-        <IcTrash size={16} />
-      </button>
+          </button>)}
+      {canDelete && (
+        <button className="pnl-icon-btn danger" title={t("mailboxes.delete")} onClick={() => setDeleting(true)}>
+          <IcTrash size={16} />
+        </button>
+      )}
       {deleting && <DeleteMailboxModal mb={mb} onClose={() => setDeleting(false)} onDone={() => { setDeleting(false); done(); }} />}
       {/* Suspension is reversible and loses nothing, so it gets one click of friction rather than a
           form -- but it does lock a colleague out of their work, so it does not get silence either. */}

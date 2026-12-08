@@ -66,6 +66,51 @@ func TestAdminStillCannotActOnOwner(t *testing.T) {
 	}
 }
 
+func TestCanGovern(t *testing.T) {
+	cases := []struct {
+		actor, target Role
+		want          bool
+	}{
+		{RoleOwner, RoleOwner, true}, // transferring ownership, removing a co-owner
+		{RoleOwner, RoleAdmin, true},
+		{RoleAdmin, RoleOwner, false},
+		{RoleAdmin, RoleAdmin, false},
+		{RoleAdmin, RoleMember, true},
+		{RoleInternalAdmin, RoleOwner, true}, // rank only; handlers keep owners to owners
+		{RoleBilling, RoleBilling, false},
+		{Role("x"), RoleMember, false},
+	}
+	for _, c := range cases {
+		if got := CanGovern(c.actor, c.target); got != c.want {
+			t.Errorf("CanGovern(%s,%s)=%v, want %v", c.actor, c.target, got, c.want)
+		}
+	}
+}
+
+func TestCanAssign(t *testing.T) {
+	cases := []struct {
+		actor, role Role
+		want        bool
+	}{
+		{RoleOwner, RoleOwner, true},
+		{RoleOwner, RoleAdmin, true},
+		{RoleAdmin, RoleOwner, false},
+		{RoleAdmin, RoleAdmin, false}, // no peers created by a peer
+		{RoleAdmin, RoleBilling, true},
+		{RoleAdmin, RoleMember, true},
+		{RoleInternalAdmin, RoleOwner, false}, // only an owner grants owner
+		{RoleInternalAdmin, RoleAdmin, true},
+		{RoleBilling, RoleMember, true},
+		{RoleMember, RoleMember, false},
+		{Role("x"), RoleMember, false},
+	}
+	for _, c := range cases {
+		if got := CanAssign(c.actor, c.role); got != c.want {
+			t.Errorf("CanAssign(%s,%s)=%v, want %v", c.actor, c.role, got, c.want)
+		}
+	}
+}
+
 func TestInternalAdminNotClientAssignable(t *testing.T) {
 	if IsAssignableRole(RoleInternalAdmin) {
 		t.Error("internal_admin must not be assignable by customers (privilege escalation)")

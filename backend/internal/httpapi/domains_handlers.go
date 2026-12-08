@@ -118,6 +118,9 @@ func (s *Server) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "mailbox.already_exists")
 		return
 	}
+	// The administrator chose this password: the person chooses their own at first sign-in.
+	s.setMustChangePassword(r.Context(), mu.ID, mu.TenantID, true)
+	mu.MustChangePassword = true
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{
 		TenantID: pgtype.UUID{Bytes: d.TenantID, Valid: true}, Actor: mailUserFrom(r.Context()).Email,
 		Action: "mailbox.create", Target: email,

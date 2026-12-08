@@ -315,6 +315,15 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A canceled meeting is not a room, for anyone, the organizer included: guests are kept out the
+	// same way (guestGate). Reported like locked/full so the window shows a state instead of an error.
+	if m.Status == "canceled" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"canceled": true, "room": room, "title": m.Title, "meeting_id": m.ID,
+		})
+		return
+	}
+
 	// The organizer (and co-hosts) publish everything; everyone else gets the room policy's grants.
 	isHost := s.isHostOf(r.Context(), m, mu.ID)
 

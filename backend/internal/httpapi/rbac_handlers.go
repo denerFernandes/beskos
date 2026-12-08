@@ -30,8 +30,9 @@ type inviteReq struct {
 	Role  string `json:"role"`
 }
 
-// handleCreateInvite creates an invite. Security: the role must be assignable; only an OWNER can
-// invite as owner (prevents an admin from promoting someone — including themselves — to owner).
+// handleCreateInvite creates an invite. Security: the role must be assignable and the actor must be
+// able to grant it (rbac.CanAssign): only an OWNER invites as owner, and nobody else invites at or
+// above their own rank (prevents an admin from promoting someone — including themselves — to owner).
 func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 	u := mailUserFrom(r.Context())
 	tid := u.TenantID
@@ -44,8 +45,7 @@ func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invites.invalid")
 		return
 	}
-	if role == rbac.RoleOwner && rbac.Role(u.Role) != rbac.RoleOwner {
-		writeErr(w, http.StatusForbidden, "invites.owner_only")
+	if !mayAssign(w, u, role, "invites.owner_only") {
 		return
 	}
 	token, err := auth.NewSessionToken()
@@ -153,8 +153,9 @@ type changeRoleReq struct {
 	Role string `json:"role"`
 }
 
-// handleChangeRole changes a member's role. Security: the role must be assignable; touching an
-// owner (promoting or demoting) requires being an owner; the organization must never be left without an owner.
+// handleChangeRole changes a member's role. Security: the role must be assignable and below the
+// actor's own (owners grant any); the target must rank below the actor, except that owners govern
+// each other; the organization must never be left without an owner.
 func (s *Server) handleChangeRole(w http.ResponseWriter, r *http.Request) {
 	u := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -176,9 +177,9 @@ func (s *Server) handleChangeRole(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "members.not_found")
 		return
 	}
-	involvesOwner := newRole == rbac.RoleOwner || rbac.Role(target.Role) == rbac.RoleOwner
-	if involvesOwner && rbac.Role(u.Role) != rbac.RoleOwner {
-		writeErr(w, http.StatusForbidden, "members.owner_only")
+	// Who the actor may touch, then what they may hand out: an admin neither edits another admin nor
+	// makes one, and only an owner moves anyone into or out of ownership.
+	if !mayGovern(w, u, target) || !mayAssign(w, u, newRole, "members.owner_only") {
 		return
 	}
 	// Never remove the last owner (demoting the only owner).
@@ -197,7 +198,8 @@ func (s *Server) handleChangeRole(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
-// handleRemoveMember removes a member. Doesn't allow removing the last owner.
+// handleRemoveMember removes a member: someone of lower rank, or a co-owner when the actor is an
+// owner (the same rule as a role change). Doesn't allow removing the last owner.
 func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	u := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -208,6 +210,9 @@ func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	target, err := s.q.GetMailUserInTenant(r.Context(), db.GetMailUserInTenantParams{ID: id, TenantID: u.TenantID})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "members.not_found")
+		return
+	}
+	if !mayGovern(w, u, target) {
 		return
 	}
 	if rbac.Role(target.Role) == rbac.RoleOwner {

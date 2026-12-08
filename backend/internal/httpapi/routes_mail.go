@@ -13,11 +13,12 @@ import (
 // Split out of server.go when that file reached its 600-line limit (law 1.4). The route table there
 // stays a table; this is one subject.
 func (s *Server) mountMail(r chi.Router) {
-	r.Post("/mail/snooze", s.handleSnoozeEmail)         // snooze an email (the worker returns it to the inbox)
-	r.Post("/mail/outbox", s.handleCreateOutbox)        // agenda o envio (undo-send / agendado)
-	r.Get("/mail/outbox", s.handleListOutbox)           // emails not yet sent
-	r.Delete("/mail/outbox/{id}", s.handleCancelOutbox) // cancela um envio pendente
-	r.Get("/mail/templates", s.handleListTemplates)     // templates de resposta (canned)
+	r.Post("/mail/snooze", s.handleSnoozeEmail)                // snooze an email (the worker returns it to the inbox)
+	r.Post("/mail/outbox", s.handleCreateOutbox)               // schedules the send (undo-send / scheduled)
+	r.Get("/mail/outbox", s.handleListOutbox)                  // sends not yet made, and recent failures
+	r.Post("/mail/outbox/release", s.handleReleaseOutboxDraft) // a scheduled draft opened for editing
+	r.Delete("/mail/outbox/{id}", s.handleCancelOutbox)        // cancels a pending send, or clears a failed one
+	r.Get("/mail/templates", s.handleListTemplates)            // reply templates (canned)
 	r.Post("/mail/templates", s.handleCreateTemplate)
 	r.Patch("/mail/templates/{id}", s.handleUpdateTemplate)
 	r.Delete("/mail/templates/{id}", s.handleDeleteTemplate)

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { MailService } from "../jmap/mail";
 import type { EmailSummary } from "../jmap/types";
+import type { MailOp } from "./mailActions";
 import { IcRefresh, IcX, IcMail, IcStar, IcTrash, IcFolder, IcChevron } from "../panel/icons";
 
 // Mail list toolbar: select-all, refresh, sort, bulk actions, empty folder and pager -- Gmail-style.
@@ -8,14 +8,12 @@ import { IcRefresh, IcX, IcMail, IcStar, IcTrash, IcFolder, IcChevron } from "..
 interface MoveTarget { id: string; label: string }
 
 interface MailListToolbarProps {
-  svc: MailService;
   search: string;
   starred: boolean;
   advFilter: Record<string, unknown> | null;
   setAdvFilter: Dispatch<SetStateAction<Record<string, unknown> | null>>;
   onRefresh: () => void;
   sel: Set<string>;
-  selIds: () => string[];
   allOnPage: boolean;
   toggleAll: () => void;
   emails: EmailSummary[];
@@ -23,9 +21,12 @@ interface MailListToolbarProps {
   sortDir: "asc" | "desc";
   setSortBy: (b: "date" | "from" | "subject") => void;
   setSortDir: (d: "asc" | "desc") => void;
-  bulk: (fn: () => Promise<void>, msg?: string) => Promise<void>;
+  // Runs a batch action on the selection (whole conversations; see useMailActions).
+  onBulk: (op: MailOp) => void;
+  // Trash/Spam: the delete button deletes permanently (after confirmation).
+  deleteForever: boolean;
+  canTrash: boolean;
   activeRole: string | null;
-  trashId: string | null;
   bulkMove: boolean;
   setBulkMove: Dispatch<SetStateAction<boolean>>;
   moveTargets: MoveTarget[];
@@ -40,8 +41,8 @@ interface MailListToolbarProps {
 
 export function MailListToolbar(props: MailListToolbarProps) {
   const {
-    svc, search, starred, advFilter, setAdvFilter, onRefresh, sel, selIds, allOnPage, toggleAll,
-    emails, sortBy, sortDir, setSortBy, setSortDir, bulk, activeRole, trashId, bulkMove, setBulkMove,
+    search, starred, advFilter, setAdvFilter, onRefresh, sel, allOnPage, toggleAll,
+    emails, sortBy, sortDir, setSortBy, setSortDir, onBulk, deleteForever, canTrash, activeRole, bulkMove, setBulkMove,
     moveTargets, title, total, onRequestEmpty, page, position, goPage, t,
   } = props;
 
@@ -70,17 +71,17 @@ export function MailListToolbar(props: MailListToolbarProps) {
       {sel.size > 0 ? (
         <div className="bulkbar">
           <span className="n">{t("webmail.nSelected", { n: sel.size })}</span>
-          <button className="ib" title={t("webmail.markRead")} onClick={() => void bulk(() => svc.markReadMany(selIds(), true))}><IcMail size={15} /></button>
-          <button className="ib" title={t("webmail.star")} onClick={() => void bulk(() => svc.setStarredMany(selIds(), true))}><IcStar size={15} /></button>
-          {activeRole === "trash" || activeRole === "junk"
-            ? <button className="ib" title={t("webmail.deleteForever")} onClick={() => void bulk(() => svc.deleteMany(selIds()), t("webmail.deleted"))}><IcTrash size={15} /></button>
-            : trashId && <button className="ib" title={t("webmail.moveTrash")} onClick={() => void bulk(() => svc.moveMany(selIds(), trashId), t("webmail.movedTrash"))}><IcTrash size={15} /></button>}
+          <button className="ib" title={t("webmail.markRead")} onClick={() => onBulk({ kind: "read", on: true })}><IcMail size={15} /></button>
+          <button className="ib" title={t("webmail.star")} onClick={() => onBulk({ kind: "star", on: true })}><IcStar size={15} /></button>
+          {deleteForever
+            ? <button className="ib" title={t("webmail.deleteForever")} onClick={() => onBulk({ kind: "trash" })}><IcTrash size={15} /></button>
+            : canTrash && <button className="ib" title={t("webmail.moveTrash")} onClick={() => onBulk({ kind: "trash" })}><IcTrash size={15} /></button>}
           <div className="movewrap">
             <button className={"ib" + (bulkMove ? " on" : "")} title={t("webmail.moveTo")} onClick={() => setBulkMove((v) => !v)}><IcFolder size={15} /></button>
             {bulkMove && (
               <div className="movemenu" onMouseLeave={() => setBulkMove(false)}>
                 {moveTargets.map((tg) => (
-                  <button key={tg.id} onClick={() => { setBulkMove(false); void bulk(() => svc.moveMany(selIds(), tg.id), t("webmail.moved")); }}>{tg.label}</button>
+                  <button key={tg.id} onClick={() => { setBulkMove(false); onBulk({ kind: "move", dest: tg.id }); }}>{tg.label}</button>
                 ))}
               </div>
             )}

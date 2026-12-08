@@ -53,3 +53,8 @@
 .ob-cta:disabled { opacity: .55; cursor: default; filter: none; }
 .ob-skip { background: none; border: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 4px; }
 .ob-skip:hover { color: var(--ink); }
+.ob-login { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.ob-login input { flex: 1; min-width: 0; }
+.ob-at { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.ob-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; }
+.ob-add:disabled { opacity: .55; cursor: default; }

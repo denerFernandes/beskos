@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
-	"github.com/beskosorg/beskos/backend/internal/rbac"
 )
 
 // Mailbox management from the panel: list and change the password (admin). We never store the
@@ -60,8 +59,7 @@ func (s *Server) handleResetMailboxPassword(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// Anti-escalation (law §5.2): don't let a role reset the password of someone at a rank ≥ its own.
-	if mu.ID != u.ID && !rbac.CanManage(rbac.Role(u.Role), rbac.Role(mu.Role)) {
-		writeErr(w, http.StatusForbidden, "rbac.forbidden")
+	if !mayActOn(w, u, mu) {
 		return
 	}
 	var req resetPasswordReq
@@ -84,6 +82,10 @@ func (s *Server) handleResetMailboxPassword(w http.ResponseWriter, r *http.Reque
 		}
 		writeErr(w, http.StatusBadGateway, "mailbox.stalwart_failed")
 		return
+	}
+	// Someone else's password, now known to the administrator: they choose their own at next sign-in.
+	if mu.ID != u.ID {
+		s.setMustChangePassword(r.Context(), mu.ID, mu.TenantID, true)
 	}
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{
 		TenantID: pgtype.UUID{Bytes: u.TenantID, Valid: true}, Actor: u.Email,

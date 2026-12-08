@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -25,6 +27,12 @@ import (
 // syncAliasesToStalwart rewrites the set of aliases for a mailbox in Stalwart based on our
 // database. Call it after creating or deleting.
 func (s *Server) syncAliasesToStalwart(ctx context.Context, tenant uuid.UUID, mu db.MailUser) error {
+	return s.syncAliasesExcept(ctx, tenant, mu, nil)
+}
+
+// syncAliasesExcept is syncAliasesToStalwart minus one alias (still in our table): it lets a
+// removal reach the mail server BEFORE the row is deleted, so a failure leaves both sides intact.
+func (s *Server) syncAliasesExcept(ctx context.Context, tenant uuid.UUID, mu db.MailUser, skip *db.EmailAlias) error {
 	if s.sw == nil || mu.StalwartAccountID == nil {
 		return nil // no mail server connected (dev) or mailbox not yet provisioned
 	}
@@ -32,10 +40,24 @@ func (s *Server) syncAliasesToStalwart(ctx context.Context, tenant uuid.UUID, mu
 	if err != nil {
 		return err
 	}
+	skipLocal, skipDomain := "", ""
+	if skip != nil {
+		skipLocal = strings.SplitN(skip.Address, "@", 2)[0]
+		dom, err := s.q.GetDomainByID(ctx, skip.DomainID)
+		if err != nil {
+			return fmt.Errorf("find the alias domain: %w", err)
+		}
+		if dom.StalwartID != nil {
+			skipDomain = *dom.StalwartID
+		}
+	}
 	aliases := make([]stalwart.Alias, 0, len(rows))
 	for _, a := range rows {
 		if a.StalwartDomainID == "" {
 			continue // domain not yet provisioned there: nothing to attach the alias to
+		}
+		if skip != nil && a.Local == skipLocal && a.StalwartDomainID == skipDomain {
+			continue
 		}
 		aliases = append(aliases, stalwart.Alias{Local: a.Local, DomainID: a.StalwartDomainID})
 	}
@@ -146,12 +168,27 @@ func (s *Server) handleDeleteAlias(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "aliases.not_found")
 		return
 	}
-	if err := s.q.DeleteEmailAlias(r.Context(), db.DeleteEmailAliasParams{ID: id, TenantID: actor.TenantID}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "aliases.failed")
+	// Taking an address away from someone is acting on them: deleted, it can be recreated pointing at
+	// another mailbox, which redirects that person's mail. Same rank rule as their password.
+	owner, ownerErr := s.q.GetMailUserInTenant(r.Context(), db.GetMailUserInTenantParams{ID: alias.MailUserID, TenantID: actor.TenantID})
+	if ownerErr == nil && !mayActOn(w, actor, owner) {
 		return
 	}
-	if owner, err := s.q.GetMailUserInTenant(r.Context(), db.GetMailUserInTenantParams{ID: alias.MailUserID, TenantID: actor.TenantID}); err == nil {
-		_ = s.syncAliasesToStalwart(r.Context(), actor.TenantID, owner)
+	if ownerErr != nil {
+		// The owner is gone: no account to sync, only the row to remove.
+		if err := s.q.DeleteEmailAlias(r.Context(), db.DeleteEmailAliasParams{ID: id, TenantID: actor.TenantID}); err != nil {
+			writeErr(w, http.StatusInternalServerError, "aliases.failed")
+			return
+		}
+	} else if err := s.removeAlias(r.Context(), actor.TenantID, alias, owner); err != nil {
+		log.Printf("alias %s of %s: removal failed, alias kept: %v", alias.Address, owner.Email, err)
+		var failed removeFailure
+		if errors.As(err, &failed) && failed.stage == "database" {
+			writeErr(w, http.StatusInternalServerError, "aliases.failed")
+			return
+		}
+		writeErr(w, http.StatusBadGateway, "aliases.provision_failed")
+		return
 	}
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{
 		TenantID: pgUUID(actor.TenantID), Actor: actor.Email, Action: "alias.delete", Target: alias.Address,

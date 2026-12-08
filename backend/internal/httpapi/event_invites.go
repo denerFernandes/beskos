@@ -175,7 +175,7 @@ func (s *Server) syncExternals(ctx context.Context, ev db.Event, actor db.MailUs
 				meetURL = s.publicURL + "/j/" + ev.MeetingRoom
 			}
 			s.sendMsg(email, notify.EventInvite(actor.Language, who, ev.Title,
-				ev.StartsAt.Format("02/01/2006 15:04"), ev.Location, meetURL))
+				ev.StartsAt.UTC().Format("02/01/2006 15:04")+" UTC", ev.Location, meetURL))
 		}
 	}
 }

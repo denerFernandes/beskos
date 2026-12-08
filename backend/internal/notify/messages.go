@@ -202,7 +202,8 @@ func EventInvite(lang, actor, title, when, location, meetURL string) Msg {
 
 // FileShared: file shared with somebody OUTSIDE the organization — it carries the public link,
 // which is the only way to get there without an account. Inside the organization it's an in-app notification.
-func FileShared(lang, actor, fileName, linkURL, expires string) Msg {
+// protected marks a link that asks for a password: the e-mail says so, since it never carries one.
+func FileShared(lang, actor, fileName, linkURL, expires string, protected bool) Msg {
 	subject := tr(lang, "Partilharam um ficheiro consigo", "A file was shared with you")
 	intro := tr(lang,
 		html.EscapeString(actor)+" partilhou um ficheiro consigo.",
@@ -214,6 +215,11 @@ func FileShared(lang, actor, fileName, linkURL, expires string) Msg {
 	footer := tr(lang,
 		"O link é pessoal — quem o tiver consegue abrir o ficheiro.",
 		"The link is personal — anyone who has it can open the file.")
+	if protected {
+		lines = append(lines, Line{tr(lang, "Acesso", "Access"), tr(lang, // lang:ok
+			"O link está protegido por palavra-passe. O remetente envia a palavra-passe em separado.", // lang:ok
+			"The link is password-protected. The sender provides the password separately.")})
+	}
 	return build(lang, subject, intro, lines, tr(lang, "Abrir o ficheiro", "Open the file"), linkURL, footer)
 }
 

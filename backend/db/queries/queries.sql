@@ -637,10 +637,6 @@ FROM (SELECT DISTINCT ON (blob_key) size FROM storage_files WHERE tenant_id = $1
 -- name: UpdateTenantPlan :exec
 UPDATE tenants SET plan = $2 WHERE id = $1;
 
-
-
-
-
 -- name: GetTenantOwner :one
 -- Organization owner: who receives the alerts when no billing contact is set.
 SELECT * FROM mail_users WHERE tenant_id = $1 AND role = 'owner' ORDER BY created_at ASC LIMIT 1;
@@ -1209,19 +1205,6 @@ UPDATE mail_users SET status_emoji = $2, status_text = $3 WHERE id = $1;
 -- name: GetUserStatusByEmail :one
 SELECT status_emoji, status_text FROM mail_users WHERE email = $1 AND tenant_id = $2;
 
--- name: CreateSnooze :one
-INSERT INTO snoozed_emails (tenant_id, mail_user_id, email_id, wake_at) VALUES ($1, $2, $3, $4) RETURNING *;
-
--- name: DueSnoozes :many
--- Snoozes that are due (wake_at has passed) and not yet processed, with the owner's encrypted
--- JMAP credential so the worker can move the message back to the Inbox.
-SELECT s.id, s.email_id, u.jmap_cred FROM snoozed_emails s
-JOIN mail_users u ON u.id = s.mail_user_id
-WHERE NOT s.done AND s.wake_at <= now() ORDER BY s.wake_at LIMIT 200;
-
--- name: MarkSnoozeDone :exec
-UPDATE snoozed_emails SET done = true WHERE id = $1;
-
 -- name: UsersForMailPush :many
 -- Users eligible for new-email push: they have a JMAP credential (brokering), at least one push
 -- subscription, and are not in Do Not Disturb. mail_seen_at is the basis for the last check.
@@ -1366,42 +1349,7 @@ DELETE FROM chat_webhooks WHERE id = $1 AND tenant_id = $2;
 -- name: GetWebhookByToken :one
 SELECT * FROM chat_webhooks WHERE token = $1;
 
--- ===== Server-side send outbox (undo-send + scheduled) =====
-
--- name: CreateOutbox :one
-INSERT INTO outbox_emails (tenant_id, user_id, email_id, identity_id, from_email, rcpts, subject, send_at)
-VALUES (@tenant_id, @user_id, @email_id, @identity_id, @from_email, @rcpts, @subject, @send_at)
-RETURNING *;
-
--- name: ListPendingOutbox :many
--- Owner's emails still to be sent (scheduled) — for the management UI. Ordered by send time.
-SELECT id, email_id, from_email, rcpts, subject, send_at, status, created_at
-FROM outbox_emails
-WHERE user_id = @user_id AND tenant_id = @tenant_id AND status = 'pending'
-ORDER BY send_at;
-
--- name: CancelOutbox :execrows
--- Cancels a pending send owned by the user (undo or "cancel scheduled"). Only affects pending ones (idempotent).
-UPDATE outbox_emails SET status = 'canceled'
-WHERE id = @id AND user_id = @user_id AND tenant_id = @tenant_id AND status = 'pending';
-
--- name: DueOutbox :many
--- Sends that are due (send_at has passed) and still pending, with the owner's encrypted JMAP
--- credential for the worker to submit (EmailSubmission/set). The limit protects the tick from a giant queue.
-SELECT o.id, o.tenant_id, o.email_id, o.identity_id, o.from_email, o.rcpts, u.jmap_cred
-FROM outbox_emails o
-JOIN mail_users u ON u.id = o.user_id
-WHERE o.status = 'pending' AND o.send_at <= now()
-ORDER BY o.send_at LIMIT 200;
-
--- name: MarkOutboxSent :exec
-UPDATE outbox_emails SET status = 'sent' WHERE id = $1;
-
--- name: MarkOutboxFailed :exec
-UPDATE outbox_emails SET status = 'failed' WHERE id = $1;
-
 -- ===== Reply templates (canned responses) =====
-
 -- name: ListTemplates :many
 SELECT * FROM mail_templates
 WHERE owner_user_id = @owner_user_id AND tenant_id = @tenant_id
@@ -1761,17 +1709,7 @@ SELECT * FROM mail_users WHERE email = $1 AND tenant_id = $2;
 -- name: GetFolderInTenant :one
 SELECT * FROM storage_folders WHERE id = $1 AND tenant_id = $2;
 
--- name: NextOutboxDue :one
--- The nearest send_at still pending — the worker sleeps exactly until then (no polling). NULL
--- if there is nothing queued.
-SELECT MIN(send_at)::timestamptz AS next_at FROM outbox_emails WHERE status = 'pending';
-
--- name: NotifyOutbox :exec
--- Wakes up the send worker: the API calls this when queuing an email (undo-send/scheduled).
-SELECT pg_notify('outbox_new', '');
-
 -- ---------- Per-member permission exceptions (granular RBAC) ----------
-
 -- name: ListMemberPermissions :many
 -- One person's exceptions. Filters by tenant: a user_id from another tenant returns nothing.
 SELECT permission, allow FROM member_permissions

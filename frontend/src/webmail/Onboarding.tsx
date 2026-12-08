@@ -1,17 +1,19 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, hasPerm } from "../api";
 import { backend, settingsApi, type UserSettings } from "./backend";
 import { BESKOS_MARK } from "./branding";
 import { PasswordField } from "./PasswordField";
 import { BRAND_COLORS } from "./branding";
-import { IcCheck, IcUsers, IcStar, IcPlus, IcX } from "../panel/icons";
+import { IcCheck, IcStar } from "../panel/icons";
+import { OnboardingTeam } from "./OnboardingTeam";
+import { firstActiveDomain } from "./teamLogic";
 import { useBrandingCapability } from "../useEdition";
 import "./onboarding.css";
 
-// Owner's first access: set the password, dress up the house (logo and color), and invite the
-// team. Kept OUTSIDE the signup deliberately — before the card, every extra field is someone giving up.
+// Owner's first access: set the password, dress up the house (logo and color), and create the
+// team's accounts. Kept OUTSIDE the signup deliberately — before the card, every extra field is someone giving up.
 //
 // Only runs once: the completed flag lives in the user's settings (general.onboarded),
 // so it doesn't need a new column or a migration.
@@ -21,14 +23,22 @@ type Step = 0 | 1 | 2;
 export function Onboarding({ email, onDone }: { email: string; onDone: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [step, setStep] = useState<Step>(0);
   const [err, setErr] = useState("");
   // Branding is Pro (PATCH /api/branding answers 403 without it), so a Community install skips
   // that step instead of offering a logo and colour it cannot save.
   const branded = useBrandingCapability();
-  const steps: Step[] = branded ? [0, 1, 2] : [0, 2];
+  // Each step also needs a permission of its own; a step the person cannot complete is skipped
+  // rather than offered, so a permission gap never strands them in the wizard.
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  const canPassword = hasPerm(me.data, "mailboxes.manage");
+  const canBrand = branded && hasPerm(me.data, "org.branding");
+  const canCreateUsers = hasPerm(me.data, "members.invite");
+  const steps: Step[] = ([0, 1, 2] as Step[]).filter((s) => (s === 0 ? canPassword : s === 1 ? canBrand : canCreateUsers));
+  // The step after `from`, or undefined when none is left (the wizard then just finishes).
+  const nextStep = (from: Step): Step | undefined => steps.find((s) => s > from);
+  const [step, setStep] = useState<Step>(steps[0] ?? 2);
   // Every step change clears the error: one step's failure is not the next step's problem, and a
-  // leftover "requires a Pro licence" sitting above the invite form says something untrue.
+  // leftover "requires a Pro licence" sitting above the team form says something untrue.
   const go = (s: Step) => { setErr(""); setStep(s); };
 
   // Step 1 — password
@@ -38,12 +48,9 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
   // Step 2 — brand
   const [color, setColor] = useState(BRAND_COLORS[0].hex);
   const [logo, setLogo] = useState("");
-  // Step 3 — team
-  const [invites, setInvites] = useState<string[]>([]);
-  const [invite, setInvite] = useState("");
 
   const domains = useQuery({ queryKey: ["domains"], queryFn: api.domains, retry: false });
-  const domain = domains.data?.[0];
+  const domain = firstActiveDomain(domains.data);
 
   const finish = useMutation({
     mutationFn: async () => {
@@ -54,24 +61,21 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["settings"] }); onDone(); },
   });
+  // Nothing in the wizard is available to this person: mark it done instead of showing an empty card.
+  useEffect(() => { if (steps.length === 0) finish.mutate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // After a step: the next available one, or finish when none is left.
+  const advance = (from: Step) => { const n = nextStep(from); if (n === undefined) finish.mutate(); else go(n); };
 
   const savePassword = useMutation({
     mutationFn: () => api.resetUserPassword(email, pw),
-    onSuccess: () => go(branded ? 1 : 2),
+    onSuccess: () => advance(0),
     onError: (e) => setErr((e as Error).message),
   });
   const saveBrand = useMutation({
     mutationFn: () => backend.brandingUpdate({ color, logo }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["branding"] }); go(2); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["branding"] }); advance(1); },
     onError: (e) => setErr((e as Error).message),
   });
-  // Invites: each address becomes an email invite (the person picks a password upon accepting).
-  const sendInvites = useMutation({
-    mutationFn: async () => { for (const e of invites) await api.createInvite(e, "member"); },
-    onSuccess: () => finish.mutate(),
-    onError: (e) => setErr((e as Error).message),
-  });
-
   const onLogo = (f: File | undefined) => {
     if (!f) return;
     // Data URL: that's how the brand is stored (the backend receives the string). Small file.
@@ -79,13 +83,6 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
     const rd = new FileReader();
     rd.onload = () => { setErr(""); setLogo(String(rd.result || "")); };
     rd.readAsDataURL(f);
-  };
-
-  const addInvite = () => {
-    const e = invite.trim().toLowerCase();
-    if (!e.includes("@") || invites.includes(e)) return;
-    setInvites((v) => [...v, e]);
-    setInvite("");
   };
 
   return (
@@ -140,36 +137,12 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
             </div>
             {err && <p className="ob-err">{err}</p>}
             <button className="ob-cta" disabled={saveBrand.isPending} onClick={() => saveBrand.mutate()}>{t("onboarding.continue")}</button>
-            <button className="ob-skip" onClick={() => go(2)}>{t("onboarding.skip")}</button>
+            <button className="ob-skip" onClick={() => advance(1)}>{t("onboarding.skip")}</button>
           </>
         )}
 
         {step === 2 && (
-          <>
-            <h1>{t("onboarding.h2")}</h1>
-            <p className="ob-sub">{t("onboarding.p2", { domain: domain?.domain ?? "" })}</p>
-            <div className="ob-invite">
-              <input type="email" placeholder={`colega@${domain?.domain ?? "acme.com"}`} value={invite}
-                onChange={(e) => setInvite(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addInvite(); } }} />
-              <button onClick={addInvite}><IcPlus size={16} /></button>
-            </div>
-            {invites.length > 0 && (
-              <ul className="ob-list">
-                {invites.map((e) => (
-                  <li key={e}><IcUsers size={14} /> {e}
-                    <button onClick={() => setInvites((v) => v.filter((x) => x !== e))}><IcX size={13} /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {err && <p className="ob-err">{err}</p>}
-            <button className="ob-cta" disabled={sendInvites.isPending || finish.isPending}
-              onClick={() => (invites.length ? sendInvites.mutate() : finish.mutate())}>
-              {invites.length ? t("onboarding.invite", { count: invites.length }) : t("onboarding.enter")}
-            </button>
-            {invites.length > 0 && <button className="ob-skip" onClick={() => finish.mutate()}>{t("onboarding.skip")}</button>}
-          </>
+          <OnboardingTeam domain={domain} loading={domains.isLoading} finishing={finish.isPending} onFinish={() => finish.mutate()} />
         )}
       </div>
     </div>

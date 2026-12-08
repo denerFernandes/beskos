@@ -15,18 +15,39 @@ const SUBMISSION = "urn:ietf:params:jmap:submission";
 
 export type MethodCall = [string, Record<string, unknown>, string];
 
-export class JmapError extends Error {}
+// status is the HTTP status of a refused request and code the proxy's error_code (daily limit,
+// sending blocked, ...), so callers can show the translated reason instead of "HTTP 429".
+export class JmapError extends Error {
+  status?: number;
+  code?: string;
+}
+
+// httpError builds the error for a non-2xx answer, reading the proxy's JSON error_code when present.
+async function httpError(what: string, res: Response): Promise<JmapError> {
+  const err = new JmapError(`${what}: HTTP ${res.status}`);
+  err.status = res.status;
+  const body = await res.json().catch(() => null) as { error_code?: unknown } | null;
+  if (body && typeof body.error_code === "string") err.code = body.error_code;
+  return err;
+}
 
 export class JmapClient {
   private baseUrl: string;
   private authHeader: string;
   private sessionAuth: boolean; // true = auth via OUR session (web/native); 401 → back to login
+  private csrfHeader: boolean; // true = same-origin web client: send X-Mailin-Client
 
   // Production: pass { bearer } (native app) or nothing (web uses the cookie). Tests: { basic: base64(email:password) }.
   constructor(baseUrl = "", opts: { basic?: string; bearer?: string } = {}) {
     this.baseUrl = baseUrl;
     this.authHeader = opts.basic ? "Basic " + opts.basic : opts.bearer ? "Bearer " + opts.bearer : "";
     this.sessionAuth = !opts.basic; // Basic = integration tests; doesn't touch the login screen
+    // The proxy requires X-Mailin-Client (or a Bearer) on every request that is not GET/HEAD: the
+    // session cookie is SameSite=None, so this header is what tells our page from a third-party
+    // one. Sent only same-origin (empty baseUrl): the native app is cross-origin, authenticates
+    // with its Bearer, and the custom header is not in the CORS allowlist, so it would fail the
+    // preflight -- the same rule as authHeaders() in apiBase.ts.
+    this.csrfHeader = this.sessionAuth && baseUrl === "";
   }
 
   // guard401: when the proxy returns 401 the session has died (expired, MFA forced, password
@@ -41,10 +62,13 @@ export class JmapClient {
   }
 
   // h builds the headers: Authorization only when there is an explicit credential (test Basic /
-  // native Bearer); on the web it stays empty and the same-origin session cookie authenticates
-  // against the proxy.
+  // native Bearer); on the web the same-origin session cookie authenticates against the proxy,
+  // and X-Mailin-Client marks the request as our own (anti-CSRF, see the constructor).
   private h(extra: Record<string, string> = {}): Record<string, string> {
-    return this.authHeader ? { Authorization: this.authHeader, ...extra } : extra;
+    const out: Record<string, string> = { ...extra };
+    if (this.authHeader) out.Authorization = this.authHeader;
+    if (this.csrfHeader) out["X-Mailin-Client"] = "1";
+    return out;
   }
 
   async session(): Promise<JmapSession> {
@@ -72,7 +96,7 @@ export class JmapClient {
       credentials: "include",
       body: JSON.stringify({ using: [CORE, ...using], methodCalls: calls }),
     });
-    if (!res.ok) { this.guard401(res.status); throw new JmapError(`JMAP: HTTP ${res.status}`); }
+    if (!res.ok) { this.guard401(res.status); throw await httpError("JMAP", res); }
     const body = await res.json();
     if (!Array.isArray(body.methodResponses)) throw new JmapError("invalid JMAP response");
     return body.methodResponses.map((mr: [string, Record<string, unknown>, string]) => {
@@ -130,7 +154,7 @@ export class JmapClient {
       credentials: "include",
       body: file,
     });
-    if (!res.ok) { this.guard401(res.status); throw new JmapError(`upload: HTTP ${res.status}`); }
+    if (!res.ok) { this.guard401(res.status); throw await httpError("upload", res); }
     const b = await res.json();
     if (!b.blobId) throw new JmapError("upload without blobId");
     return { blobId: b.blobId, type: b.type ?? "", size: b.size ?? file.size };

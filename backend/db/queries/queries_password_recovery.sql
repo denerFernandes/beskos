@@ -38,3 +38,9 @@ ORDER BY (role = 'owner') DESC, created_at;
 -- Every session of one person. Somebody resetting a password has often just been compromised, and
 -- leaving the attacker's session alive is the one outcome that makes the reset pointless.
 DELETE FROM webmail_sessions WHERE mail_user_id = $1;
+
+-- name: SetMustChangePassword :exec
+-- Whether the person still has to choose their own password (migration 00141). Tenant-scoped like
+-- every write on a person: the caller passes the tenant it already checked.
+UPDATE mail_users SET must_change_password = @must_change_password
+WHERE id = @id AND tenant_id = @tenant_id;

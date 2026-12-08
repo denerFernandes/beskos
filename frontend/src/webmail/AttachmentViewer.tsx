@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import type { EmailAttachment } from "../jmap/types";
@@ -18,9 +18,34 @@ function kindOf(type: string, name: string): string | null {
   return viewerKind(name);
 }
 
+const MAX_TEXT_CHARS = 2_000_000; // a huge text file would freeze the tab
+
+// Re-wraps the blob behind `url` with a forced MIME type (null = no URL). The declared type of
+// an attachment is attacker-controlled; this makes the browser's choice of viewer ours.
+function useRetypedUrl(url: string | undefined, type: string | null): string | undefined {
+  const [out, setOut] = useState<string>();
+  useEffect(() => {
+    if (!url || !type) { setOut(undefined); return; }
+    let alive = true;
+    let made: string | undefined;
+    fetch(url).then((r) => r.blob()).then((b) => {
+      if (!alive) return;
+      made = URL.createObjectURL(new Blob([b], { type }));
+      setOut(made);
+    }).catch(() => { /* the viewer stays empty; the download button still works */ });
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); setOut(undefined); };
+  }, [url, type]);
+  return out;
+}
+
 // Full-screen viewer for an email attachment (image/pdf/video/audio/text). The blob is
 // downloaded with authentication (Basic via header) and served as an object URL — <img>/<iframe>/<a>
 // don't send the header, so pointing directly at /jmap/download would give a 401.
+//
+// An attachment is hostile input and a blob: URL shares the app's origin, so nothing is ever
+// rendered as an active document: text (including text/html, xml, svg source) is shown as inert
+// text in a <pre>; images go through <img>, where SVG cannot run script; the PDF viewer only
+// gets a blob whose type we forced to application/pdf.
 export function AttachmentViewer({ service, attachment, onClose }: {
   service: MailService; attachment: EmailAttachment; onClose: () => void;
 }) {
@@ -36,6 +61,14 @@ export function AttachmentViewer({ service, attachment, onClose }: {
     gcTime: 0, // doesn't cache: we revoke the object URL on close
   });
   const url = blob.data;
+  const pdfUrl = useRetypedUrl(url, kind === "pdf" ? "application/pdf" : null);
+  const text = useQuery({
+    queryKey: ["atttext", url],
+    queryFn: async () => (await (await fetch(url as string)).text()).slice(0, MAX_TEXT_CHARS),
+    enabled: !!url && kind === "text",
+    retry: false,
+    staleTime: Infinity,
+  });
 
   // Revokes the object URL on unmount (avoids a memory leak).
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -49,10 +82,16 @@ export function AttachmentViewer({ service, attachment, onClose }: {
         {blob.isLoading && <div className="editor-msg">{t("editor.loading")}</div>}
         {blob.isError && <div className="editor-msg">{(blob.error as Error).message}</div>}
         {url && kind === "image" && <img className="viewer-img" src={url} alt={name} />}
-        {url && kind === "pdf" && <iframe className="viewer-frame" title={name} src={url} />}
+        {pdfUrl && kind === "pdf" && <iframe className="viewer-frame" title={name} src={pdfUrl} />}
         {url && kind === "video" && <video className="viewer-media" src={url} controls autoPlay />}
         {url && kind === "audio" && <div className="viewer-audio"><div className="va-name">{name}</div><audio src={url} controls autoPlay /></div>}
-        {url && kind === "text" && <iframe className="viewer-frame" title={name} src={url} />}
+        {kind === "text" && (
+          <div className="viewer-text">
+            {text.isLoading ? <div className="editor-msg">{t("editor.loading")}</div>
+              : text.isError ? <div className="editor-msg">{(text.error as Error).message}</div>
+              : <pre>{text.data}</pre>}
+          </div>
+        )}
         {url && !kind && (
           <div className="viewer-audio">
             <IcPaperclip size={40} />

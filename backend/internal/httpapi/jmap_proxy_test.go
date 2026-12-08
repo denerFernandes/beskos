@@ -49,3 +49,47 @@ func TestJMAPProxyForwardsToStalwart(t *testing.T) {
 		}
 	}
 }
+
+// The guard in front of the proxy: CSRF on state-changing requests (the session cookie is
+// SameSite=None for the desktop app), no WebSocket upgrades (unmetered), no paths the mail server
+// could normalise into another endpoint.
+func TestJMAPRequestGuard(t *testing.T) {
+	cases := []struct {
+		name, method, path string
+		headers            map[string]string
+		want               int
+	}{
+		{"cross-site text/plain POST with the cookie", http.MethodPost, "/jmap/", map[string]string{"Content-Type": "text/plain"}, http.StatusForbidden},
+		{"cookie POST to upload without the header", http.MethodPost, "/jmap/upload/a1/", nil, http.StatusForbidden},
+		{"Basic is not the native app's session", http.MethodPost, "/jmap/", map[string]string{"Authorization": "Basic eDp5"}, http.StatusForbidden},
+		{"PUT without the header", http.MethodPut, "/jmap/", nil, http.StatusForbidden},
+		{"webmail POST with the header", http.MethodPost, "/jmap/", map[string]string{"X-Mailin-Client": "1"}, http.StatusTeapot},
+		{"native app POST with a bearer", http.MethodPost, "/jmap/", map[string]string{"Authorization": "Bearer tok"}, http.StatusTeapot},
+		{"GET download needs no header", http.MethodGet, "/jmap/download/a1/b1/x.png", nil, http.StatusTeapot},
+		{"GET eventsource needs no header", http.MethodGet, "/jmap/eventsource", nil, http.StatusTeapot},
+		{"HEAD needs no header", http.MethodHead, "/jmap/session", nil, http.StatusTeapot},
+		{"WebSocket upgrade refused", http.MethodGet, "/jmap/ws", map[string]string{"Connection": "Upgrade", "Upgrade": "websocket"}, http.StatusForbidden},
+		{"upgrade on any path refused", http.MethodGet, "/jmap/session", map[string]string{"Upgrade": "h2c"}, http.StatusForbidden},
+		{"dot segment", http.MethodPost, "/auth/../jmap/", map[string]string{"X-Mailin-Client": "1"}, http.StatusBadRequest},
+		{"double slash", http.MethodPost, "/jmap//upload/a1/", map[string]string{"X-Mailin-Client": "1"}, http.StatusBadRequest},
+		{"encoded slash", http.MethodPost, "/jmap/upload/a1%2F..%2F/", map[string]string{"X-Mailin-Client": "1"}, http.StatusBadRequest},
+		{"encoded dot", http.MethodPost, "/jmap/upload/%2e%2e/", map[string]string{"X-Mailin-Client": "1"}, http.StatusBadRequest},
+		{"backslash", http.MethodPost, "/jmap/upload/a1\\..\\", map[string]string{"X-Mailin-Client": "1"}, http.StatusBadRequest},
+	}
+	srv := &Server{}
+	h := srv.jmapRequestGuard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	for _, c := range cases {
+		r := httptest.NewRequest(c.method, "https://app.example.com"+c.path, nil)
+		r.AddCookie(&http.Cookie{Name: "wm_session", Value: "s"})
+		for k, v := range c.headers {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("%s: status = %d, want %d (%s)", c.name, w.Code, c.want, w.Body.String())
+		}
+	}
+}

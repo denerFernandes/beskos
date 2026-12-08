@@ -1,6 +1,8 @@
 // Gmail-style keyboard navigation for the mail list, extracted from MailView.tsx (law 1.4).
-// j/k move the focus, o/Enter opens, e archives, r replies, # moves to trash, x (un)selects.
-// Ignored while typing in a field or with the composer open.
+// j/k move the focus, o/Enter/r open the focused conversation, e archives, # deletes, x (un)selects.
+// This is the only handler for these keys: with a conversation open, e and # act on the open
+// conversation; otherwise on the focused row. Ignored while typing in a field or editor, with a
+// dialog, drawer or viewer open, or with a composer open.
 import { useEffect } from "react";
 import type { EmailSummary } from "../jmap/types";
 
@@ -8,42 +10,58 @@ interface UseMailKeyboardNavArgs {
   emails: EmailSummary[];
   focusIdx: number;
   setFocusIdx: (updater: (i: number) => number) => void;
-  focusedId: string | null;
   composersCount: number;
   canArchive: boolean;
-  trashId: string | null;
-  archiveId: string | null;
+  canDelete: boolean;
   selected: string | null;
   openRow: (id: string, unread: boolean) => void;
-  archiveOne: (id: string) => Promise<void>;
-  moveOne: (id: string, dest: string | null, msg: string) => Promise<void>;
-  openEmail: (id: string) => void;
+  onArchive: (id: string) => void;
+  onDelete: (id: string) => void;
   toggleOne: (id: string) => void;
-  t: (key: string) => string;
+}
+
+// Overlays that own the keyboard while open: dialogs (.tk-bg), drawers, the advanced search panel
+// and the attachment viewer.
+const OVERLAY = ".tk-bg.open, .drawer-bg.open, .adv-panel, .viewer-full, [aria-modal='true']";
+
+// isTypingTarget: the key goes to a field or rich-text editor, not to the list.
+export function isTypingTarget(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
 }
 
 export function useMailKeyboardNav(args: UseMailKeyboardNavArgs): void {
   const {
-    emails, focusIdx, setFocusIdx, focusedId, composersCount, canArchive, trashId, archiveId,
-    selected, openRow, archiveOne, moveOne, openEmail, toggleOne, t,
+    emails, focusIdx, setFocusIdx, composersCount, canArchive, canDelete,
+    selected, openRow, onArchive, onDelete, toggleOne,
   } = args;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || composersCount || !emails.length) return;
+      const el = e.target as Element | null;
+      if (isTypingTarget(el) || isTypingTarget(document.activeElement)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || composersCount) return;
+      if (document.querySelector(OVERLAY)) return;
+      const focused = focusIdx >= 0 && focusIdx < emails.length ? emails[focusIdx] : null;
+      // Destructive keys act on what the person is looking at: the open conversation first.
+      const target = selected ?? focused?.id ?? null;
       switch (e.key) {
-        case "j": case "ArrowDown": e.preventDefault(); setFocusIdx((i) => Math.min(emails.length - 1, i + 1)); break;
-        case "k": case "ArrowUp": e.preventDefault(); setFocusIdx((i) => Math.max(0, (i < 0 ? 0 : i) - 1)); break;
-        case "o": case "Enter": { if (focusedId) { const m = emails[focusIdx]; openRow(focusedId, m?.keywords ? !m.keywords.$seen : false); } break; }
-        case "e": if (focusedId && canArchive) void archiveOne(focusedId); break;
-        case "#": if (focusedId && trashId) void moveOne(focusedId, trashId, t("webmail.movedTrash")); break;
-        case "r": if (focusedId) openEmail(focusedId); break;
-        case "x": if (focusedId) toggleOne(focusedId); break;
+        case "j": case "ArrowDown":
+          if (!emails.length) return;
+          e.preventDefault(); setFocusIdx((i) => Math.min(emails.length - 1, i + 1)); break;
+        case "k": case "ArrowUp":
+          if (!emails.length) return;
+          e.preventDefault(); setFocusIdx((i) => Math.max(0, (i < 0 ? 0 : i) - 1)); break;
+        case "o": case "Enter": case "r":
+          // Enter on a focused button or link belongs to that control.
+          if (e.key === "Enter" && el instanceof HTMLElement && (el.tagName === "BUTTON" || el.tagName === "A")) return;
+          if (focused) { e.preventDefault(); openRow(focused.id, !focused.keywords?.$seen || !!focused.threadUnread); }
+          break;
+        case "e": case "E": if (target && canArchive) { e.preventDefault(); onArchive(target); } break;
+        case "#": if (target && canDelete) { e.preventDefault(); onDelete(target); } break;
+        case "x": if (focused) { e.preventDefault(); toggleOne(focused.id); } break;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emails, focusIdx, focusedId, composersCount, canArchive, trashId, archiveId, selected]);
+  }, [emails, focusIdx, setFocusIdx, composersCount, canArchive, canDelete, selected, openRow, onArchive, onDelete, toggleOne]);
 }

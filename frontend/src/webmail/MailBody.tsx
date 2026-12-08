@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { MailService } from "../jmap/mail";
 import type { EmailFull } from "../jmap/types";
-import { sanitize, unblockImages } from "./mailHtml";
+import { mailCsp, sanitize, unblockImages } from "./mailHtml";
 import { IcMail } from "../panel/icons";
 
 // Email body. HTML when it exists (sanitized), otherwise plain text.
@@ -69,7 +69,8 @@ function HtmlBody({ html, m, service, t, spam }: {
   // and cid: resolved. base target=_blank so links without an explicit target open externally.
   const doc = useMemo(() => {
     // In spam, images are never unblocked; cids also aren't resolved (cidMap stays empty).
-    let body = (showImages && !spam) ? unblockImages(clean) : clean;
+    const allowRemote = showImages && !spam;
+    let body = allowRemote ? unblockImages(clean) : clean;
     for (const [cid, url] of Object.entries(cidMap)) body = body.split(cid).join(url);
     // In spam, links are disabled (pointer-events:none): nothing gets clicked from a suspicious sender.
     const linkCss = spam ? "a{color:#8a8a8a;pointer-events:none;cursor:default;text-decoration:underline}" : "a{color:#116466}";
@@ -100,7 +101,8 @@ function HtmlBody({ html, m, service, t, spam }: {
     // #mroot in flow-root: creates a formatting context that INCLUDES children's margins in its
     // height (otherwise the last element's margin "leaks through" and the measurement comes up
     // short → scroll).
-    return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank">` +
+    return `<!doctype html><html><head><meta charset="utf-8">` +
+      `<meta http-equiv="Content-Security-Policy" content="${mailCsp(allowRemote)}"><base target="_blank">` +
       `<style>${themeCss}html,body{margin:0;padding:0;color:#1c1b1a;` +
       `font:14px/1.5 -apple-system,system-ui,sans-serif;word-wrap:break-word;overflow-wrap:break-word}` +
       `#mroot{display:flow-root}img{max-width:100%;height:auto}${linkCss}` +

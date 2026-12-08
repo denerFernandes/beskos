@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
+	"github.com/beskosorg/beskos/backend/internal/notify"
 )
 
 // Meet — meeting persistence: schedule, list (mine + invited), RSVP, cancel.
@@ -111,9 +112,8 @@ func (s *Server) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{TenantID: pgtype.UUID{Bytes: mu.TenantID, Valid: true}, Actor: mu.Email, Action: "meet.create", Target: title})
 
-	// Invitee notifications (email + in-app) aren't sent yet; we still mark them as sent so the
-	// "notified" tracking advances once the notification worker is wired in.
-	s.notifyMeetingInvitees(r, m, mu)
+	// Invitees: in-app notification for members, e-mail with the guest link for everyone.
+	s.notifyMeetingInvitees(r, m, mu, false)
 
 	s.writeMeetingDetail(w, r, m, mu)
 }
@@ -243,7 +243,7 @@ func (s *Server) handleUpdateMeeting(w http.ResponseWriter, r *http.Request) {
 	if m.EventID.Valid && start.Valid && end.Valid {
 		_ = s.q.SetEventTimes(r.Context(), db.SetEventTimesParams{ID: uuid.UUID(m.EventID.Bytes), StartsAt: start.Time, EndsAt: end.Time})
 	}
-	s.notifyMeetingInvitees(r, m, mu)
+	s.notifyMeetingInvitees(r, m, mu, true)
 	writeJSON(w, http.StatusOK, m)
 }
 
@@ -262,17 +262,21 @@ func (s *Server) handleCancelMeeting(w http.ResponseWriter, r *http.Request) {
 }
 
 // notifyMeetingInvitees notifies each invitee: in-app notification (if they're in the tenant) +
-// email (if configured). Marks notified_at once any channel was delivered.
-func (s *Server) notifyMeetingInvitees(r *http.Request, m db.Meeting, mu db.MailUser) {
+// email (if configured). Marks notified_at once any channel was delivered. updated is true for an
+// edit/reschedule of an existing meeting.
+func (s *Server) notifyMeetingInvitees(r *http.Request, m db.Meeting, mu db.MailUser, updated bool) {
 	parts, _ := s.q.ListParticipants(r.Context(), m.ID)
 	when := ""
 	if m.ScheduledStart.Valid {
 		when = m.ScheduledStart.Time.UTC().Format(time.RFC3339)
 	}
-	// title/body in English (fallback + email/push); the bell translates via server.notif.meeting_invite.
+	// title/body in English (fallback + push); the bell translates via server.notif.meeting_invite.
 	title := mu.Name + " invited you: " + m.Title
 	body := "You were invited to the meeting \"" + m.Title + "\" on Beskos Meet."
 	args := map[string]string{"actor": mu.Name, "title": m.Title, "when": when}
+	// The e-mail is the only thing an invitee from outside the organization receives, so it
+	// carries the guest link: without it they have nothing to click but the sign-in page.
+	mail := meetingInviteMsg(mu, m, s.publicURL, updated)
 	for _, p := range parts {
 		if p.Email == mu.Email {
 			continue
@@ -282,13 +286,32 @@ func (s *Server) notifyMeetingInvitees(r *http.Request, m db.Meeting, mu db.Mail
 			s.notifyUser(r.Context(), m.TenantID, p.UserID.Bytes, "meeting_invite", title, body, meetingLink(m.ID), m.ID, args)
 			delivered = true
 		}
-		if s.sendEmail(p.Email, title, body) {
+		if s.sendEmail(p.Email, mail) {
 			delivered = true
 		}
 		if delivered {
 			_ = s.q.MarkParticipantNotified(r.Context(), db.MarkParticipantNotifiedParams{MeetingID: m.ID, Email: p.Email})
 		}
 	}
+}
+
+// meetingInviteMsg builds the invitation e-mail: the scheduled time and the guest link
+// (<publicURL>/j/<room>), which joins without an account. Like the calendar's external invites it
+// follows the organizer's language; without a PUBLIC_URL the link is left out rather than relative.
+func meetingInviteMsg(actor db.MailUser, m db.Meeting, publicURL string, updated bool) notify.Msg {
+	who := actor.Name
+	if who == "" {
+		who = actor.Email
+	}
+	when := ""
+	if m.ScheduledStart.Valid {
+		when = m.ScheduledStart.Time.UTC().Format("02/01/2006 15:04") + " UTC"
+	}
+	meetURL := ""
+	if base := strings.TrimSuffix(publicURL, "/"); base != "" {
+		meetURL = base + "/j/" + m.RoomName
+	}
+	return notify.MeetingInvite(actor.Language, who, m.Title, when, meetURL, updated)
 }
 
 func (s *Server) writeMeetingDetail(w http.ResponseWriter, r *http.Request, m db.Meeting, mu db.MailUser) {

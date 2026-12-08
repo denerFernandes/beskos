@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -33,6 +34,28 @@ func (s *Server) handlePublicMeetInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handlePublicMeetByID resolves a meeting sheet link (/mail/meet/m/<id>) opened without a session
+// to its room, so the frontend can send the visitor to the guest page. It returns nothing the guest
+// link does not already expose: the room name is the guest link itself. A canceled meeting still
+// resolves, the same as /j/<room> does.
+func (s *Server) handlePublicMeetByID(w http.ResponseWriter, r *http.Request) {
+	if s.meet == nil {
+		writeErr(w, http.StatusServiceUnavailable, "meet.disabled")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "meet.not_found")
+		return
+	}
+	room, err := s.q.GetMeetingRoom(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "meet.not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"room": room})
+}
+
 type guestJoinReq struct {
 	Name string `json:"name"`
 }
@@ -61,9 +84,9 @@ func (s *Server) handlePublicMeetJoin(w http.ResponseWriter, r *http.Request) {
 	}
 	identity := "guest-" + uuid.NewString()[:8]
 
-	// Locked room: no new guest joins (not even via the lobby). Only unlocking it changes that.
-	if m.Locked {
-		writeJSON(w, http.StatusOK, map[string]any{"mode": "locked"})
+	// A canceled meeting or a locked room takes no new guest, not even into the lobby.
+	if gate := s.guestGate(r.Context(), m, false); gate != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"mode": gate})
 		return
 	}
 
@@ -80,6 +103,11 @@ func (s *Server) handlePublicMeetJoin(w http.ResponseWriter, r *http.Request) {
 			name+" wants to join", name+" is waiting for approval to join "+m.Title,
 			"/mail/meet/"+room, m.ID, map[string]string{"name": name, "title": m.Title})
 		writeJSON(w, http.StatusOK, map[string]any{"mode": "lobby", "lobby_id": k.ID})
+		return
+	}
+	// "Host joins first": the guest waits and retries, the same as a member does.
+	if gate := s.guestGate(r.Context(), m, true); gate != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"mode": gate})
 		return
 	}
 	// Public: joins directly. A guest is never the organizer → gets the room's policy.
@@ -111,12 +139,19 @@ func (s *Server) handlePublicLobbyPoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": k.Status})
 		return
 	}
-	// Admitted by the host: also joins with the room's policy (never organizer grants).
-	policy := fullPolicy()
-	if mm, merr := s.q.GetMeetingByRoom(r.Context(), k.RoomName); merr == nil {
-		policy = meetingPolicy(mm)
+	m, err := s.q.GetMeetingByRoom(r.Context(), k.RoomName)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "meet.not_found")
+		return
 	}
-	tok, err := s.meet.token(k.Identity, k.Name, k.RoomName, meetTokenTTL, policy)
+	// Admission doesn't outrank the room: a meeting canceled, a room locked, or a host not yet
+	// present after the knock still keeps the guest out. The status tells the page which.
+	if gate := s.guestGate(r.Context(), m, true); gate != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"status": gate})
+		return
+	}
+	// Admitted by the host: also joins with the room's policy (never organizer grants).
+	tok, err := s.meet.token(k.Identity, k.Name, k.RoomName, meetTokenTTL, meetingPolicy(m))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "meet.token_failed")
 		return
@@ -124,6 +159,28 @@ func (s *Server) handlePublicLobbyPoll(w http.ResponseWriter, r *http.Request) {
 	out := guestSession(s.meet.url, tok, k.RoomName, k.Identity, k.Name)
 	out["status"] = "admitted"
 	writeJSON(w, http.StatusOK, out)
+}
+
+// Reasons a guest is kept out of a room, as returned to the guest page.
+const (
+	guestCanceled    = "canceled"     // the organizer canceled the meeting
+	guestLocked      = "locked"       // the room takes no new participants until unlocked
+	guestWaitingHost = "waiting_host" // "host joins first" and no host is in the room yet
+)
+
+// guestGate says why a guest may not enter m right now, or "" when they may. checkHost adds the
+// "host joins first" rule (via lockedOut, the check members go through); it is left out before a
+// lobby knock, since the host admits from outside the room and the poll applies it afterwards.
+func (s *Server) guestGate(ctx context.Context, m db.Meeting, checkHost bool) string {
+	switch {
+	case m.Status == "canceled":
+		return guestCanceled
+	case m.Locked:
+		return guestLocked
+	case checkHost && s.lockedOut(ctx, m, false):
+		return guestWaitingHost
+	}
+	return ""
 }
 
 func guestSession(url, tok, room, identity, name string) map[string]any {

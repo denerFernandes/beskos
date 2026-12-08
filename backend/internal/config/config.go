@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -95,6 +96,11 @@ type Config struct {
 
 	// MFAEncKey encrypts the TOTP secret at rest (AES-GCM). Empty = stored in cleartext (dev).
 	MFAEncKey string
+
+	// SESSendSyncInterval is how often the worker raises each tenant's daily send counter to what
+	// SES reports for that tenant (SES_SEND_SYNC_INTERVAL, a Go duration). Default 1h; values
+	// below 5m are raised to 5m, since the SES figure itself only moves within minutes.
+	SESSendSyncInterval time.Duration
 }
 
 // IsProduction reports whether we are in production (APP_ENV=production).
@@ -162,6 +168,7 @@ func Load() (*Config, error) {
 		DevSignupEnabled:    getenv("DEV_SIGNUP_ENABLED", "false") == "true",
 		Environment:         getenv("APP_ENV", "development"),
 		MFAEncKey:           os.Getenv("MFA_ENC_KEY"),
+		SESSendSyncInterval: getenvDuration("SES_SEND_SYNC_INTERVAL", time.Hour, 5*time.Minute),
 	}
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
@@ -258,4 +265,14 @@ func getenvInt64(k string, def int64) int64 {
 		}
 	}
 	return def
+}
+
+// getenvDuration reads a Go duration ("90m", "2h"). Unset or unparsable gives def; a value below
+// floor gives floor.
+func getenvDuration(k string, def, floor time.Duration) time.Duration {
+	d, err := time.ParseDuration(os.Getenv(k))
+	if err != nil || d <= 0 {
+		return def
+	}
+	return max(d, floor)
 }

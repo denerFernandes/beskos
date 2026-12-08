@@ -3,11 +3,11 @@ import { LanguageSelect } from "../webmail/LanguageSelect";
 import "./guest.css";
 import { useState, useEffect, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { LiveKitRoom, VideoConference } from "@livekit/components-react";
 import "@livekit/components-styles";
-import { backend, type GuestJoin } from "../webmail/backend";
+import { backend, type GuestBlock, type GuestJoin } from "../webmail/backend";
 import { MeetEffects } from "../webmail/MeetEffects";
 import { PresentationLayer } from "../webmail/MeetPresentation";
 import { applyBrandColor } from "../webmail/branding";
@@ -26,24 +26,46 @@ export function GuestPage() {
   const [session, setSession] = useState<GuestJoin | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null); // lobby_id
   const [denied, setDenied] = useState(false);
+  // Kept out for good: the meeting was canceled, or the host locked the room to new entries.
+  const [blocked, setBlocked] = useState<Exclude<GuestBlock, "waiting_host"> | null>(null);
+  // "Host joins first" and no host yet: retries the join until the room opens, as members do.
+  const [hostWait, setHostWait] = useState(false);
   const [busy, setBusy] = useState(false);
   const poll = useRef<number | null>(null);
+  // Arrived from a meeting sheet link (/mail/meet/m/<id>): a member who signs in goes back to it.
+  const meetingID = useSearchParams()[0].get("m");
+  const signInHref = meetingID ? `/mail/meet/m/${encodeURIComponent(meetingID)}?signin=1` : "/mail";
 
   const info = useQuery({ queryKey: ["public-meet", room], queryFn: () => backend.publicMeetInfo(room!), retry: false, enabled: !!room });
   const branded = useBrandingCapability(); // Pro: no "Powered by" signature
   // Organization brand (color) applied to the page; reverts to the default on exit.
   useEffect(() => { if (info.data?.brand?.color) applyBrandColor(info.data.brand.color); return () => applyBrandColor(""); }, [info.data?.brand?.color]);
 
+  function applyJoin(r: GuestJoin) {
+    setHostWait(r.mode === "waiting_host");
+    if (r.mode === "joined") setSession(r);
+    else if (r.mode === "lobby" && r.lobby_id) setWaiting(r.lobby_id);
+    else if (r.mode === "locked" || r.mode === "canceled") setBlocked(r.mode);
+  }
+
   async function join() {
     if (!name.trim() || !room) return;
     setBusy(true);
     try {
-      const r = await backend.publicMeetJoin(room, name.trim());
-      if (r.mode === "joined") setSession(r);
-      else if (r.mode === "lobby" && r.lobby_id) setWaiting(r.lobby_id);
+      applyJoin(await backend.publicMeetJoin(room, name.trim()));
     } catch (e) { toast((e as Error).message); }
     setBusy(false);
   }
+
+  // Waiting for the host to open the room: tries the join again every 5 s.
+  useEffect(() => {
+    if (!hostWait || !room) return;
+    const id = window.setInterval(() => {
+      backend.publicMeetJoin(room, name.trim()).then(applyJoin).catch(() => { /* keep trying */ });
+    }, 5000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- name is frozen while waiting
+  }, [hostWait, room]);
 
   // Waiting for approval: polls the lobby until admitted (or denied).
   useEffect(() => {
@@ -53,6 +75,8 @@ export function GuestPage() {
         const r = await backend.publicLobbyPoll(waiting);
         if (r.status === "admitted" && r.token) { setSession(r); setWaiting(null); }
         else if (r.status === "denied") { setDenied(true); setWaiting(null); }
+        else if (r.status === "locked" || r.status === "canceled") { setBlocked(r.status); setWaiting(null); }
+        // "waiting_host": admitted, but the room opens only when the host joins; keeps polling.
       } catch { /* keep trying */ }
     };
     poll.current = window.setInterval(tick, 3000);
@@ -77,6 +101,7 @@ export function GuestPage() {
 
   const brand = info.data?.brand;
   const title = info.data?.title || t("meet.title");
+  const canceled = blocked === "canceled" || info.data?.status === "canceled";
   return (
     <div className="wm">
       <div className="gp">
@@ -90,6 +115,16 @@ export function GuestPage() {
 
           {denied ? (
             <p className="gp-msg">{t("meet.denied")}</p>
+          ) : canceled ? (
+            <p className="gp-msg">{t("meet.canceled")}</p>
+          ) : blocked === "locked" ? (
+            <p className="gp-msg">{t("meet.lockedHint")}</p>
+          ) : hostWait ? (
+            <div className="gp-waiting">
+              <span className="gp-spin" />
+              <p className="gp-msg"><b>{t("meet.waitingHostTitle")}</b></p>
+              <p className="gp-msg">{t("meet.waitingHost", { title })}</p>
+            </div>
           ) : waiting ? (
             <div className="gp-waiting">
               <span className="gp-spin" />
@@ -107,7 +142,7 @@ export function GuestPage() {
           )}
           {/* Members who land here from a shared room URL (/room or /mail/meet redirect here
               without a session) still have a way into their own account. */}
-          {!waiting && !denied && <a className="gp-signin" href="/mail">{t("meet.memberSignIn")}</a>}
+          {!waiting && !hostWait && !denied && <a className="gp-signin" href={signInHref}>{t("meet.memberSignIn")}</a>}
           {!branded && (
             <a className="gp-powered" href="https://beskos.com" target="_blank" rel="noreferrer">
               <Trans i18nKey="public.poweredBy" values={{ brand: "Beskos" }} components={{ b: <b /> }} />

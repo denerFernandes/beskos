@@ -404,7 +404,7 @@ func (s *Server) handlePublicBookingCreate(w http.ResponseWriter, r *http.Reques
 		if room != "" && s.publicURL != "" {
 			meetURL = s.publicURL + "/j/" + room
 		}
-		subject, body := notify.BookingConfirmed(owner.Language, title, who, starts.Format("02/01/2006 15:04"), int(page.DurationMin), meetURL)
+		subject, body := notify.BookingConfirmed(owner.Language, title, who, starts.UTC().Format("02/01/2006 15:04")+" UTC", int(page.DurationMin), meetURL)
 		go func(to, subject, body string) {
 			if err := s.email.Send(to, subject, body); err != nil {
 				log.Printf("booking confirmation to %s: %v", to, err)
@@ -413,7 +413,7 @@ func (s *Server) handlePublicBookingCreate(w http.ResponseWriter, r *http.Reques
 	}
 	// In-app + push notification to the collaborator (the frontend translates by kind+args).
 	s.notifyUser(ctx, page.TenantID, owner.ID, "booking_new",
-		"New booking: "+req.Name, req.Name+" ("+req.Email+") booked "+starts.Format("02/01/2006 15:04"),
+		"New booking: "+req.Name, req.Name+" ("+req.Email+") booked "+starts.UTC().Format("02/01/2006 15:04")+" UTC",
 		eventLink(ev.ID, starts), uuid.Nil, map[string]string{"name": req.Name, "email": req.Email, "when": starts.Format(time.RFC3339)})
 
 	out := map[string]any{"status": "ok", "starts_at": starts.Format(time.RFC3339), "duration_min": page.DurationMin}

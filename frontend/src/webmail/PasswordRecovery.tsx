@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { req } from "./backend";
+import { req, ApiError } from "./backend";
 
 export function ForgotPassword({ email, onBack }: { email: string; onBack: () => void }) {
   const { t } = useTranslation();
@@ -81,7 +81,7 @@ export function ResetPassword({ token }: { token: string }) {
       setDone(true);
     } catch (e) {
       const msg = (e as Error).message;
-      if (msg.includes("mfa") || msg.includes("factor") || msg.includes("fator")) {
+      if (e instanceof ApiError && e.code === "auth.mfa_required") {
         setNeedsCode(true);
         setErr(needsCode ? t("login.resetBadCode") : "");
       } else {

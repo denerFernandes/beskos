@@ -76,15 +76,8 @@ func (s *Server) reclaimAddress(ctx context.Context, tenant uuid.UUID, m db.Mail
 	if alias, err := s.q.GetEmailAliasByAddress(ctx, db.GetEmailAliasByAddressParams{
 		TenantID: tenant, Address: m.Email,
 	}); err == nil {
-		if err := s.q.DeleteEmailAlias(ctx, db.DeleteEmailAliasParams{ID: alias.ID, TenantID: tenant}); err != nil {
-			return fmt.Errorf("take the address back from the successor: %w", err)
-		}
-		if owner, err := s.q.GetMailUserInTenant(ctx, db.GetMailUserInTenantParams{
-			ID: alias.MailUserID, TenantID: tenant,
-		}); err == nil {
-			if err := s.syncAliasesToStalwart(ctx, tenant, owner); err != nil {
-				return fmt.Errorf("resync the successor's aliases: %w", err)
-			}
+		if err := s.releaseFromOwner(ctx, tenant, alias); err != nil {
+			return err
 		}
 	}
 	if err := s.sw.RenameAccount(ctx, *m.StalwartAccountID, localPart(m.Email)); err != nil {

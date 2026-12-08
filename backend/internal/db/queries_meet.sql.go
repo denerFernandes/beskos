@@ -379,6 +379,19 @@ func (q *Queries) GetMeetingOwned(ctx context.Context, arg GetMeetingOwnedParams
 	return i, err
 }
 
+const getMeetingRoom = `-- name: GetMeetingRoom :one
+SELECT room_name FROM meetings WHERE id = $1
+`
+
+// Public: a meeting sheet link (/mail/meet/m/<id>) opened without a session resolves to the
+// room, which is already public through the guest link. Only the room name leaves this query.
+func (q *Queries) GetMeetingRoom(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getMeetingRoom, id)
+	var room_name string
+	err := row.Scan(&room_name)
+	return room_name, err
+}
+
 const getMyBreakout = `-- name: GetMyBreakout :one
 SELECT b.id, b.meeting_id, b.tenant_id, b.idx, b.name, b.room_name, b.created_at FROM breakout_assignments a
 JOIN meeting_breakouts b ON b.id = a.breakout_id

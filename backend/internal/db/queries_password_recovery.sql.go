@@ -61,7 +61,7 @@ func (q *Queries) DeleteWebmailSessionsForUser(ctx context.Context, mailUserID u
 }
 
 const getPasswordReset = `-- name: GetPasswordReset :one
-SELECT r.token, r.user_id, r.tenant_id, r.expires_at, r.used_at, r.created_at, mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email FROM password_resets r
+SELECT r.token, r.user_id, r.tenant_id, r.expires_at, r.used_at, r.created_at, mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email, mail_users.must_change_password FROM password_resets r
 JOIN mail_users ON mail_users.id = r.user_id
 WHERE r.token = $1 AND r.used_at IS NULL AND r.expires_at > now()
 `
@@ -117,12 +117,13 @@ func (q *Queries) GetPasswordReset(ctx context.Context, token string) (GetPasswo
 		&i.MailUser.SuccessorEmail,
 		&i.MailUser.PurgeWarnedAt,
 		&i.MailUser.RecoveryEmail,
+		&i.MailUser.MustChangePassword,
 	)
 	return i, err
 }
 
 const listTenantAdmins = `-- name: ListTenantAdmins :many
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users
 WHERE tenant_id = $1 AND role IN ('owner', 'admin') AND status = 'active'
 ORDER BY (role = 'owner') DESC, created_at
 `
@@ -168,6 +169,7 @@ func (q *Queries) ListTenantAdmins(ctx context.Context, tenantID uuid.UUID) ([]M
 			&i.SuccessorEmail,
 			&i.PurgeWarnedAt,
 			&i.RecoveryEmail,
+			&i.MustChangePassword,
 		); err != nil {
 			return nil, err
 		}
@@ -186,6 +188,24 @@ DELETE FROM password_resets WHERE expires_at < now() - INTERVAL '7 days'
 // Rubbish holding a token is a liability, even an expired one.
 func (q *Queries) PurgeExpiredPasswordResets(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, purgeExpiredPasswordResets)
+	return err
+}
+
+const setMustChangePassword = `-- name: SetMustChangePassword :exec
+UPDATE mail_users SET must_change_password = $1
+WHERE id = $2 AND tenant_id = $3
+`
+
+type SetMustChangePasswordParams struct {
+	MustChangePassword bool      `json:"must_change_password"`
+	ID                 uuid.UUID `json:"id"`
+	TenantID           uuid.UUID `json:"tenant_id"`
+}
+
+// Whether the person still has to choose their own password (migration 00141). Tenant-scoped like
+// every write on a person: the caller passes the tenant it already checked.
+func (q *Queries) SetMustChangePassword(ctx context.Context, arg SetMustChangePasswordParams) error {
+	_, err := q.db.Exec(ctx, setMustChangePassword, arg.MustChangePassword, arg.ID, arg.TenantID)
 	return err
 }
 

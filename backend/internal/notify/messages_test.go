@@ -46,3 +46,15 @@ func TestNewLoginUnknownLocation(t *testing.T) {
 		t.Error("with no location, it has to say so instead of leaving it blank")
 	}
 }
+
+// A password-protected link is e-mailed with a note that the password comes separately; a plain
+// link carries no such note.
+func TestFileSharedMentionsPassword(t *testing.T) {
+	const note = "password-protected"
+	if m := FileShared("en", "Ana", "plan.pdf", "https://x/p/t", "", true); !strings.Contains(m.Text, note) {
+		t.Errorf("protected link lacks the password note: %q", m.Text)
+	}
+	if m := FileShared("en", "Ana", "plan.pdf", "https://x/p/t", "", false); strings.Contains(m.Text, note) {
+		t.Errorf("plain link carries the password note: %q", m.Text)
+	}
+}

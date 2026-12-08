@@ -10,6 +10,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
 SELECT * FROM meetings WHERE id = $1 AND tenant_id = $2;
 -- name: GetMeetingByRoom :one
 SELECT * FROM meetings WHERE room_name = $1;
+-- name: GetMeetingRoom :one
+-- Public: a meeting sheet link (/mail/meet/m/<id>) opened without a session resolves to the
+-- room, which is already public through the guest link. Only the room name leaves this query.
+SELECT room_name FROM meetings WHERE id = $1;
 -- name: CancelMeeting :exec
 UPDATE meetings SET status = 'canceled' WHERE id = $1 AND tenant_id = $2 AND owner_user_id = $3;
 -- name: UpdateMeeting :one

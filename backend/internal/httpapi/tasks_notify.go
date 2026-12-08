@@ -132,7 +132,7 @@ func (s *Server) notifyTask(ctx context.Context, actor db.MailUser, card db.Card
 		if s.email == nil || !u.NotifyEmail || u.Email == "" {
 			continue
 		}
-		subject, text := emailFor(t.kind, actor, card, title, body)
+		subject, text := emailFor(t.kind, actor, card, title, body, s.taskURL(link))
 		if err := s.email.Send(u.Email, subject, text); err != nil {
 			// Doesn't fail the request: the bell notification is already there, and the e-mail is extra.
 			slog.Error("notification email failed", "to", u.Email, "kind", t.kind, "err", err)
@@ -142,7 +142,7 @@ func (s *Server) notifyTask(ctx context.Context, actor db.MailUser, card db.Card
 
 // emailFor builds the text. The subject states the REASON — "mentioned you" and "commented" call
 // for different attention, and whoever reads the inbox decides from the subject.
-func emailFor(k notifyKind, actor db.MailUser, card db.Card, title, body string) (string, string) {
+func emailFor(k notifyKind, actor db.MailUser, card db.Card, title, body, url string) (string, string) {
 	who := actor.Name
 	if who == "" {
 		who = actor.Email
@@ -160,8 +160,12 @@ func emailFor(k notifyKind, actor db.MailUser, card db.Card, title, body string)
 	default:
 		reason = who + " commented on a task"
 	}
-	text := strings.TrimSpace(fmt.Sprintf("%s\n\nTask: %s\n\n%s\n\n---\n%s",
-		reason, card.Title, body, "Beskos"))
+	open := ""
+	if url != "" {
+		open = "\n\n" + url
+	}
+	text := strings.TrimSpace(fmt.Sprintf("%s\n\nTask: %s\n\n%s%s\n\n---\n%s",
+		reason, card.Title, body, open, "Beskos"))
 	return fmt.Sprintf("[%s] %s", card.Title, title), text
 }
 
@@ -196,3 +200,12 @@ func (s *Server) parseMentions(ctx context.Context, tenantID uuid.UUID, body str
 
 // @ana or @ana@acme.com — the local-part can have a dot, hyphen, and underscore.
 var mentionRe = regexp.MustCompile(`@([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?)`)
+
+// taskURL makes the in-app task link absolute for e-mail. Empty when no public URL is configured,
+// so the text omits the link rather than carrying a relative path that goes nowhere.
+func (s *Server) taskURL(path string) string {
+	if s.publicURL == "" {
+		return ""
+	}
+	return s.appURL(path)
+}

@@ -55,6 +55,9 @@ func (s *Server) Router() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireWebmailSession)
 			r.Use(s.csrfGuard)
+			// An administrator chose the password: only the change screen is reachable until the
+			// person sets their own (password_first.go).
+			r.Use(s.requirePasswordChosen)
 			r.Post("/auth/logout", s.handleWebmailLogout)
 			r.Post("/webmail/logout", s.handleWebmailLogout)
 			s.mountMail(r) // the mailbox itself: snooze, outbox, templates, moving in
@@ -75,6 +78,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/me/profile", s.handleGetMyProfile)
 			r.Put("/me/profile", s.handleUpdateMyProfile)
 			r.Post("/me/password", s.handleChangeMyPassword)
+			// Forced change on first access (password_first.go).
+			r.Post("/me/password/first", s.handleFirstPassword)
 			r.Patch("/me/settings", s.handleUpdateSettings) // preferences (language), persisted
 			r.Put("/me/status", s.handleSetMyStatus)        // user status (emoji + text)
 			r.Put("/me/presence", s.handleSetPresence)      // rich presence (active/away/dnd)
@@ -491,8 +496,8 @@ func (s *Server) Router() http.Handler {
 	// client-facing PDF is under /api/public/meet/presentation/{id}/pdf (forwarded). Both use an HMAC token.
 	r.Get("/meet/presentation-src/{token}", s.handlePresentationSource)
 
-	// JMAP → Stalwart proxy for the native app (Tauri). Only turns on with APP_ORIGINS; on the web
-	// Caddy/Vite already routes /jmap same-origin. See jmap_proxy.go.
+	// JMAP → Stalwart proxy (web and native app), outside the /api group: it carries its own CSRF
+	// rule, upgrade refusal and path check (jmapRequestGuard) ahead of the session. See jmap_proxy.go.
 	s.mountJMAPProxy(r)
 
 	return r

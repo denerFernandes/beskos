@@ -40,9 +40,9 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "users.invalid")
 		return
 	}
-	// Anti-escalation: only an owner can create another owner.
-	if role == rbac.RoleOwner && rbac.Role(actor.Role) != rbac.RoleOwner {
-		writeErr(w, http.StatusForbidden, "invites.owner_only")
+	// Anti-escalation: only an owner can create another owner, and nobody creates a user at or above
+	// their own rank.
+	if !mayAssign(w, actor, role, "invites.owner_only") {
 		return
 	}
 	domID, err := uuid.Parse(req.DomainID)
@@ -97,6 +97,8 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "mailbox.already_exists")
 		return
 	}
+	// The administrator chose this password: the person chooses their own at first sign-in.
+	s.setMustChangePassword(r.Context(), pu.ID, pu.TenantID, true)
 	// Groups chosen at creation time (also joins the corresponding chat channels).
 	if len(req.Groups) > 0 {
 		s.syncUserGroups(r.Context(), d.TenantID, pu.ID, req.Groups)
@@ -130,8 +132,7 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 	// Anti-escalation (law §5.2): the actor can only reset the password of someone of lower rank.
 	// Without this, an admin could reset the owner's password and take over the account + mailbox
 	// (via IMAP/JMAP, without MFA).
-	if mu.ID != actor.ID && !rbac.CanManage(rbac.Role(actor.Role), rbac.Role(mu.Role)) {
-		writeErr(w, http.StatusForbidden, "rbac.forbidden")
+	if !mayActOn(w, actor, mu) {
 		return
 	}
 	if err := s.sw.SetAccountPassword(r.Context(), *mu.StalwartAccountID, req.Password); err != nil {
@@ -150,6 +151,9 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 	if mu.ID == actor.ID {
 		basic := base64.StdEncoding.EncodeToString([]byte(req.Email + ":" + req.Password))
 		_ = s.q.SetJmapCred(r.Context(), db.SetJmapCredParams{ID: mu.ID, JmapCred: s.encTOTP(basic)})
+	} else {
+		// Someone else's password, now known to the administrator: they choose their own at next sign-in.
+		s.setMustChangePassword(r.Context(), mu.ID, mu.TenantID, true)
 	}
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{TenantID: pgtype.UUID{Bytes: actor.TenantID, Valid: true}, Actor: actor.Email, Action: "user.password_reset", Target: req.Email})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})

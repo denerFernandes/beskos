@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Mailbox } from "../jmap/types";
+import { localDayEnd, localDayStart } from "./searchDates";
 
 // Gmail-style advanced search: builds a JMAP filter from the fields (From, To, Subject,
 // Contains, Doesn't have, Size, Date, folder, has attachment) and returns it to MailView to run.
@@ -31,8 +32,11 @@ export function MailAdvancedSearch({ folders, folderLabel, onSearch, onClose }: 
     if (contains.trim()) conds.push({ text: contains.trim() });
     if (hasAtt) conds.push({ hasAttachment: true });
     if (folder !== "all") conds.push({ inMailbox: folder });
-    if (after) conds.push({ after: new Date(after).toISOString() });
-    if (before) conds.push({ before: new Date(before).toISOString() });
+    // Local days, end day included (searchDates.ts).
+    const start = after ? localDayStart(after) : null;
+    const end = before ? localDayEnd(before) : null;
+    if (start) conds.push({ after: start });
+    if (end) conds.push({ before: end });
     const mb = parseFloat(sizeMB);
     if (!isNaN(mb) && mb > 0) {
       const bytes = Math.round(mb * 1024 * 1024);

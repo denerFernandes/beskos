@@ -23,7 +23,7 @@ export function DomainsSection({ me, detail, onOpen }: { me: Me | undefined; det
 
   // With a domain in the URL, its page takes over the screen — it used to be a drawer and the
   // information didn't fit there (18 records with long values, plus each one's status).
-  if (detail) return <DomainPage id={detail} canManage={canManage} onBack={() => onOpen("")} />;
+  if (detail) return <DomainPage id={detail} canDelete={hasPerm(me, "domains.delete")} onBack={() => onOpen("")} />;
 
   return (
     <>

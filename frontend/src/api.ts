@@ -33,6 +33,7 @@ export interface Me {
   permissions: string[]; // UI gates (see internal/rbac)
   mfa: { totp: boolean; sms: boolean };
   disabled_apps?: string[]; // apps the admin turned off for the org — the rail hides them
+  must_change_password?: boolean; // an administrator chose the password: the app shows only the change screen
   assistant_enabled?: boolean; // false if the admin turned off the assistant (or AI isn't configured) — the bubble disappears
   // The organisation's billing state and whether its own domain is live. Both ride on /api/me so
   // the warning bar is on screen at the first render -- see AccountBanner.

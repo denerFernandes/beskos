@@ -10,7 +10,7 @@ import { IcPlus, IcTrash, IcUsers, IcX } from "./icons";
 export function GroupsSection({ me }: { me: Me | undefined }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const canManage = hasPerm(me, "members.manage");
+  const canManage = hasPerm(me, "groups.manage"); // every group write route requires groups.manage
   const groups = useQuery({ queryKey: ["groups"], queryFn: api.groups, retry: false });
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<Group | null>(null);

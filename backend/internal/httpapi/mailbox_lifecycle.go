@@ -201,8 +201,10 @@ func (s *Server) handleRestoreMailbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, mailboxLifecycleView(restored))
 }
 
-// ownedMailbox resolves the mailbox in the URL and proves it belongs to the caller's tenant before
-// anything else happens (law 5.1/5.2).
+// ownedMailbox resolves the mailbox in the URL and proves it belongs to the caller's tenant, and that
+// the person behind it ranks below the caller, before anything else happens (law 5.1/5.2). Without
+// the rank check an admin could suspend, delete or export the owner's mailbox. The caller's own
+// mailbox passes here; each handler keeps its own rule for that case.
 func (s *Server) ownedMailbox(w http.ResponseWriter, r *http.Request) (db.MailUser, bool) {
 	u := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -215,6 +217,9 @@ func (s *Server) ownedMailbox(w http.ResponseWriter, r *http.Request) (db.MailUs
 		// 404 rather than 403: a mailbox of another tenant must not be distinguishable from one that
 		// does not exist, or the id becomes a way to enumerate other people's staff.
 		writeErr(w, http.StatusNotFound, "mailbox.not_found")
+		return db.MailUser{}, false
+	}
+	if !mayActOn(w, u, m) {
 		return db.MailUser{}, false
 	}
 	return m, true

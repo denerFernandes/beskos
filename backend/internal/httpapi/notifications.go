@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
+	"github.com/beskosorg/beskos/backend/internal/notify"
 )
 
 // In-app notifications (bell) + email dispatch. The actual email send is optional (only if
@@ -74,12 +75,13 @@ func notifArgs(m map[string]string) json.RawMessage {
 	return b
 }
 
-// sendEmail sends an email if the sender is configured (best-effort).
-func (s *Server) sendEmail(to, subject, body string) bool {
+// sendEmail sends a built notice right away if the sender is configured (best-effort) and reports
+// whether it went out, for callers that record delivery. sendMsg is the fire-and-forget variant.
+func (s *Server) sendEmail(to string, m notify.Msg) bool {
 	if s.email == nil {
 		return false
 	}
-	if err := s.email.Send(to, subject, body); err != nil {
+	if err := s.email.SendHTML(to, m.Subject, m.HTML, m.Text); err != nil {
 		log.Printf("notify: email to %s failed: %v", to, err)
 		return false
 	}

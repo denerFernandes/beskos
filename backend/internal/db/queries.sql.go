@@ -293,26 +293,6 @@ func (q *Queries) BookingBusy(ctx context.Context, arg BookingBusyParams) ([]Boo
 	return items, nil
 }
 
-const cancelOutbox = `-- name: CancelOutbox :execrows
-UPDATE outbox_emails SET status = 'canceled'
-WHERE id = $1 AND user_id = $2 AND tenant_id = $3 AND status = 'pending'
-`
-
-type CancelOutboxParams struct {
-	ID       uuid.UUID `json:"id"`
-	UserID   uuid.UUID `json:"user_id"`
-	TenantID uuid.UUID `json:"tenant_id"`
-}
-
-// Cancels a pending send owned by the user (undo or "cancel scheduled"). Only affects pending ones (idempotent).
-func (q *Queries) CancelOutbox(ctx context.Context, arg CancelOutboxParams) (int64, error) {
-	result, err := q.db.Exec(ctx, cancelOutbox, arg.ID, arg.UserID, arg.TenantID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const claimAssistantTask = `-- name: ClaimAssistantTask :one
 UPDATE assistant_tasks SET status = 'running', claimed_at = now(), updated_at = now()
 WHERE id = (
@@ -558,7 +538,7 @@ func (q *Queries) CountUnreadNotifications(ctx context.Context, userID uuid.UUID
 
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO mail_users (tenant_id, email, password_hash, role)
-VALUES ($1, $2, $3, $4) RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email
+VALUES ($1, $2, $3, $4) RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password
 `
 
 type CreateAccountParams struct {
@@ -607,6 +587,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (M
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -1632,7 +1613,7 @@ func (q *Queries) CreateMFAChallenge(ctx context.Context, arg CreateMFAChallenge
 
 const createMailUser = `-- name: CreateMailUser :one
 INSERT INTO mail_users (tenant_id, email, name, role, stalwart_account_id, quota_bytes, password_hash)
-VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password
 `
 
 type CreateMailUserParams struct {
@@ -1686,6 +1667,7 @@ func (q *Queries) CreateMailUser(ctx context.Context, arg CreateMailUserParams) 
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -1806,53 +1788,6 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 		&i.ReadAt,
 		&i.CreatedAt,
 		&i.Args,
-	)
-	return i, err
-}
-
-const createOutbox = `-- name: CreateOutbox :one
-
-INSERT INTO outbox_emails (tenant_id, user_id, email_id, identity_id, from_email, rcpts, subject, send_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, tenant_id, user_id, email_id, identity_id, from_email, rcpts, subject, send_at, status, created_at
-`
-
-type CreateOutboxParams struct {
-	TenantID   uuid.UUID `json:"tenant_id"`
-	UserID     uuid.UUID `json:"user_id"`
-	EmailID    string    `json:"email_id"`
-	IdentityID string    `json:"identity_id"`
-	FromEmail  string    `json:"from_email"`
-	Rcpts      []string  `json:"rcpts"`
-	Subject    string    `json:"subject"`
-	SendAt     time.Time `json:"send_at"`
-}
-
-// ===== Server-side send outbox (undo-send + scheduled) =====
-func (q *Queries) CreateOutbox(ctx context.Context, arg CreateOutboxParams) (OutboxEmail, error) {
-	row := q.db.QueryRow(ctx, createOutbox,
-		arg.TenantID,
-		arg.UserID,
-		arg.EmailID,
-		arg.IdentityID,
-		arg.FromEmail,
-		arg.Rcpts,
-		arg.Subject,
-		arg.SendAt,
-	)
-	var i OutboxEmail
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.UserID,
-		&i.EmailID,
-		&i.IdentityID,
-		&i.FromEmail,
-		&i.Rcpts,
-		&i.Subject,
-		&i.SendAt,
-		&i.Status,
-		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -1990,37 +1925,6 @@ func (q *Queries) CreateShare(ctx context.Context, arg CreateShareParams) (Stora
 		&i.TenantID,
 		&i.Principal,
 		&i.Level,
-	)
-	return i, err
-}
-
-const createSnooze = `-- name: CreateSnooze :one
-INSERT INTO snoozed_emails (tenant_id, mail_user_id, email_id, wake_at) VALUES ($1, $2, $3, $4) RETURNING id, tenant_id, mail_user_id, email_id, wake_at, done, created_at
-`
-
-type CreateSnoozeParams struct {
-	TenantID   uuid.UUID `json:"tenant_id"`
-	MailUserID uuid.UUID `json:"mail_user_id"`
-	EmailID    string    `json:"email_id"`
-	WakeAt     time.Time `json:"wake_at"`
-}
-
-func (q *Queries) CreateSnooze(ctx context.Context, arg CreateSnoozeParams) (SnoozedEmail, error) {
-	row := q.db.QueryRow(ctx, createSnooze,
-		arg.TenantID,
-		arg.MailUserID,
-		arg.EmailID,
-		arg.WakeAt,
-	)
-	var i SnoozedEmail
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.MailUserID,
-		&i.EmailID,
-		&i.WakeAt,
-		&i.Done,
-		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -2933,54 +2837,6 @@ func (q *Queries) DueMessageReminders(ctx context.Context) ([]DueMessageReminder
 	return items, nil
 }
 
-const dueOutbox = `-- name: DueOutbox :many
-SELECT o.id, o.tenant_id, o.email_id, o.identity_id, o.from_email, o.rcpts, u.jmap_cred
-FROM outbox_emails o
-JOIN mail_users u ON u.id = o.user_id
-WHERE o.status = 'pending' AND o.send_at <= now()
-ORDER BY o.send_at LIMIT 200
-`
-
-type DueOutboxRow struct {
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-	EmailID    string    `json:"email_id"`
-	IdentityID string    `json:"identity_id"`
-	FromEmail  string    `json:"from_email"`
-	Rcpts      []string  `json:"rcpts"`
-	JmapCred   string    `json:"jmap_cred"`
-}
-
-// Sends that are due (send_at has passed) and still pending, with the owner's encrypted JMAP
-// credential for the worker to submit (EmailSubmission/set). The limit protects the tick from a giant queue.
-func (q *Queries) DueOutbox(ctx context.Context) ([]DueOutboxRow, error) {
-	rows, err := q.db.Query(ctx, dueOutbox)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DueOutboxRow
-	for rows.Next() {
-		var i DueOutboxRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.EmailID,
-			&i.IdentityID,
-			&i.FromEmail,
-			&i.Rcpts,
-			&i.JmapCred,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const dueScheduledMessages = `-- name: DueScheduledMessages :many
 SELECT sm.id, sm.tenant_id, sm.channel_id, sm.user_id, sm.body, sm.send_at, sm.created_at, COALESCE(NULLIF(u.name, ''), u.email) AS author_name, u.email AS author_email
 FROM scheduled_messages sm JOIN mail_users u ON u.id = sm.user_id
@@ -3019,40 +2875,6 @@ func (q *Queries) DueScheduledMessages(ctx context.Context) ([]DueScheduledMessa
 			&i.AuthorName,
 			&i.AuthorEmail,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const dueSnoozes = `-- name: DueSnoozes :many
-SELECT s.id, s.email_id, u.jmap_cred FROM snoozed_emails s
-JOIN mail_users u ON u.id = s.mail_user_id
-WHERE NOT s.done AND s.wake_at <= now() ORDER BY s.wake_at LIMIT 200
-`
-
-type DueSnoozesRow struct {
-	ID       uuid.UUID `json:"id"`
-	EmailID  string    `json:"email_id"`
-	JmapCred string    `json:"jmap_cred"`
-}
-
-// Snoozes that are due (wake_at has passed) and not yet processed, with the owner's encrypted
-// JMAP credential so the worker can move the message back to the Inbox.
-func (q *Queries) DueSnoozes(ctx context.Context) ([]DueSnoozesRow, error) {
-	rows, err := q.db.Query(ctx, dueSnoozes)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DueSnoozesRow
-	for rows.Next() {
-		var i DueSnoozesRow
-		if err := rows.Scan(&i.ID, &i.EmailID, &i.JmapCred); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3973,7 +3795,7 @@ func (q *Queries) GetDMByKey(ctx context.Context, arg GetDMByKeyParams) (Channel
 }
 
 const getDeviceTokenUser = `-- name: GetDeviceTokenUser :one
-SELECT mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email, device_tokens.id AS token_id
+SELECT mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email, mail_users.must_change_password, device_tokens.id AS token_id
 FROM device_tokens
 JOIN mail_users ON mail_users.id = device_tokens.mail_user_id
 WHERE device_tokens.token_hash = $1
@@ -4021,6 +3843,7 @@ func (q *Queries) GetDeviceTokenUser(ctx context.Context, tokenHash string) (Get
 		&i.MailUser.SuccessorEmail,
 		&i.MailUser.PurgeWarnedAt,
 		&i.MailUser.RecoveryEmail,
+		&i.MailUser.MustChangePassword,
 		&i.TokenID,
 	)
 	return i, err
@@ -4399,7 +4222,7 @@ func (q *Queries) GetMFAChallenge(ctx context.Context, token string) (MfaChallen
 }
 
 const getMailUserByEmail = `-- name: GetMailUserByEmail :one
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE email = $1
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE email = $1
 `
 
 func (q *Queries) GetMailUserByEmail(ctx context.Context, email string) (MailUser, error) {
@@ -4435,12 +4258,13 @@ func (q *Queries) GetMailUserByEmail(ctx context.Context, email string) (MailUse
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
 
 const getMailUserByEmailInTenant = `-- name: GetMailUserByEmailInTenant :one
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE email = $1 AND tenant_id = $2
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE email = $1 AND tenant_id = $2
 `
 
 type GetMailUserByEmailInTenantParams struct {
@@ -4483,12 +4307,13 @@ func (q *Queries) GetMailUserByEmailInTenant(ctx context.Context, arg GetMailUse
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
 
 const getMailUserInTenant = `-- name: GetMailUserInTenant :one
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE id = $1 AND tenant_id = $2
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE id = $1 AND tenant_id = $2
 `
 
 type GetMailUserInTenantParams struct {
@@ -4529,6 +4354,7 @@ func (q *Queries) GetMailUserInTenant(ctx context.Context, arg GetMailUserInTena
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -4648,7 +4474,7 @@ func (q *Queries) GetRecordingInTenant(ctx context.Context, arg GetRecordingInTe
 }
 
 const getSession = `-- name: GetSession :one
-SELECT sessions.token, sessions.user_id, sessions.expires_at, sessions.created_at, mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email
+SELECT sessions.token, sessions.user_id, sessions.expires_at, sessions.created_at, mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email, mail_users.must_change_password
 FROM sessions
 JOIN mail_users ON mail_users.id = sessions.user_id
 WHERE sessions.token = $1 AND sessions.expires_at > now()
@@ -4696,6 +4522,7 @@ func (q *Queries) GetSession(ctx context.Context, token string) (GetSessionRow, 
 		&i.MailUser.SuccessorEmail,
 		&i.MailUser.PurgeWarnedAt,
 		&i.MailUser.RecoveryEmail,
+		&i.MailUser.MustChangePassword,
 	)
 	return i, err
 }
@@ -4818,7 +4645,7 @@ func (q *Queries) GetTenantDisabledApps(ctx context.Context, id uuid.UUID) ([]st
 }
 
 const getTenantOwner = `-- name: GetTenantOwner :one
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE tenant_id = $1 AND role = 'owner' ORDER BY created_at ASC LIMIT 1
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE tenant_id = $1 AND role = 'owner' ORDER BY created_at ASC LIMIT 1
 `
 
 // Organization owner: who receives the alerts when no billing contact is set.
@@ -4855,12 +4682,13 @@ func (q *Queries) GetTenantOwner(ctx context.Context, tenantID uuid.UUID) (MailU
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE id = $1
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (MailUser, error) {
@@ -4896,6 +4724,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (MailUser, erro
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -4996,7 +4825,7 @@ func (q *Queries) GetWebhookByToken(ctx context.Context, token string) (ChatWebh
 }
 
 const getWebmailSession = `-- name: GetWebmailSession :one
-SELECT mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email FROM webmail_sessions
+SELECT mail_users.id, mail_users.tenant_id, mail_users.email, mail_users.name, mail_users.role, mail_users.stalwart_account_id, mail_users.quota_bytes, mail_users.created_at, mail_users.password_hash, mail_users.language, mail_users.totp_secret, mail_users.mfa_totp_enabled, mail_users.phone, mail_users.mfa_sms_enabled, mail_users.notify_email, mail_users.settings, mail_users.status_emoji, mail_users.status_text, mail_users.last_totp_step, mail_users.jmap_cred, mail_users.presence, mail_users.mail_seen_at, mail_users.job_title, mail_users.avatar, mail_users.status, mail_users.deleted_at, mail_users.successor_email, mail_users.purge_warned_at, mail_users.recovery_email, mail_users.must_change_password FROM webmail_sessions
 JOIN mail_users ON mail_users.id = webmail_sessions.mail_user_id
 WHERE webmail_sessions.token = $1 AND webmail_sessions.expires_at > now()
 `
@@ -5038,6 +4867,7 @@ func (q *Queries) GetWebmailSession(ctx context.Context, token string) (GetWebma
 		&i.MailUser.SuccessorEmail,
 		&i.MailUser.PurgeWarnedAt,
 		&i.MailUser.RecoveryEmail,
+		&i.MailUser.MustChangePassword,
 	)
 	return i, err
 }
@@ -7461,7 +7291,7 @@ func (q *Queries) ListLabels(ctx context.Context, tenantID uuid.UUID) ([]Label, 
 }
 
 const listMailUsersByTenant = `-- name: ListMailUsersByTenant :many
-SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email FROM mail_users WHERE tenant_id = $1 ORDER BY created_at DESC
+SELECT id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password FROM mail_users WHERE tenant_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListMailUsersByTenant(ctx context.Context, tenantID uuid.UUID) ([]MailUser, error) {
@@ -7503,6 +7333,7 @@ func (q *Queries) ListMailUsersByTenant(ctx context.Context, tenantID uuid.UUID)
 			&i.SuccessorEmail,
 			&i.PurgeWarnedAt,
 			&i.RecoveryEmail,
+			&i.MustChangePassword,
 		); err != nil {
 			return nil, err
 		}
@@ -7515,7 +7346,6 @@ func (q *Queries) ListMailUsersByTenant(ctx context.Context, tenantID uuid.UUID)
 }
 
 const listMemberPermissions = `-- name: ListMemberPermissions :many
-
 SELECT permission, allow FROM member_permissions
 WHERE tenant_id = $1 AND user_id = $2
 ORDER BY permission
@@ -7903,59 +7733,6 @@ func (q *Queries) ListPendingKnocks(ctx context.Context, meetingID uuid.UUID) ([
 			&i.RoomName,
 			&i.Name,
 			&i.Identity,
-			&i.Status,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPendingOutbox = `-- name: ListPendingOutbox :many
-SELECT id, email_id, from_email, rcpts, subject, send_at, status, created_at
-FROM outbox_emails
-WHERE user_id = $1 AND tenant_id = $2 AND status = 'pending'
-ORDER BY send_at
-`
-
-type ListPendingOutboxParams struct {
-	UserID   uuid.UUID `json:"user_id"`
-	TenantID uuid.UUID `json:"tenant_id"`
-}
-
-type ListPendingOutboxRow struct {
-	ID        uuid.UUID `json:"id"`
-	EmailID   string    `json:"email_id"`
-	FromEmail string    `json:"from_email"`
-	Rcpts     []string  `json:"rcpts"`
-	Subject   string    `json:"subject"`
-	SendAt    time.Time `json:"send_at"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-// Owner's emails still to be sent (scheduled) — for the management UI. Ordered by send time.
-func (q *Queries) ListPendingOutbox(ctx context.Context, arg ListPendingOutboxParams) ([]ListPendingOutboxRow, error) {
-	rows, err := q.db.Query(ctx, listPendingOutbox, arg.UserID, arg.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListPendingOutboxRow
-	for rows.Next() {
-		var i ListPendingOutboxRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.EmailID,
-			&i.FromEmail,
-			&i.Rcpts,
-			&i.Subject,
-			&i.SendAt,
 			&i.Status,
 			&i.CreatedAt,
 		); err != nil {
@@ -8555,7 +8332,6 @@ func (q *Queries) ListTeamsForShare(ctx context.Context, tenantID uuid.UUID) ([]
 }
 
 const listTemplates = `-- name: ListTemplates :many
-
 SELECT id, tenant_id, owner_user_id, name, subject, body_html, created_at, updated_at FROM mail_templates
 WHERE owner_user_id = $1 AND tenant_id = $2
 ORDER BY name
@@ -8874,33 +8650,6 @@ func (q *Queries) MarkNotificationsReadByKind(ctx context.Context, arg MarkNotif
 	return err
 }
 
-const markOutboxFailed = `-- name: MarkOutboxFailed :exec
-UPDATE outbox_emails SET status = 'failed' WHERE id = $1
-`
-
-func (q *Queries) MarkOutboxFailed(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markOutboxFailed, id)
-	return err
-}
-
-const markOutboxSent = `-- name: MarkOutboxSent :exec
-UPDATE outbox_emails SET status = 'sent' WHERE id = $1
-`
-
-func (q *Queries) MarkOutboxSent(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markOutboxSent, id)
-	return err
-}
-
-const markSnoozeDone = `-- name: MarkSnoozeDone :exec
-UPDATE snoozed_emails SET done = true WHERE id = $1
-`
-
-func (q *Queries) MarkSnoozeDone(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markSnoozeDone, id)
-	return err
-}
-
 const markWebhookProcessed = `-- name: MarkWebhookProcessed :one
 INSERT INTO processed_webhooks (event_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING event_id
 `
@@ -9052,29 +8801,6 @@ func (q *Queries) MoveStorageFile(ctx context.Context, arg MoveStorageFileParams
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const nextOutboxDue = `-- name: NextOutboxDue :one
-SELECT MIN(send_at)::timestamptz AS next_at FROM outbox_emails WHERE status = 'pending'
-`
-
-// The nearest send_at still pending — the worker sleeps exactly until then (no polling). NULL
-// if there is nothing queued.
-func (q *Queries) NextOutboxDue(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRow(ctx, nextOutboxDue)
-	var next_at time.Time
-	err := row.Scan(&next_at)
-	return next_at, err
-}
-
-const notifyOutbox = `-- name: NotifyOutbox :exec
-SELECT pg_notify('outbox_new', '')
-`
-
-// Wakes up the send worker: the API calls this when queuing an email (undo-send/scheduled).
-func (q *Queries) NotifyOutbox(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, notifyOutbox)
-	return err
 }
 
 const pinAssistantConversationAgent = `-- name: PinAssistantConversationAgent :exec
@@ -11274,7 +11000,7 @@ func (q *Queries) UpdateUserGroup(ctx context.Context, arg UpdateUserGroupParams
 }
 
 const updateUserLanguage = `-- name: UpdateUserLanguage :one
-UPDATE mail_users SET language = $2 WHERE id = $1 RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email
+UPDATE mail_users SET language = $2 WHERE id = $1 RETURNING id, tenant_id, email, name, role, stalwart_account_id, quota_bytes, created_at, password_hash, language, totp_secret, mfa_totp_enabled, phone, mfa_sms_enabled, notify_email, settings, status_emoji, status_text, last_totp_step, jmap_cred, presence, mail_seen_at, job_title, avatar, status, deleted_at, successor_email, purge_warned_at, recovery_email, must_change_password
 `
 
 type UpdateUserLanguageParams struct {
@@ -11315,6 +11041,7 @@ func (q *Queries) UpdateUserLanguage(ctx context.Context, arg UpdateUserLanguage
 		&i.SuccessorEmail,
 		&i.PurgeWarnedAt,
 		&i.RecoveryEmail,
+		&i.MustChangePassword,
 	)
 	return i, err
 }

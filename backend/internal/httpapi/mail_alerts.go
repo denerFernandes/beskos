@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 	"github.com/beskosorg/beskos/backend/internal/notify"
@@ -146,7 +148,7 @@ func (s *Server) billingContact(ctx context.Context, tid [16]byte) (email, lang 
 // without SMTP: it's what the person copies and sends by hand — without it, sharing with someone
 // outside would produce nothing.
 func (s *Server) shareWithOutsider(r *http.Request, f db.StorageFile, actor db.MailUser, email string) (link string, emailed bool) {
-	token := s.ensureFileLink(r, f, actor)
+	token, protected := s.ensureFileLink(r, f, actor)
 	if token == "" {
 		return "", false
 	}
@@ -159,19 +161,33 @@ func (s *Server) shareWithOutsider(r *http.Request, f db.StorageFile, actor db.M
 	if who == "" {
 		who = actor.Email
 	}
-	s.sendMsg(email, notify.FileShared(actor.Language, who, f.Name, link, ""))
+	s.sendMsg(email, notify.FileShared(actor.Language, who, f.Name, link, "", protected))
 	return link, true
 }
 
 // ensureFileLink returns the file's public link token, creating one if it doesn't exist yet. The
 // link inherits the default validity (30 days) — whoever wants something else changes it in the app.
-func (s *Server) ensureFileLink(r *http.Request, f db.StorageFile, actor db.MailUser) string {
-	if existing, err := s.q.GetFileLinkByFile(r.Context(), f.ID); err == nil {
-		return existing.Token
+// A file has one link (file_links.file_id is UNIQUE), so an existing link is reused as the owner
+// configured it; protected reports that it asks for a password, which the e-mail must mention.
+func (s *Server) ensureFileLink(r *http.Request, f db.StorageFile, actor db.MailUser) (token string, protected bool) {
+	existing, err := s.q.GetFileLinkByFile(r.Context(), f.ID)
+	if err == nil {
+		return existing.Token, existing.PasswordHash != ""
 	}
-	token, err := newLinkToken()
+	// Only "no valid link" may go on to the cleanup below: after a failed read the row could be a
+	// live link, and deleting it would revoke what the owner shared.
+	if !errors.Is(err, pgx.ErrNoRows) {
+		log.Printf("share: read public link for %s: %v", f.ID, err)
+		return "", false
+	}
+	// No valid link, but an expired row may remain; it would make the insert below hit the unique
+	// file_id. Whatever is left here is expired, so removing it takes nothing still in use.
+	if err := s.q.DeleteFileLinkByFile(r.Context(), db.DeleteFileLinkByFileParams{FileID: f.ID, TenantID: f.TenantID}); err != nil {
+		log.Printf("share: clear expired public link for %s: %v", f.ID, err)
+	}
+	token, err = newLinkToken()
 	if err != nil {
-		return ""
+		return "", false
 	}
 	link, err := s.q.CreateFileLink(r.Context(), db.CreateFileLinkParams{
 		TenantID: f.TenantID, FileID: f.ID, Token: token, CreatedBy: actor.ID,
@@ -179,7 +195,7 @@ func (s *Server) ensureFileLink(r *http.Request, f db.StorageFile, actor db.Mail
 	})
 	if err != nil {
 		log.Printf("share: create public link for %s: %v", f.ID, err)
-		return ""
+		return "", false
 	}
-	return link.Token
+	return link.Token, false
 }
