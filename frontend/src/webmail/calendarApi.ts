@@ -38,6 +38,8 @@ export const calendarApi = {
     if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(translateError(b.error_code, b.error, res.status)); }
     return res.json();
   },
+  // The stored event; for a recurring event, the series master with its own first dates.
+  getEvent: (id: string) => req<CalEvent>(`/api/events/${id}`),
   deleteEvent: (id: string) => req<{ status: string }>(`/api/events/${id}`, { method: "DELETE" }),
   restoreEvent: (id: string) => req<CalEvent>(`/api/events/${id}/restore`, { method: "POST" }),
   duplicateEvent: (id: string, title?: string) => req<CalEvent>(`/api/events/${id}/duplicate`, { method: "POST", body: JSON.stringify({ title: title ?? "" }) }),

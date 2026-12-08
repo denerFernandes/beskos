@@ -24,6 +24,7 @@ export interface Edition {
 export interface Me {
   id: string;
   email: string;
+  name?: string; // display name; empty when the account never set one
   role: string;
   tenant_id: { Bytes?: string; Valid?: boolean } | string;
   mfa_setup_required?: boolean; // the org's policy requires 2FA and the user hasn't set it up yet

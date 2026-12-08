@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -25,7 +26,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at
+RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at
 `
 
 // Atomic claim of the next job: priority first (offline_priority), then FIFO. Only picks
@@ -50,6 +51,7 @@ func (q *Queries) ClaimAssemblyJob(ctx context.Context) (Recording, error) {
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -58,7 +60,7 @@ const createTracksRecording = `-- name: CreateTracksRecording :one
 
 INSERT INTO recordings (tenant_id, room_name, meeting_id, egress_id, blob_key, started_by, mode, priority)
 VALUES ($1, $2, $3, '', '', $4, 'tracks', $5)
-RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at
+RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at
 `
 
 type CreateTracksRecordingParams struct {
@@ -96,8 +98,26 @@ func (q *Queries) CreateTracksRecording(ctx context.Context, arg CreateTracksRec
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
+}
+
+const failLostRecordingTracks = `-- name: FailLostRecordingTracks :execrows
+UPDATE recording_tracks t SET status = 'failed', ended_at = now()
+FROM recordings r
+WHERE t.recording_id = r.id AND t.status = 'recording'
+  AND r.assembly_status = 'pending' AND COALESCE(r.stopped_at, r.started_at) < $1
+`
+
+// Worker sweep: a track still 'recording' long after its recording was stopped lost its
+// egress_ended webhook. Marking it failed lets the assembly run with the tracks that arrived.
+func (q *Queries) FailLostRecordingTracks(ctx context.Context, stoppedBefore pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, failLostRecordingTracks, stoppedBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const finishRecordingTrack = `-- name: FinishRecordingTrack :execrows
@@ -122,12 +142,13 @@ func (q *Queries) FinishRecordingTrack(ctx context.Context, arg FinishRecordingT
 }
 
 const getActiveTracksRecordingForRoom = `-- name: GetActiveTracksRecordingForRoom :one
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at FROM recordings
-WHERE room_name = $1 AND status = 'recording' AND mode = 'tracks'
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings
+WHERE room_name = $1 AND status = 'recording' AND mode = 'tracks' AND assembly_status = ''
 ORDER BY started_at DESC LIMIT 1
 `
 
 // The active tracks-mode recording for a room (to link an egress to tracks published later).
+// A stopped recording waiting for assembly (assembly_status <> ”) takes no new tracks.
 func (q *Queries) GetActiveTracksRecordingForRoom(ctx context.Context, roomName string) (Recording, error) {
 	row := q.db.QueryRow(ctx, getActiveTracksRecordingForRoom, roomName)
 	var i Recording
@@ -148,6 +169,45 @@ func (q *Queries) GetActiveTracksRecordingForRoom(ctx context.Context, roomName 
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
+	)
+	return i, err
+}
+
+const getLiveRecordingForRoom = `-- name: GetLiveRecordingForRoom :one
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings
+WHERE tenant_id = $1 AND room_name = $2 AND status = 'recording' AND assembly_status = ''
+  AND started_at > now() - interval '24 hours'
+ORDER BY started_at DESC LIMIT 1
+`
+
+type GetLiveRecordingForRoomParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	RoomName string    `json:"room_name"`
+}
+
+// A recording of the room that is still capturing. Rows older than a day are left to the sweep.
+func (q *Queries) GetLiveRecordingForRoom(ctx context.Context, arg GetLiveRecordingForRoomParams) (Recording, error) {
+	row := q.db.QueryRow(ctx, getLiveRecordingForRoom, arg.TenantID, arg.RoomName)
+	var i Recording
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.RoomName,
+		&i.MeetingID,
+		&i.EgressID,
+		&i.Status,
+		&i.BlobKey,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.DurationSeconds,
+		&i.SizeBytes,
+		&i.Mode,
+		&i.AssemblyStatus,
+		&i.Priority,
+		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -225,6 +285,50 @@ func (q *Queries) ListActiveRecordingTracks(ctx context.Context, recordingID uui
 	return items, nil
 }
 
+const listOpenTracksRecordingsForRoom = `-- name: ListOpenTracksRecordingsForRoom :many
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings
+WHERE room_name = $1 AND status = 'recording' AND mode = 'tracks' AND assembly_status = ''
+`
+
+// Tracks recordings of a room that are still capturing (not yet stopped).
+func (q *Queries) ListOpenTracksRecordingsForRoom(ctx context.Context, roomName string) ([]Recording, error) {
+	rows, err := q.db.Query(ctx, listOpenTracksRecordingsForRoom, roomName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Recording
+	for rows.Next() {
+		var i Recording
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.RoomName,
+			&i.MeetingID,
+			&i.EgressID,
+			&i.Status,
+			&i.BlobKey,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.DurationSeconds,
+			&i.SizeBytes,
+			&i.Mode,
+			&i.AssemblyStatus,
+			&i.Priority,
+			&i.AssemblyClaimedAt,
+			&i.StoppedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecordingTracks = `-- name: ListRecordingTracks :many
 SELECT id, recording_id, egress_id, track_id, participant, kind, blob_key, status, started_at, ended_at FROM recording_tracks WHERE recording_id = $1 ORDER BY started_at
 `
@@ -260,13 +364,43 @@ func (q *Queries) ListRecordingTracks(ctx context.Context, recordingID uuid.UUID
 	return items, nil
 }
 
-const markRecordingAssemblyPending = `-- name: MarkRecordingAssemblyPending :exec
-UPDATE recordings SET assembly_status = 'pending' WHERE id = $1 AND mode = 'tracks'
+const markRecordingAssemblyPending = `-- name: MarkRecordingAssemblyPending :execrows
+UPDATE recordings SET assembly_status = 'pending', stopped_at = COALESCE(stopped_at, now())
+WHERE id = $1 AND mode = 'tracks' AND assembly_status = ''
 `
 
-func (q *Queries) MarkRecordingAssemblyPending(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markRecordingAssemblyPending, id)
-	return err
+// Stops a tracks recording and queues it for assembly. A recording already queued, assembling or
+// assembled is left as it is.
+func (q *Queries) MarkRecordingAssemblyPending(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markRecordingAssemblyPending, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const queueOrphanTracksRecordings = `-- name: QueueOrphanTracksRecordings :execrows
+UPDATE recordings r SET assembly_status = 'pending', stopped_at = COALESCE(r.stopped_at, now())
+WHERE r.mode = 'tracks' AND r.status = 'recording' AND r.assembly_status = ''
+  AND (r.started_at < $1
+       OR EXISTS (SELECT 1 FROM meetings m
+                  WHERE m.id = r.meeting_id AND m.status = 'ended' AND m.actual_end >= r.started_at
+                    AND m.actual_end < $2))
+`
+
+type QueueOrphanTracksRecordingsParams struct {
+	StartedBefore time.Time          `json:"started_before"`
+	EndedBefore   pgtype.Timestamptz `json:"ended_before"`
+}
+
+// Worker sweep: queues tracks recordings nobody stopped, either because their meeting has ended
+// since they started or because they are older than started_before.
+func (q *Queries) QueueOrphanTracksRecordings(ctx context.Context, arg QueueOrphanTracksRecordingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueOrphanTracksRecordings, arg.StartedBefore, arg.EndedBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setRecordingAssembled = `-- name: SetRecordingAssembled :exec

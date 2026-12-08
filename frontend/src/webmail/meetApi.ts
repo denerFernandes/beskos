@@ -14,7 +14,7 @@ export interface MeetParticipant { identity: string; name: string; is_host: bool
 export interface BreakoutRoom { id: string; idx: number; name: string; room_name: string; members: string[] }
 export interface BreakoutSession { url: string; token: string; room: string; name: string; breakout_id: string }
 // locked=true: "host joins first" and they haven't arrived yet -- no token comes back at all.
-export interface MeetSession { url?: string; token?: string; room: string; identity?: string; name?: string; meeting_id?: string; title?: string; is_host?: boolean; is_owner?: boolean; access?: string; controls?: MeetControls; locked?: boolean; full?: boolean; canceled?: boolean; limit?: number }
+export interface MeetSession { url?: string; token?: string; room: string; identity?: string; name?: string; meeting_id?: string; title?: string; is_host?: boolean; is_owner?: boolean; access?: string; controls?: MeetControls; locked?: boolean; full?: boolean; canceled?: boolean; limit?: number; recording?: boolean }
 export interface Presentation { id: string; name: string; current_slide: number; token: string; by: string }
 export interface LobbyEntry { id: string; name: string; at: string }
 // "canceled", "locked" and "waiting_host" mean the guest is kept out; only "waiting_host" is
@@ -63,8 +63,6 @@ export const meetApi = {
   meetBreakoutToken: (id: string, bid: string) => req<BreakoutSession>(`/api/meet/meetings/${id}/breakouts/${bid}/token`),
   meetSendNotes: (id: string) => req<{ sent: number; failed: number }>(`/api/meet/meetings/${id}/notes/email`, { method: "POST" }),
   meetAccess: (id: string, access: string) => req<{ access: string }>(`/api/meet/meetings/${id}/access`, { method: "PATCH", body: JSON.stringify({ access }) }),
-  meetNotes: (id: string) => req<{ body: string; title: string; updated_at?: string }>(`/api/meet/meetings/${id}/notes`),
-  meetSaveNotes: (id: string, body: string) => req<{ body: string; updated_at: string }>(`/api/meet/meetings/${id}/notes`, { method: "PUT", body: JSON.stringify({ body }) }),
   meetRecordStart: (room: string) => req<{ recording_id: string; egress_id: string }>("/api/meet/record/start", { method: "POST", body: JSON.stringify({ room }) }),
   meetRecordStop: (room: string) => req<{ status: string }>("/api/meet/record/stop", { method: "POST", body: JSON.stringify({ room }) }),
   meetRecordings: (page = 1, per = 6) => req<{ recordings: Recording[]; total: number }>(`/api/meet/recordings?page=${page}&per=${per}`),

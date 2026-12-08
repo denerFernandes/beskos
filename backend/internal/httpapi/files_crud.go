@@ -61,6 +61,12 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "storage.invalid_name")
 		return
 	}
+	// Destination folder (optional): folder_id field from the form; must be the caller's own.
+	folderID, ok := s.ownedFolder(r.Context(), mu, r.FormValue("folder_id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "storage.not_found")
+		return
+	}
 
 	// Content hash (dedup) — then rewinds for the upload.
 	hasher := sha256.New()
@@ -100,13 +106,6 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Destination folder (optional): folder_id field from the form.
-	var folderID pgtype.UUID
-	if fid := r.FormValue("folder_id"); fid != "" {
-		if id, err := uuid.Parse(fid); err == nil {
-			folderID = pgtype.UUID{Bytes: id, Valid: true}
-		}
-	}
 	// Versioning by name (same name → new version).
 	prevMax, _ := s.q.MaxVersionByName(r.Context(), db.MaxVersionByNameParams{TenantID: mu.TenantID, Name: name})
 	rec, err := s.q.CreateStorageFile(r.Context(), db.CreateStorageFileParams{
@@ -245,8 +244,8 @@ func (s *Server) fileOwned(w http.ResponseWriter, r *http.Request) (db.StorageFi
 	return f, true
 }
 
-// fileForDownload resolves the file for reading: accepts the owner OR whoever received the share
-// (principal = my email). Writes 404 and returns false if neither.
+// fileForDownload resolves the file for reading: the owner, or whoever received a direct or
+// organization share (never a file in the trash). Writes 404 and returns false otherwise.
 func (s *Server) fileForDownload(w http.ResponseWriter, r *http.Request) (db.StorageFile, bool) {
 	mu := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -254,19 +253,12 @@ func (s *Server) fileForDownload(w http.ResponseWriter, r *http.Request) (db.Sto
 		writeErr(w, http.StatusBadRequest, "storage.invalid_id")
 		return db.StorageFile{}, false
 	}
-	if f, err := s.q.GetStorageFile(r.Context(), db.GetStorageFileParams{ID: id, OwnerUserID: ownerPg(mu)}); err == nil {
-		return f, true
+	f, _, err := s.driveReadableFile(r.Context(), mu, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "storage.not_found")
+		return db.StorageFile{}, false
 	}
-	// Not the owner: accepts if it was shared directly with them OR with the whole organization.
-	f, err := s.q.GetStorageFileInTenant(r.Context(), db.GetStorageFileInTenantParams{ID: id, TenantID: mu.TenantID})
-	if err == nil {
-		shares, _ := s.q.ListSharesByFile(r.Context(), db.ListSharesByFileParams{FileID: id, TenantID: mu.TenantID})
-		if _, has := shareAccess(shares, mu.Email); has {
-			return f, true
-		}
-	}
-	writeErr(w, http.StatusNotFound, "storage.not_found")
-	return db.StorageFile{}, false
+	return f, true
 }
 
 func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
@@ -346,17 +338,26 @@ func (s *Server) handlePatchFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name != nil {
-		if _, err := s.q.RenameStorageFile(r.Context(), db.RenameStorageFileParams{ID: id, OwnerUserID: ownerPg(mu), Name: *req.Name}); err != nil {
+		cur, err := s.q.GetStorageFile(r.Context(), db.GetStorageFileParams{ID: id, OwnerUserID: ownerPg(mu)})
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "storage.not_found")
+			return
+		}
+		name := keepOfficeExt(cur.Name, strings.TrimSpace(*req.Name))
+		if name == "" {
+			writeErr(w, http.StatusBadRequest, "storage.invalid_name")
+			return
+		}
+		if _, err := s.q.RenameStorageFile(r.Context(), db.RenameStorageFileParams{ID: id, OwnerUserID: ownerPg(mu), Name: name}); err != nil {
 			writeErr(w, http.StatusNotFound, "storage.not_found")
 			return
 		}
 	}
 	if req.FolderID != nil {
-		var folder pgtype.UUID
-		if *req.FolderID != "" {
-			if fid, err := uuid.Parse(*req.FolderID); err == nil {
-				folder = pgtype.UUID{Bytes: fid, Valid: true}
-			}
+		folder, ok := s.ownedFolder(r.Context(), mu, *req.FolderID)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "storage.not_found")
+			return
 		}
 		if _, err := s.q.MoveStorageFile(r.Context(), db.MoveStorageFileParams{ID: id, OwnerUserID: ownerPg(mu), FolderID: folder}); err != nil {
 			writeErr(w, http.StatusNotFound, "storage.not_found")
@@ -364,4 +365,14 @@ func (s *Server) handlePatchFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// keepOfficeExt re-appends an office file's extension when a rename drops or changes it, so the
+// file stays openable in the editor (the editor header sends the title without extension).
+func keepOfficeExt(oldName, newName string) string {
+	ext := extOf(oldName)
+	if newName == "" || !officeExts[ext] || extOf(newName) == ext {
+		return newName
+	}
+	return newName + "." + ext
 }

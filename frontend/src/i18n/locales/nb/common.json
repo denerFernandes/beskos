@@ -507,7 +507,14 @@
       "sharedChat": "Delt i chat.",
       "shareFailed": "Kunne ikke dele.",
       "shareBoard": "Del tavle",
-      "boardGrantsHint": "Hvem som kan se og redigere denne tavlen. Alle som er tildelt et kort her, får automatisk redigeringstilgang."
+      "boardGrantsHint": "Hvem som kan se og redigere denne tavlen. Alle som er tildelt et kort her, får automatisk redigeringstilgang.",
+      "deleteBoardConfirm_one": "Slette tavlen {{name}} med kolonnene, {{count}} oppgave og eventuelle arkiverte oppgaver? Dette kan ikke angres.",
+      "deleteBoardConfirm_other": "Slette tavlen {{name}} med kolonnene, {{count}} oppgaver og eventuelle arkiverte oppgaver? Dette kan ikke angres.",
+      "deleteBoardConfirmEmpty": "Slette tavlen {{name}} med kolonnene og eventuelle arkiverte oppgaver? Dette kan ikke angres.",
+      "deleteColumnConfirm_one": "Slette kolonnen {{name}}, {{count}} oppgave i den og eventuelle arkiverte oppgaver i den? Dette kan ikke angres.",
+      "deleteColumnConfirm_other": "Slette kolonnen {{name}}, {{count}} oppgaver i den og eventuelle arkiverte oppgaver i den? Dette kan ikke angres.",
+      "deleteColumnConfirmEmpty": "Slette kolonnen {{name}}? Arkiverte oppgaver i denne kolonnen slettes også. Dette kan ikke angres.",
+      "deleteCardConfirm": "Slette oppgaven {{key}} med kommentarer, sjekkliste og historikk? Dette kan ikke angres."
     },
     "calendar": {
       "newEvent": "Ny hendelse",
@@ -1337,7 +1344,14 @@
     "chat.too_long": "Teksten overskrider den maksimalt tillatte lengden.",
     "chat.invalid_parent": "Svaret refererer til en melding som ikke er tilgjengelig i denne kanalen.",
     "chat.file_forbidden": "Filen kan ikke deles fordi avsenderen ikke har tilgang til den.",
-    "chat.name_taken": "Det finnes allerede en kanal med dette navnet i organisasjonen."
+    "chat.name_taken": "Det finnes allerede en kanal med dette navnet i organisasjonen.",
+    "users.sessions_revoke_failed": "Passordet er endret, men de eksisterende øktene kunne ikke avsluttes. Tilbakestill passordet på nytt.",
+    "contacts.merge_kind_mismatch": "Bare kontakter av samme type kan slås sammen.",
+    "columns.not_empty": "Kolonnen inneholder fortsatt oppgaver. Bekreft slettingen av kolonnen sammen med oppgavene.",
+    "meet.removed": "En vert har fjernet denne kontoen fra møtet. Det er mulig å bli med igjen etter at møtet er avsluttet.",
+    "meet.cannot_kick_owner": "Eieren av møtet kan ikke fjernes fra møtet.",
+    "meet.recording_active": "Et opptak pågår allerede i dette møtet.",
+    "notes.conflict": "Notatet er endret av en annen person."
   },
   "members": {
     "title": "Medlemmer",
@@ -1355,7 +1369,8 @@
     },
     "removed": "Medlemmet er fjernet",
     "inviteSent": "Invitasjonen er sendt",
-    "inviteLinkHint": "Del denne lenken med personen som er invitert:"
+    "inviteLinkHint": "Del denne lenken med personen som er invitert:",
+    "removeConfirm": "Fjerne {{email}} fra organisasjonen? Dette kan ikke angres."
   },
   "mfa": {
     "title": "Tofaktorautentisering",
@@ -1569,7 +1584,10 @@
     "newPassword": "Nytt passord",
     "firstSignInNote": "Personen blir bedt om å velge et nytt passord ved neste pålogging.",
     "noMailbox": "Ingen postboks",
-    "billingNote": "Denne brukeren legges til i abonnementet: {{price}}/måned, forholdsmessig beregnet for de gjenstående dagene i inneværende periode på neste faktura."
+    "billingNote": "Denne brukeren legges til i abonnementet: {{price}}/måned, forholdsmessig beregnet for de gjenstående dagene i inneværende periode på neste faktura.",
+    "loadFailed": "Brukerlisten kunne ikke lastes inn.",
+    "loadPartial": "Deler av brukerlisten kunne ikke lastes inn. Listen kan være ufullstendig.",
+    "groupsLoadFailed": "Gruppene til denne brukeren kunne ikke lastes inn."
   },
   "membersSection": {
     "desc": "Hvem som administrerer panelet, og deres tillatelser (RBAC).",
@@ -1630,7 +1648,10 @@
     "sharePeople": "Personer",
     "shareSaved": "Delingen er lagret",
     "notOwner": "Skrivebeskyttet",
-    "notOwnerHint": "Denne kontakten vises fordi en av gruppene den tilhører, er delt med deg. Bare eieren kan redigere."
+    "notOwnerHint": "Denne kontakten vises fordi en av gruppene den tilhører, er delt med deg. Bare eieren kan redigere.",
+    "deleteConfirm": "Slette {{name}}? Kontakten og alle notatene til den slettes permanent.",
+    "deleteGroupConfirm": "Slette gruppen {{name}}? Kontaktene i gruppen beholdes; gruppen og delingen av den fjernes.",
+    "sharesLoadFailed": "Den nåværende delingen av denne gruppen kunne ikke lastes inn. Lagring er ikke tilgjengelig før den er lastet inn."
   },
   "files": {
     "title": "Filer",
@@ -2072,7 +2093,15 @@
     "booked": "Booket",
     "timeoff": "Fravær",
     "kind_dayoff": "Fridag",
-    "kind_vacation": "Ferie"
+    "kind_vacation": "Ferie",
+    "listEmpty": "Ingen hendelser i denne perioden",
+    "copySuffix": "(kopi)",
+    "duplicated": "Hendelsen er duplisert",
+    "restored": "Hendelsen er gjenopprettet",
+    "editSeries": "Rediger serie",
+    "deleteSeries": "Slett serie",
+    "seriesNote": "Endringene gjelder alle forekomster av denne gjentakende hendelsen.",
+    "loadFailedNoSave": "Detaljene for hendelsen kunne ikke lastes inn. Lagring er deaktivert til siden lastes inn på nytt."
   },
   "chat": {
     "youSuffix": " (deg)",
@@ -2507,7 +2536,8 @@
     "noContact": "Ingen",
     "stOfTotal": "av {{n}}",
     "searchContact": "Søk etter kontakt …",
-    "linkContact": "Tilknyttet kontakt"
+    "linkContact": "Tilknyttet kontakt",
+    "mergeConfirm": "Slå sammen {{dup}} med {{keep}}? {{dup}} slettes. E-postadresser, telefonnumre, merker, grupper, notater og oppgaver flyttes til {{keep}}; der begge har navn, tittel eller firma, beholdes opplysningene til {{keep}}."
   },
   "comments": {
     "title": "Kommentarer",
@@ -2879,7 +2909,10 @@
       "notFound": "Denne wikien er ikke tilgjengelig.",
       "readonly": "Skrivebeskyttet · delt offentlig",
       "pickPage": "Velg en side for å lese den.",
-      "imagesWarn": "Merk: Bilder og filer som er innebygd på sider, bruker offentlige Drive-lenker. Alle som har lenken, kan åpne dem, også når selve wikien er privat."
+      "imagesWarn": "Merk: Bilder og filer som er innebygd på sider, bruker offentlige Drive-lenker. Alle som har lenken, kan åpne dem, også når selve wikien er privat.",
+      "disable": "Slå av",
+      "disableConfirm": "Når offentlig tilgang slås av, slutter den nåværende lenken å fungere.",
+      "regenerateConfirm": "En ny lenke erstatter den nåværende, som slutter å fungere."
     },
     "ai": {
       "group": "KI",
@@ -2954,7 +2987,12 @@
     "updatedAt": "Oppdatert {{date}}",
     "editing": "Redigerer",
     "aiWrotePage": "Assistenten skrev i wikien: {{title}}",
-    "open": "Åpne"
+    "open": "Åpne",
+    "unsaved": {
+      "question": "Denne siden har endringer som ikke er lagret. De forkastes hvis siden forlates.",
+      "discard": "Forkast endringer"
+    },
+    "commentDeleteConfirm": "Denne kommentaren slettes permanent."
   },
   "drivePicker": {
     "title": "Velg fra Drive",
@@ -3117,7 +3155,8 @@
       "org.announcements": "Interne kunngjøringer",
       "assistant.manage": "Assistentagenter og styring",
       "wiki.manage": "Kunnskapsbasens startside"
-    }
+    },
+    "loadFailed": "Tillatelsene til dette medlemmet kunne ikke lastes inn."
   },
   "aliases": {
     "title": "E-postaliaser",
@@ -3257,7 +3296,8 @@
   },
   "firstPassword": {
     "title": "Angi et nytt passord",
-    "desc": "Det nåværende passordet for {{email}} er angitt av en administrator. Angi et nytt passord for å fortsette."
+    "desc": "Det nåværende passordet for {{email}} er angitt av en administrator. Angi et nytt passord for å fortsette.",
+    "current": "Midlertidig passord"
   },
   "notes": {
     "new": "Nytt notat",
@@ -3273,7 +3313,18 @@
     "delete": "Slett",
     "deleteConfirm": "Slette dette notatet?",
     "toChat": "Del i chat",
-    "sentToChat": "Notatet er delt i chat."
+    "sentToChat": "Notatet er delt i chat.",
+    "loadFailed": "Notatene kunne ikke lastes inn.",
+    "noteLoadFailed": "Dette notatet kunne ikke lastes inn.",
+    "notFound": "Dette notatet finnes ikke eller er ikke delt med denne kontoen.",
+    "readOnly": "Dette notatet er delt med lesetilgang. Det kan ikke redigeres her.",
+    "unsaved": "Ikke lagret",
+    "retrySave": "Lagre på nytt",
+    "conflict": "En annen person har endret dette notatet. De siste endringene her er ikke lagret.",
+    "loadLatest": "Last inn den nyeste versjonen",
+    "keepMine": "Behold denne versjonen",
+    "richInPanel": "Dette notatet inneholder formatering som ikke kan redigeres i møtepanelet. Det kan redigeres i Notater.",
+    "openInNotes": "Åpne i Notater"
   },
   "accountBanner": {
     "domainUnpublished": "Domenet {{domain}} er ennå ikke publisert i DNS. Inntil det er gjort, mottas ingen e-post, og sending er blokkert.",
@@ -3391,5 +3442,17 @@
     "hint": "Lagres på denne enheten. Kan endres fra påloggingssiden.",
     "unreachable": "Ingen Beskos-instans svarte på denne adressen. Kontroller adressen og at instansen kjører.",
     "change": "Koblet til {{server}} – endre"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Slette mappen «{{name}}»? Undermappene fjernes, og filene flyttes til papirkurven.",
+    "folderDeleteAction": "Slett mappe",
+    "folderDeleted_one": "Mappen er slettet. {{count}} fil er flyttet til papirkurven.",
+    "folderDeleted_other": "Mappen er slettet. {{count}} filer er flyttet til papirkurven.",
+    "purgeConfirm": "Slette «{{name}}» permanent? Dette kan ikke angres.",
+    "emptyTrashConfirm_one": "Slette {{count}} fil i papirkurven permanent? Dette kan ikke angres.",
+    "emptyTrashConfirm_other": "Slette {{count}} filer i papirkurven permanent? Dette kan ikke angres.",
+    "linkExpiryCurrent": "Nåværende: til {{date}}",
+    "linkRemovePassword": "Fjern passord",
+    "linkPasswordWillClear": "Passordet fjernes når endringene tas i bruk"
   }
 }

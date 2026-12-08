@@ -1,69 +1,84 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend, type Board } from "./backend";
-import { notesApi } from "./notesApi";
+import { notesApi, NOTE_RANK_EDITOR, type Note } from "./notesApi";
 import { useChatSocket } from "./useChatSocket";
 import { useBoards } from "./BoardPicker";
 import { ExtractTasksModal } from "./ExtractTasksModal";
 import { TaskModal } from "./TaskModal";
 import { Spinner } from "./Spinner";
 import { toast } from "./toast";
+import { useNoteAutosave } from "./useNoteAutosave";
+import { NoteSaveStatus } from "./NoteSaveStatus";
+import { NoteConflictBar } from "./NoteConflictBar";
+import { publicUrl } from "../apiBase";
+import { isPlainBody, paragraphs } from "./noteBody";
 import { IcColumns, IcSparkle, IcMail } from "../panel/icons";
+import "./notes.css";
 
-// Turns the textarea's text into BlockNote paragraphs -- the format the Notes app and the wiki
-// editor both read. One block per line, because a blank line between two thoughts is the only
-// structure a textarea can express.
-function paragraphs(text: string): unknown[] {
-  return text.split("\n").map((line) => ({
-    type: "paragraph",
-    content: line ? [{ type: "text", text: line, styles: {} }] : [],
-  }));
-}
+const SAVE_DEBOUNCE = 700;
 
-// Notes panel content (the frame/header comes from MeetRoom). Shared meeting document:
-// autosave + live sync. From here the notes turn into Kanban tasks via AI.
+// Notes panel content (the frame/header comes from MeetRoom). The meeting's note, edited as plain
+// text: autosave with conflict detection, and live updates from the other participants.
 export function NotesPanel({ meetingId, title, isHost }: { meetingId: string; title: string; isHost?: boolean }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const [body, setBody] = useState("");
-  const [saving, setSaving] = useState(false);
   const [extract, setExtract] = useState(false);
   const [taskSeed, setTaskSeed] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const typing = useRef(false);
+  const noteTitle = useRef("");
+  const shownAt = useRef<string | undefined>(undefined);
 
-  // The meeting's note IS a Note (migration 00133): same object the Notes app lists, same sharing,
-  // same "turn into tasks". Fetching it creates it on first use and shares it with everyone who was
-  // in the meeting -- which is why the panel asks for it rather than for a body of text.
+  // The meeting's note IS a Note (migration 00133): the same object the Notes app lists. Fetching
+  // it creates it on first use and shares it with everyone who was in the meeting.
   const notes = useQuery({ queryKey: ["meeting-note", meetingId], queryFn: () => notesApi.forMeeting(meetingId), retry: false });
-  const noteId = notes.data?.id ?? null;
-  useEffect(() => { if (notes.data && !typing.current) setBody(notes.data.body_text); }, [notes.data]);
+  const note = notes.data ?? null;
+  const plain = isPlainBody(note?.body_json);
+  const canEdit = !!note && note.role_rank >= NOTE_RANK_EDITOR && plain;
 
-  // An edit from another participant arrives: apply only if I'm not currently typing (last-write-wins).
-  useChatSocket((ev) => {
-    if (ev.type !== "notes" || ev.channel_id !== meetingId) return;
-    if (typing.current) return;
-    setBody(String(ev.payload.body ?? ""));
+  const autosave = useNoteAutosave(note?.id ?? null, note?.updated_at, {
+    delay: SAVE_DEBOUNCE,
+    enabled: canEdit,
+    onSaved: (n) => {
+      shownAt.current = n.updated_at;
+      qc.setQueryData<Note>(["meeting-note", meetingId], (old) => (old ? { ...old, ...n } : old));
+    },
+    onError: (m) => toast(m),
   });
 
-  // Debounced autosave; `typing` prevents the server echo from overwriting what I'm typing.
-  const onChange = (v: string) => {
-    setBody(v);
-    typing.current = true;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      setSaving(true);
-      // The panel is a plain textarea, so it writes a plain paragraph. Someone who opens the same
-      // note in the Notes app gets the rich editor; whoever saves last wins, exactly as two people
-      // typing in this panel already did.
-      try { if (noteId) await notesApi.update(noteId, { title: title, body_json: paragraphs(v) }); }
-      catch (e) { toast((e as Error).message); }
-      finally { setSaving(false); typing.current = false; }
-    }, 700);
+  const show = (n: Pick<Note, "title" | "body_text" | "updated_at">) => {
+    shownAt.current = n.updated_at;
+    noteTitle.current = n.title;
+    setBody(n.body_text);
   };
 
-  // Task from the selected excerpt (the AI expands it in the modal).
+  // A newer copy (first load, refetch or live update) replaces the text when nothing is pending.
+  useEffect(() => {
+    if (!note || note.updated_at === shownAt.current || autosave.busy()) return;
+    if (autosave.adopt(note.updated_at)) show(note);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to a newer server copy only
+  }, [note?.updated_at]);
+
+  // An edit from another participant arrives through the socket.
+  useChatSocket((ev) => {
+    if (ev.type !== "notes" || ev.channel_id !== meetingId) return;
+    const p = ev.payload;
+    qc.setQueryData<Note>(["meeting-note", meetingId], (old) => (old ? {
+      ...old, title: String(p.title ?? old.title), body_text: String(p.body ?? ""),
+      body_json: p.body_json, updated_at: String(p.updated_at ?? old.updated_at),
+    } : old));
+  });
+
+  const onChange = (v: string) => {
+    if (!canEdit) return;
+    setBody(v);
+    // The note keeps its own title; the panel only writes the body.
+    autosave.queue({ title: noteTitle.current, body_json: paragraphs(v) });
+  };
+
+// Task from the selected excerpt (the AI expands it in the modal).
   const fromSelection = () => {
     const el = ta.current;
     const sel = el ? el.value.slice(el.selectionStart, el.selectionEnd).trim() : "";
@@ -81,8 +96,20 @@ export function NotesPanel({ meetingId, title, isHost }: { meetingId: string; ti
 
   return (
     <div className="notes-panel">
+      {notes.isError && <div className="notes-error">{t("notes.noteLoadFailed")}</div>}
+      {autosave.conflict && (
+        <NoteConflictBar onKeepMine={autosave.keepMine}
+          onTakeTheirs={async () => { const n = await autosave.takeTheirs(); if (n) { show(n); qc.setQueryData(["meeting-note", meetingId], n); } }} />
+      )}
+      {note && !plain && (
+        <div className="notes-readonly">
+          {t("notes.richInPanel")}{" "}
+          <a href={publicUrl(`/mail/notes/${note.id}`)} target="_blank" rel="noreferrer">{t("notes.openInNotes")}</a>
+        </div>
+      )}
+      {note && plain && note.role_rank < NOTE_RANK_EDITOR && <div className="notes-readonly">{t("notes.readOnly")}</div>}
       <textarea ref={ta} className="notes-ta" value={body} placeholder={t("meet.notesPh")}
-        onChange={(e) => onChange(e.target.value)} />
+        readOnly={!canEdit} onChange={(e) => onChange(e.target.value)} />
       <div className="notes-actions">
         <button className="chipbtn" disabled={!body.trim()} onClick={() => setExtract(true)}>
           <IcSparkle size={14} /> {t("meet.extractTasks")}
@@ -92,11 +119,12 @@ export function NotesPanel({ meetingId, title, isHost }: { meetingId: string; ti
         </button>
         {/* Only the host sends: the notes belong to their room, and the API rejects everyone else anyway. */}
         {isHost && (
-          <button className="chipbtn" disabled={!body.trim() || sendNotes.isPending} onClick={() => sendNotes.mutate()}>
+          <button className="chipbtn" disabled={!body.trim() || sendNotes.isPending}
+            onClick={() => { void autosave.flush().then(() => sendNotes.mutate()); }}>
             {sendNotes.isPending ? <Spinner size={14} /> : <IcMail size={14} />} {t("meet.emailNotes")}
           </button>
         )}
-        {saving && <span className="notes-saving"><Spinner size={12} /></span>}
+        <span className="notes-saving"><NoteSaveStatus status={autosave.status} onRetry={() => { void autosave.flush(); }} /></span>
       </div>
       <p className="notes-hint">{t("meet.notesHint")}</p>
 

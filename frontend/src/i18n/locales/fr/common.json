@@ -507,7 +507,16 @@
       "sharedChat": "Partagé dans le chat.",
       "shareFailed": "Le partage a échoué.",
       "shareBoard": "Partager le tableau",
-      "boardGrantsHint": "Personnes autorisées à consulter et modifier ce tableau. Toute personne à qui une carte de ce tableau est attribuée obtient automatiquement un accès en modification."
+      "boardGrantsHint": "Personnes autorisées à consulter et modifier ce tableau. Toute personne à qui une carte de ce tableau est attribuée obtient automatiquement un accès en modification.",
+      "deleteBoardConfirm_one": "Supprimer le tableau {{name}}, ses colonnes, {{count}} tâche et les éventuelles tâches archivées ? Cette action est irréversible.",
+      "deleteBoardConfirm_many": "Supprimer le tableau {{name}}, ses colonnes, {{count}} tâches et les éventuelles tâches archivées ? Cette action est irréversible.",
+      "deleteBoardConfirm_other": "Supprimer le tableau {{name}}, ses colonnes, {{count}} tâches et les éventuelles tâches archivées ? Cette action est irréversible.",
+      "deleteBoardConfirmEmpty": "Supprimer le tableau {{name}}, ses colonnes et les éventuelles tâches archivées ? Cette action est irréversible.",
+      "deleteColumnConfirm_one": "Supprimer la colonne {{name}}, {{count}} tâche qu’elle contient et les éventuelles tâches archivées qu’elle contient ? Cette action est irréversible.",
+      "deleteColumnConfirm_many": "Supprimer la colonne {{name}}, les {{count}} tâches qu’elle contient et les éventuelles tâches archivées qu’elle contient ? Cette action est irréversible.",
+      "deleteColumnConfirm_other": "Supprimer la colonne {{name}}, les {{count}} tâches qu’elle contient et les éventuelles tâches archivées qu’elle contient ? Cette action est irréversible.",
+      "deleteColumnConfirmEmpty": "Supprimer la colonne {{name}} ? Les tâches archivées de cette colonne sont également supprimées. Cette action est irréversible.",
+      "deleteCardConfirm": "Supprimer la tâche {{key}}, ses commentaires, sa liste de contrôle et son historique ? Cette action est irréversible."
     },
     "calendar": {
       "newEvent": "Nouvel événement",
@@ -1338,7 +1347,14 @@
     "chat.too_long": "Le texte dépasse la longueur maximale autorisée.",
     "chat.invalid_parent": "La réponse fait référence à un message qui n’est pas disponible dans ce canal.",
     "chat.file_forbidden": "Le fichier ne peut pas être partagé, car l’expéditeur n’y a pas accès.",
-    "chat.name_taken": "Un canal portant ce nom existe déjà dans l’organisation."
+    "chat.name_taken": "Un canal portant ce nom existe déjà dans l’organisation.",
+    "users.sessions_revoke_failed": "Le mot de passe a été modifié, mais les sessions existantes n’ont pas pu être fermées. Réinitialisez de nouveau le mot de passe.",
+    "contacts.merge_kind_mismatch": "Seuls des contacts du même type peuvent être fusionnés.",
+    "columns.not_empty": "La colonne contient encore des tâches. Confirmez la suppression de la colonne avec ses tâches.",
+    "meet.removed": "Un organisateur a retiré ce compte de la réunion. Il sera possible de la rejoindre à nouveau après la fin de la réunion.",
+    "meet.cannot_kick_owner": "Le propriétaire de la réunion ne peut pas en être retiré.",
+    "meet.recording_active": "Un enregistrement est déjà en cours dans cette réunion.",
+    "notes.conflict": "La note a été modifiée par une autre personne."
   },
   "members": {
     "title": "Membres",
@@ -1356,7 +1372,8 @@
     },
     "removed": "Membre retiré",
     "inviteSent": "Invitation envoyée",
-    "inviteLinkHint": "Transmettez ce lien à la personne invitée :"
+    "inviteLinkHint": "Transmettez ce lien à la personne invitée :",
+    "removeConfirm": "Retirer {{email}} de l’organisation ? Cette action est irréversible."
   },
   "mfa": {
     "title": "Authentification à deux facteurs",
@@ -1570,7 +1587,10 @@
     "newPassword": "Nouveau mot de passe",
     "firstSignInNote": "La personne devra choisir un nouveau mot de passe lors de sa prochaine connexion.",
     "noMailbox": "Aucune boîte aux lettres",
-    "billingNote": "Cet utilisateur est ajouté à l’abonnement : {{price}}/mois, facturé au prorata des jours restants de la période en cours sur la prochaine facture."
+    "billingNote": "Cet utilisateur est ajouté à l’abonnement : {{price}}/mois, facturé au prorata des jours restants de la période en cours sur la prochaine facture.",
+    "loadFailed": "La liste des utilisateurs n’a pas pu être chargée.",
+    "loadPartial": "Une partie de la liste des utilisateurs n’a pas pu être chargée. La liste peut être incomplète.",
+    "groupsLoadFailed": "Les groupes de cet utilisateur n’ont pas pu être chargés."
   },
   "membersSection": {
     "desc": "Personnes qui administrent la console et leurs autorisations (RBAC).",
@@ -1632,7 +1652,10 @@
     "sharePeople": "Personnes",
     "shareSaved": "Partage enregistré",
     "notOwner": "Lecture seule",
-    "notOwnerHint": "Ce contact vous est visible car l’un de ses groupes a été partagé avec vous. Seul son propriétaire peut le modifier."
+    "notOwnerHint": "Ce contact vous est visible car l’un de ses groupes a été partagé avec vous. Seul son propriétaire peut le modifier.",
+    "deleteConfirm": "Supprimer {{name}} ? Le contact et toutes ses notes sont supprimés définitivement.",
+    "deleteGroupConfirm": "Supprimer le groupe {{name}} ? Les contacts qu’il contient sont conservés ; le groupe et son partage sont supprimés.",
+    "sharesLoadFailed": "Le partage actuel de ce groupe n’a pas pu être chargé. L’enregistrement est indisponible jusqu’à son chargement."
   },
   "files": {
     "title": "Fichiers",
@@ -2074,7 +2097,15 @@
     "booked": "Réservé",
     "timeoff": "Absence",
     "kind_dayoff": "Jour de congé",
-    "kind_vacation": "Congés"
+    "kind_vacation": "Congés",
+    "listEmpty": "Aucun événement sur cette période",
+    "copySuffix": "(copie)",
+    "duplicated": "Événement dupliqué",
+    "restored": "Événement restauré",
+    "editSeries": "Modifier la série",
+    "deleteSeries": "Supprimer la série",
+    "seriesNote": "Les modifications s’appliquent à toutes les occurrences de cet événement périodique.",
+    "loadFailedNoSave": "Les détails de l’événement n’ont pas pu être chargés. L’enregistrement est désactivé jusqu’au rechargement de la page."
   },
   "chat": {
     "youSuffix": " (vous)",
@@ -2515,7 +2546,8 @@
     "noContact": "Aucun",
     "stOfTotal": "sur {{n}}",
     "searchContact": "Rechercher un contact…",
-    "linkContact": "Contact associé"
+    "linkContact": "Contact associé",
+    "mergeConfirm": "Fusionner {{dup}} avec {{keep}} ? {{dup}} est supprimé. Ses adresses e-mail, numéros de téléphone, étiquettes, groupes, notes et tâches sont transférés vers {{keep}} ; lorsque les deux contacts ont un nom, une fonction ou une entreprise, ceux de {{keep}} sont conservés."
   },
   "comments": {
     "title": "Commentaires",
@@ -2888,7 +2920,10 @@
       "notFound": "Ce wiki n’est pas disponible.",
       "readonly": "Lecture seule · partagé publiquement",
       "pickPage": "Sélectionnez une page à lire.",
-      "imagesWarn": "Remarque : les images et fichiers intégrés aux pages utilisent des liens publics du Drive. Toute personne disposant du lien peut les ouvrir, même si le wiki lui-même est privé."
+      "imagesWarn": "Remarque : les images et fichiers intégrés aux pages utilisent des liens publics du Drive. Toute personne disposant du lien peut les ouvrir, même si le wiki lui-même est privé.",
+      "disable": "Désactiver",
+      "disableConfirm": "La désactivation de l’accès public rend le lien actuel inutilisable.",
+      "regenerateConfirm": "Un nouveau lien remplace le lien actuel, qui cesse de fonctionner."
     },
     "ai": {
       "group": "IA",
@@ -2963,7 +2998,12 @@
     "updatedAt": "Mis à jour le {{date}}",
     "editing": "Modification",
     "aiWrotePage": "L’assistant a rédigé dans le wiki : {{title}}",
-    "open": "Ouvrir"
+    "open": "Ouvrir",
+    "unsaved": {
+      "question": "Cette page contient des modifications non enregistrées. Elles sont abandonnées si la page est quittée.",
+      "discard": "Abandonner les modifications"
+    },
+    "commentDeleteConfirm": "Ce commentaire sera supprimé définitivement."
   },
   "drivePicker": {
     "title": "Choisir dans le Drive",
@@ -3126,7 +3166,8 @@
       "org.announcements": "Annonces internes",
       "assistant.manage": "Agents de l’assistant et gouvernance",
       "wiki.manage": "Accueil de la base de connaissances"
-    }
+    },
+    "loadFailed": "Les autorisations de ce membre n’ont pas pu être chargées."
   },
   "aliases": {
     "title": "Alias de messagerie",
@@ -3266,7 +3307,8 @@
   },
   "firstPassword": {
     "title": "Définissez un nouveau mot de passe",
-    "desc": "Le mot de passe actuel de {{email}} a été défini par un administrateur. Définissez un nouveau mot de passe pour continuer."
+    "desc": "Le mot de passe actuel de {{email}} a été défini par un administrateur. Définissez un nouveau mot de passe pour continuer.",
+    "current": "Mot de passe temporaire"
   },
   "notes": {
     "new": "Nouvelle note",
@@ -3282,7 +3324,18 @@
     "delete": "Supprimer",
     "deleteConfirm": "Supprimer cette note ?",
     "toChat": "Partager dans le chat",
-    "sentToChat": "Note partagée dans le chat."
+    "sentToChat": "Note partagée dans le chat.",
+    "loadFailed": "Les notes n’ont pas pu être chargées.",
+    "noteLoadFailed": "Cette note n’a pas pu être chargée.",
+    "notFound": "Cette note n’existe pas ou n’est pas partagée avec ce compte.",
+    "readOnly": "Cette note est partagée en lecture seule. Elle ne peut pas être modifiée ici.",
+    "unsaved": "Non enregistré",
+    "retrySave": "Enregistrer de nouveau",
+    "conflict": "Une autre personne a modifié cette note. Les dernières modifications effectuées ici ne sont pas enregistrées.",
+    "loadLatest": "Charger la dernière version",
+    "keepMine": "Conserver cette version",
+    "richInPanel": "Cette note contient une mise en forme que le panneau de la réunion ne peut pas modifier. Elle peut être modifiée dans Notes.",
+    "openInNotes": "Ouvrir dans Notes"
   },
   "accountBanner": {
     "domainUnpublished": "Le domaine {{domain}} n’est pas encore publié dans le DNS. Tant qu’il ne l’est pas, aucun courrier n’arrive et l’envoi est bloqué.",
@@ -3402,5 +3455,19 @@
     "hint": "Enregistrée sur cet appareil. Elle peut être modifiée depuis l’écran de connexion.",
     "unreachable": "Aucune instance Beskos n’a répondu à cette adresse. Vérifiez l’adresse et le fonctionnement de l’instance.",
     "change": "Connecté à {{server}} — modifier"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Supprimer le dossier « {{name}} » ? Ses sous-dossiers sont supprimés et ses fichiers sont placés dans la corbeille.",
+    "folderDeleteAction": "Supprimer le dossier",
+    "folderDeleted_one": "Dossier supprimé. {{count}} fichier a été placé dans la corbeille.",
+    "folderDeleted_many": "Dossier supprimé. {{count}} fichiers ont été placés dans la corbeille.",
+    "folderDeleted_other": "Dossier supprimé. {{count}} fichiers ont été placés dans la corbeille.",
+    "purgeConfirm": "Supprimer définitivement « {{name}} » ? Cette action est irréversible.",
+    "emptyTrashConfirm_one": "Supprimer définitivement {{count}} fichier de la corbeille ? Cette action est irréversible.",
+    "emptyTrashConfirm_many": "Supprimer définitivement {{count}} fichiers de la corbeille ? Cette action est irréversible.",
+    "emptyTrashConfirm_other": "Supprimer définitivement {{count}} fichiers de la corbeille ? Cette action est irréversible.",
+    "linkExpiryCurrent": "Actuelle : jusqu’au {{date}}",
+    "linkRemovePassword": "Supprimer le mot de passe",
+    "linkPasswordWillClear": "Le mot de passe sera supprimé lors de l’application des modifications"
   }
 }

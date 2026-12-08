@@ -5,6 +5,7 @@ import type { WebmailSession } from "./auth";
 import { backend } from "./backend";
 import { AnnouncementsBoard } from "./AnnouncementsBoard";
 import { displayName, initials, hueFor } from "./util";
+import { briefingDayPrefix, briefingKey, pruneBriefings } from "./briefingCache";
 import { IcCalendar, IcColumns, IcMail } from "../panel/icons";
 
 type View = "today" | "mail" | "kanban" | "cal";
@@ -26,7 +27,10 @@ export function TodayView({ session, onNavigate }: { session: WebmailSession; on
   const dateStr = today.toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" });
   // Language in the key: if the user switches the UI language, the summary is regenerated in that
   // language instead of serving the old cache (the AI always answers in the page's language).
-  const cacheKey = `mailin.briefing.${today.toISOString().slice(0, 10)}.${period}.${i18n.language}`;
+  const cacheKey = briefingKey(session.email, today, period, i18n.language);
+  useEffect(() => { pruneBriefings(briefingDayPrefix(session.email, new Date())); }, [session.email]);
+  const meQ = useQuery({ queryKey: ["me-presence"], queryFn: () => backend.me(), retry: false });
+  const greetName = meQ.data?.name?.trim() || session.email.split("@")[0];
 
   const boxesQ = useQuery({ queryKey: ["mailboxes"], queryFn: () => svc.mailboxes() });
   const inboxId = boxesQ.data?.find((b) => b.role === "inbox")?.id;
@@ -67,8 +71,8 @@ export function TodayView({ session, onNavigate }: { session: WebmailSession; on
     <div className="tday"><div className="tday-in">
       <div className="tday-head">
         <div>
-          <h1>{t("webmail.today.greeting", { name: (session.email.split("@")[0]) })}</h1>
-          <p className="date" style={{ textTransform: "capitalize" }}>{dateStr}</p>
+          <h1>{t("webmail.today.greeting", { name: greetName })}</h1>
+          <p className="date">{dateStr.charAt(0).toLocaleUpperCase(i18n.language) + dateStr.slice(1)}</p>
         </div>
         <button className="regen" onClick={() => generate(true)}>✦ {t("webmail.today.regenerate")}</button>
       </div>

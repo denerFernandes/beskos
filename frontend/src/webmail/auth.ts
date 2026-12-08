@@ -3,6 +3,7 @@ import { JmapClient } from "../jmap/client";
 import { MailService } from "../jmap/mail";
 import { apiBase, getSessionToken, setSessionToken, setUnauthorizedHandler } from "../apiBase";
 import { backend } from "./backend";
+import { queryClient } from "../queryClient";
 
 // Webmail auth (credential brokering): the mailbox credential no longer lives in the browser.
 // Login authenticates against our API (session: HttpOnly cookie on the web, opaque token in the
@@ -33,6 +34,7 @@ setUnauthorizedHandler(() => {
   setSessionToken("");
   localStorage.removeItem(KEY);
   emit();
+  queryClient.clear();
 });
 
 export interface WebmailSession {
@@ -49,6 +51,7 @@ export function useWebmail(): { session: WebmailSession | null; login: typeof lo
     setSessionToken("");
     localStorage.removeItem(KEY);
     emit();
+    queryClient.clear(); // thread bodies, summaries and lists of this session leave the tab
   }, []);
 
   // Memoized per account: the MailService (and the JmapClient) keep a stable identity across

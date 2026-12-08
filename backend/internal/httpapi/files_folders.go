@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
@@ -26,11 +27,10 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "storage.folder_name_required")
 		return
 	}
-	var parent pgtype.UUID
-	if req.ParentID != "" {
-		if id, err := uuid.Parse(req.ParentID); err == nil {
-			parent = pgtype.UUID{Bytes: id, Valid: true}
-		}
+	parent, ok := s.ownedFolder(r.Context(), mu, req.ParentID)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "storage.not_found")
+		return
 	}
 	f, err := s.q.CreateFolder(r.Context(), db.CreateFolderParams{TenantID: mu.TenantID, OwnerUserID: mu.ID, ParentID: parent, Name: req.Name})
 	if err != nil {
@@ -113,6 +113,9 @@ func (s *Server) handleMoveFolder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, f)
 }
 
+// handleDeleteFolder deletes a folder and its whole subtree. Every file inside goes to the trash
+// first (restorable, back in the root), so deleting a folder never leaves its files scattered in
+// the root nor removes them for good.
 func (s *Server) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -120,9 +123,63 @@ func (s *Server) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "storage.invalid_id")
 		return
 	}
+	if _, err := s.q.GetFolder(r.Context(), db.GetFolderParams{ID: id, OwnerUserID: mu.ID}); err != nil {
+		writeErr(w, http.StatusNotFound, "storage.not_found")
+		return
+	}
+	all, err := s.q.ListAllFoldersByOwner(r.Context(), mu.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.folder_failed")
+		return
+	}
+	trashed, err := s.q.TrashFilesInFolders(r.Context(), db.TrashFilesInFoldersParams{
+		OwnerUserID: ownerPg(mu), FolderIds: folderSubtree(all, id),
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.folder_failed")
+		return
+	}
 	if err := s.q.DeleteFolder(r.Context(), db.DeleteFolderParams{ID: id, OwnerUserID: mu.ID}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.folder_failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "trashed_files": trashed})
+}
+
+// folderSubtree returns root and the ids of every folder below it.
+func folderSubtree(all []db.StorageFolder, root uuid.UUID) []uuid.UUID {
+	children := map[uuid.UUID][]uuid.UUID{}
+	for _, fo := range all {
+		if fo.ParentID.Valid {
+			p := uuid.UUID(fo.ParentID.Bytes)
+			children[p] = append(children[p], fo.ID)
+		}
+	}
+	out := []uuid.UUID{root}
+	seen := map[uuid.UUID]bool{root: true}
+	for i := 0; i < len(out); i++ {
+		for _, c := range children[out[i]] {
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// ownedFolder resolves an optional destination folder id ("" = root). ok is false when the id is
+// malformed or the folder is not the caller's own.
+func (s *Server) ownedFolder(ctx context.Context, mu db.MailUser, raw string) (pgtype.UUID, bool) {
+	if raw == "" {
+		return pgtype.UUID{}, true
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return pgtype.UUID{}, false
+	}
+	if _, err := s.q.GetFolder(ctx, db.GetFolderParams{ID: id, OwnerUserID: mu.ID}); err != nil {
+		return pgtype.UUID{}, false
+	}
+	return pgtype.UUID{Bytes: id, Valid: true}, true
 }

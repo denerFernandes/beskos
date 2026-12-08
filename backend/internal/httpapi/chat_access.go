@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"log"
 	"net/http"
 	"strings"
 
@@ -15,21 +17,18 @@ import (
 // carry a reply, and whether a channel still accepts posts.
 
 // readableFile returns the stored file when mu may read it, under the same rule as a Drive
-// download: mu owns it, or it is shared with mu directly or with the whole organization. A file
-// of another tenant is never readable.
+// download (driveReadableFile): mu owns it, or it is shared with mu directly or with the whole
+// organization. A file in the trash is readable by its owner only, and a file of another tenant is
+// never readable.
 func (s *Server) readableFile(ctx context.Context, mu db.MailUser, fileID uuid.UUID) (db.StorageFile, bool) {
-	if f, err := s.q.GetStorageFile(ctx, db.GetStorageFileParams{ID: fileID, OwnerUserID: ownerPg(mu)}); err == nil && f.TenantID == mu.TenantID {
-		return f, true
-	}
-	f, err := s.q.GetStorageFileInTenant(ctx, db.GetStorageFileInTenantParams{ID: fileID, TenantID: mu.TenantID})
+	f, _, err := s.driveReadableFile(ctx, mu, fileID)
 	if err != nil {
+		if !errors.Is(err, errFileNotFound) && !errors.Is(err, errFileNoAccess) {
+			log.Printf("chat: file access %s: %v", fileID, err)
+		}
 		return db.StorageFile{}, false
 	}
-	shares, _ := s.q.ListSharesByFile(ctx, db.ListSharesByFileParams{FileID: fileID, TenantID: mu.TenantID})
-	if _, has := shareAccess(shares, mu.Email); has {
-		return f, true
-	}
-	return db.StorageFile{}, false
+	return f, true
 }
 
 // attachableFilesOr403 checks every requested attachment before the message exists: each file

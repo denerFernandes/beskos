@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PasswordField } from "../webmail/PasswordField";
@@ -16,7 +16,7 @@ export function AcceptInvitePage() {
   // Same lookup as translateError in api.ts: the backend's stable error_code through server.<code>.
   const translateCode = (code: string | undefined, status: number) =>
     code ? t(`server.${code}`, { defaultValue: t("errors.http", { status }) }) : t("errors.http", { status });
-  const pwOk = useRef(false); // password acceptable? (the mail server rejects weak ones)
+  const [pwOk, setPwOk] = useState(false); // password acceptable? (the mail server rejects weak ones)
 
   const invite = useQuery({
     queryKey: ["invite", token],
@@ -53,9 +53,9 @@ export function AcceptInvitePage() {
               <p className="text-sm text-gray-500">{t("invite.joining", { email: invite.data!.email })}</p>
               <input className="w-full border rounded px-3 py-2" placeholder={t("invite.name")} value={name} onChange={(e) => setName(e.target.value)} />
               <PasswordField label={t("login.password")} value={pwd} userInputs={[invite.data?.email ?? ""]}
-                onChange={setPwd} onStrength={(s) => { pwOk.current = s.ok; }} />
+                onChange={setPwd} onStrength={(s) => setPwOk(s.ok)} />
               {err && <p className="text-sm text-red-600">{err}</p>}
-              <button disabled={busy || !pwOk.current} className="w-full bg-black text-white rounded py-2 disabled:opacity-50">
+              <button disabled={busy || !pwOk} className="w-full bg-black text-white rounded py-2 disabled:opacity-50">
                 {busy ? "…" : t("invite.accept")}
               </button>
             </>

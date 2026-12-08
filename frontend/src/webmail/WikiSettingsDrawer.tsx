@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { wikiApi, backend } from "./backend";
 import { toast } from "./toast";
 import { Drawer } from "./Drawer";
+import "./wiki.css";
 
 // WikiSettingsDrawer (B4): space settings — name/icon/description/visibility/AI indexing
 // (managers) — and the "danger zone" to delete the wiki, restricted to the space OWNER or org admin, with
@@ -60,6 +61,7 @@ export function WikiSettingsDrawer({ spaceId, onClose, onDeleted }: {
         <button className="chipbtn" onClick={onClose}>{t("wiki.cancel")}</button>
         <button className="add" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>{t("wiki.save")}</button>
       </>}>
+      {space.isError && <div className="wiki-load-error">{space.error.message}</div>}
       {sp && (
         <>
           <label className="wiki-field"><span>{t("wiki.spaceName")}</span>
@@ -74,7 +76,7 @@ export function WikiSettingsDrawer({ spaceId, onClose, onDeleted }: {
             <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
               <option value="restricted">{t("wiki.vis.restricted")}</option>
               <option value="org">{t("wiki.vis.org")}</option>
-              <option value="public">{t("wiki.vis.public")}</option>
+              {sp.visibility === "public" && <option value="public">{t("wiki.vis.public")}</option>}
             </select></label>
           <label className="wiki-public-toggle">
             <input type="checkbox" checked={aiIndexed} onChange={(e) => setAiIndexed(e.target.checked)} />

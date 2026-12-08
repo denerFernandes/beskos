@@ -30,7 +30,7 @@ export function BoardShareDrawer({ boardId, onClose }: { boardId: string; onClos
     <Drawer title={t("webmail.kanban.shareBoard")} onClose={onClose}
       footer={<><div className="grow" /><button className="chipbtn" onClick={onClose}>{t("common.cancel")}</button></>}>
       <p className="wiki-muted">{t("webmail.kanban.boardGrantsHint")}</p>
-      <WikiGrantsEditor grants={grants.data ?? []} busy={add.isPending}
+      <WikiGrantsEditor grants={grants.data ?? []} busy={add.isPending} loadError={grants.error?.message}
         onAdd={(st, sid, role) => add.mutate({ subjectType: st, subjectId: sid, role })}
         onRemove={(id) => remove.mutate(id)} />
     </Drawer>

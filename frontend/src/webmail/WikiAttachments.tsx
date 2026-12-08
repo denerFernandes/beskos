@@ -7,6 +7,7 @@ import { toast } from "./toast";
 import { triggerDownload } from "../apiBase";
 import { DrivePickerDrawer } from "./DrivePickerDrawer";
 import { IcPaperclip, IcDownload, IcX, IcPlus } from "../panel/icons";
+import "./wiki.css";
 
 // Attachments of a page: reuses Files. Search by name in the user's own files and link by
 // file_id (never a new upload). Download available to anyone who can view; attach/remove only to whoever can edit.
@@ -24,11 +25,12 @@ export function WikiAttachments({ pageId, canEdit }: { pageId: string; canEdit: 
   const detach = useMutation({ mutationFn: (attId: string) => wikiApi.detachAttachment(pageId, attId), onSuccess: refresh, onError: (e) => toast((e as Error).message) });
 
   const items = list.data ?? [];
-  if (items.length === 0 && !canEdit) return null;
+  if (items.length === 0 && !canEdit && !list.isError) return null;
 
   return (
     <section className="wiki-attachments">
       <h3 className="wiki-comments-title">{t("wiki.attachments")}</h3>
+      {list.isError && <div className="wiki-load-error">{list.error.message}</div>}
       {items.map((a) => (
         <div className="wiki-att-item" key={a.id}>
           <IcPaperclip size={14} />

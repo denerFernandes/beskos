@@ -31,7 +31,7 @@ export function WikiPageShareDrawer({ pageId, onClose }: { pageId: string; onClo
   return (
     <Drawer title={t("wiki.sharePage")} onClose={onClose} footer={<><div className="grow" /><button className="chipbtn" onClick={onClose}>{t("wiki.cancel")}</button></>}>
       <p className="wiki-muted">{t("wiki.pageGrantsHint")}</p>
-      <WikiGrantsEditor grants={grants.data ?? []} busy={add.isPending}
+      <WikiGrantsEditor grants={grants.data ?? []} busy={add.isPending} loadError={grants.error?.message}
         onAdd={(st, sid, role) => add.mutate({ subjectType: st, subjectId: sid, role })}
         onRemove={(id) => remove.mutate(id)} />
     </Drawer>

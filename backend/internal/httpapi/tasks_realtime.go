@@ -79,6 +79,9 @@ func (s *Server) handleListArchivedCards(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
 		return
 	}
+	if !s.requireBoardRole(w, r, boardID, boardRoleViewer) {
+		return
+	}
 	cards, err := s.q.ListArchivedCards(r.Context(), db.ListArchivedCardsParams{BoardID: boardID, TenantID: mu.TenantID})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "cards.failed")
@@ -137,10 +140,18 @@ func (s *Server) handleArchiveBoard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, board)
 }
 
-// handleListArchivedBoards lists the tenant's archived boards.
+// handleListArchivedBoards lists the archived boards the user can see; org admins see all of them.
 func (s *Server) handleListArchivedBoards(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	boards, err := s.q.ListArchivedBoards(r.Context(), mu.TenantID)
+	var boards []db.Board
+	var err error
+	if isOrgAdmin(mu) {
+		boards, err = s.q.ListArchivedBoards(r.Context(), mu.TenantID)
+	} else {
+		boards, err = s.q.ListArchivedBoardsVisible(r.Context(), db.ListArchivedBoardsVisibleParams{
+			TenantID: mu.TenantID, UserID: pgtype.UUID{Bytes: mu.ID, Valid: true},
+		})
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "boards.failed")
 		return
@@ -154,6 +165,10 @@ func (s *Server) handleListArchivedBoards(w http.ResponseWriter, r *http.Request
 // handlePatchCardComment edits a comment's body (author only).
 func (s *Server) handlePatchCardComment(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
+	card, ok := s.cardForRole(w, r, boardRoleViewer)
+	if !ok {
+		return
+	}
 	cid, err := uuid.Parse(chi.URLParam(r, "cid"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "comments.invalid_id")
@@ -169,7 +184,9 @@ func (s *Server) handlePatchCardComment(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "comments.empty")
 		return
 	}
-	c, err := s.q.EditCardComment(r.Context(), db.EditCardCommentParams{ID: cid, AuthorID: mu.ID, Body: req.Body})
+	c, err := s.q.EditCardComment(r.Context(), db.EditCardCommentParams{
+		ID: cid, AuthorID: mu.ID, CardID: card.ID, TenantID: mu.TenantID, Body: req.Body,
+	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "comments.not_found") // not the author or doesn't exist
 		return

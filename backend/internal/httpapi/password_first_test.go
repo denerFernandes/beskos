@@ -160,10 +160,33 @@ func TestResettingYourOwnPasswordDoesNotSetTheFlag(t *testing.T) {
 	}
 }
 
+// stalwartAccepting accepts every account update and a login only with password `pw`.
+func stalwartAccepting(t *testing.T, pw string) *stalwart.Client {
+	t.Helper()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if _, got, ok := r.BasicAuth(); !ok || got != pw {
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"methodResponses":[["x:Account/set",{},"c0"]]}`))
+	}))
+	t.Cleanup(up.Close)
+	return stalwart.New(up.URL, "", "")
+}
+
+func newServerAccepting(t *testing.T, user db.MailUser, pw string) (*Server, *fakeDB) {
+	f := &fakeDB{user: user}
+	srv := NewServer(db.New(f), stalwartAccepting(t, pw), nil, nil, nil,
+		billing.ManualProvider{}, billing.Settings{}, edition.CommunityCapabilities())
+	return srv, f
+}
+
 func TestFirstPasswordClearsTheFlag(t *testing.T) {
 	u := person("member", true)
-	srv, f := newFakeServer(t, u)
-	w := call(srv.handleFirstPassword, u, `{"new":"a-password-of-my-own"}`, nil)
+	srv, f := newServerAccepting(t, u, "temporary-pass-1")
+	w := call(srv.handleFirstPassword, u, `{"current":"temporary-pass-1","new":"a-password-of-my-own"}`, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d (%s)", w.Code, w.Body)
 	}
@@ -281,15 +304,29 @@ func TestJMAPProxyLetsAFlaggedSessionReadTheSessionResource(t *testing.T) {
 	}
 }
 
+// A session alone is not enough: the temporary password has to come with the new one.
+func TestFirstPasswordNeedsTheTemporaryPassword(t *testing.T) {
+	for _, body := range []string{
+		`{"new":"a-password-of-my-own"}`,
+		`{"current":"a-wrong-guess-1","new":"a-password-of-my-own"}`,
+	} {
+		u := person("member", true)
+		srv, f := newServerAccepting(t, u, "temporary-pass-1")
+		w := call(srv.handleFirstPassword, u, body, nil)
+		if w.Code != http.StatusForbidden || errCode(w) != "auth.invalid_credentials" {
+			t.Fatalf("%s: got %d %q, want 403 auth.invalid_credentials", body, w.Code, errCode(w))
+		}
+		if len(f.execs) != 0 {
+			t.Fatalf("%s: a refused request wrote to the database: %v", body, f.execs)
+		}
+	}
+}
+
 // Keeping the temporary password would leave the account with a password the administrator knows.
 func TestFirstPasswordRefusesTheTemporaryOne(t *testing.T) {
 	u := person("member", true)
-	f := &fakeDB{user: u}
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	defer up.Close()
-	srv := NewServer(db.New(f), stalwart.New(up.URL, "", ""), nil, nil, nil,
-		billing.ManualProvider{}, billing.Settings{}, edition.CommunityCapabilities())
-	w := call(srv.handleFirstPassword, u, `{"new":"temporary-pass-1"}`, nil)
+	srv, f := newServerAccepting(t, u, "temporary-pass-1")
+	w := call(srv.handleFirstPassword, u, `{"current":"temporary-pass-1","new":"temporary-pass-1"}`, nil)
 	if w.Code != http.StatusBadRequest || errCode(w) != "profile.password_same" {
 		t.Fatalf("got %d %q, want 400 profile.password_same", w.Code, errCode(w))
 	}

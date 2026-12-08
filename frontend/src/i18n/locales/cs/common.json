@@ -507,7 +507,18 @@
       "sharedChat": "Sdíleno v chatu.",
       "shareFailed": "Sdílení se nezdařilo.",
       "shareBoard": "Sdílet nástěnku",
-      "boardGrantsHint": "Kdo může tuto nástěnku zobrazit a upravovat. Každý, komu je zde přiřazena karta, automaticky získá oprávnění k úpravám."
+      "boardGrantsHint": "Kdo může tuto nástěnku zobrazit a upravovat. Každý, komu je zde přiřazena karta, automaticky získá oprávnění k úpravám.",
+      "deleteBoardConfirm_one": "Odstranit nástěnku {{name}} včetně sloupců, {{count}} úkolu a archivovaných úkolů? Tuto akci nelze vrátit.",
+      "deleteBoardConfirm_few": "Odstranit nástěnku {{name}} včetně sloupců, {{count}} úkolů a archivovaných úkolů? Tuto akci nelze vrátit.",
+      "deleteBoardConfirm_many": "Odstranit nástěnku {{name}} včetně sloupců, {{count}} úkolu a archivovaných úkolů? Tuto akci nelze vrátit.",
+      "deleteBoardConfirm_other": "Odstranit nástěnku {{name}} včetně sloupců, {{count}} úkolů a archivovaných úkolů? Tuto akci nelze vrátit.",
+      "deleteBoardConfirmEmpty": "Odstranit nástěnku {{name}} včetně sloupců a archivovaných úkolů? Tuto akci nelze vrátit.",
+      "deleteColumnConfirm_one": "Odstranit sloupec {{name}} včetně {{count}} úkolu a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
+      "deleteColumnConfirm_few": "Odstranit sloupec {{name}} včetně {{count}} úkolů a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
+      "deleteColumnConfirm_many": "Odstranit sloupec {{name}} včetně {{count}} úkolu a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
+      "deleteColumnConfirm_other": "Odstranit sloupec {{name}} včetně {{count}} úkolů a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
+      "deleteColumnConfirmEmpty": "Odstranit sloupec {{name}}? Archivované úkoly v tomto sloupci budou také odstraněny. Tuto akci nelze vrátit.",
+      "deleteCardConfirm": "Odstranit úkol {{key}} včetně komentářů, kontrolního seznamu a historie? Tuto akci nelze vrátit."
     },
     "calendar": {
       "newEvent": "Nová událost",
@@ -1339,7 +1350,14 @@
     "chat.too_long": "Text překračuje maximální povolenou délku.",
     "chat.invalid_parent": "Odpověď odkazuje na zprávu, která v tomto kanálu není dostupná.",
     "chat.file_forbidden": "Soubor nelze sdílet, protože k němu odesílatel nemá přístup.",
-    "chat.name_taken": "V organizaci již existuje kanál s tímto názvem."
+    "chat.name_taken": "V organizaci již existuje kanál s tímto názvem.",
+    "users.sessions_revoke_failed": "Heslo bylo změněno, ale stávající relace se nepodařilo ukončit. Obnovte heslo znovu.",
+    "contacts.merge_kind_mismatch": "Sloučit lze pouze kontakty stejného typu.",
+    "columns.not_empty": "Sloupec stále obsahuje úkoly. Potvrďte odstranění sloupce včetně jeho úkolů.",
+    "meet.removed": "Hostitel odebral tento účet ze schůzky. Znovu se připojit lze po skončení schůzky.",
+    "meet.cannot_kick_owner": "Vlastníka schůzky nelze ze schůzky odebrat.",
+    "meet.recording_active": "V této schůzce již probíhá nahrávání.",
+    "notes.conflict": "Poznámku změnila jiná osoba."
   },
   "members": {
     "title": "Členové",
@@ -1357,7 +1375,8 @@
     },
     "removed": "Člen odebrán",
     "inviteSent": "Pozvánka odeslána",
-    "inviteLinkHint": "Sdílejte tento odkaz s pozvanou osobou:"
+    "inviteLinkHint": "Sdílejte tento odkaz s pozvanou osobou:",
+    "removeConfirm": "Odebrat {{email}} z organizace? Tuto akci nelze vrátit."
   },
   "mfa": {
     "title": "Dvoufázové ověření",
@@ -1571,7 +1590,10 @@
     "newPassword": "Nové heslo",
     "firstSignInNote": "Při příštím přihlášení bude tato osoba vyzvána ke zvolení nového hesla.",
     "noMailbox": "Bez poštovní schránky",
-    "billingNote": "Tento uživatel bude přidán do předplatného: {{price}}/měsíc, na příští faktuře poměrně za zbývající dny aktuálního období."
+    "billingNote": "Tento uživatel bude přidán do předplatného: {{price}}/měsíc, na příští faktuře poměrně za zbývající dny aktuálního období.",
+    "loadFailed": "Seznam uživatelů se nepodařilo načíst.",
+    "loadPartial": "Část seznamu uživatelů se nepodařilo načíst. Seznam nemusí být úplný.",
+    "groupsLoadFailed": "Skupiny tohoto uživatele se nepodařilo načíst."
   },
   "membersSection": {
     "desc": "Kdo spravuje panel a s jakými oprávněními (RBAC).",
@@ -1634,7 +1656,10 @@
     "sharePeople": "Osoby",
     "shareSaved": "Sdílení uloženo",
     "notOwner": "Pouze pro čtení",
-    "notOwnerHint": "Tento kontakt vidíte, protože s Vámi byla sdílena jedna z jeho skupin. Upravovat jej může pouze vlastník."
+    "notOwnerHint": "Tento kontakt vidíte, protože s Vámi byla sdílena jedna z jeho skupin. Upravovat jej může pouze vlastník.",
+    "deleteConfirm": "Odstranit {{name}}? Kontakt a všechny jeho poznámky budou trvale odstraněny.",
+    "deleteGroupConfirm": "Odstranit skupinu {{name}}? Kontakty ve skupině zůstanou zachovány; skupina a její sdílení budou odstraněny.",
+    "sharesLoadFailed": "Aktuální sdílení této skupiny se nepodařilo načíst. Ukládání není k dispozici, dokud se nenačte."
   },
   "files": {
     "title": "Soubory",
@@ -2076,7 +2101,15 @@
     "booked": "Rezervováno",
     "timeoff": "Nepřítomnost",
     "kind_dayoff": "Volný den",
-    "kind_vacation": "Dovolená"
+    "kind_vacation": "Dovolená",
+    "listEmpty": "V tomto období nejsou žádné události",
+    "copySuffix": "(kopie)",
+    "duplicated": "Událost byla duplikována",
+    "restored": "Událost byla obnovena",
+    "editSeries": "Upravit sérii",
+    "deleteSeries": "Odstranit sérii",
+    "seriesNote": "Změny se použijí na všechny výskyty této opakované události.",
+    "loadFailedNoSave": "Podrobnosti události se nepodařilo načíst. Ukládání je vypnuto, dokud se stránka znovu nenačte."
   },
   "chat": {
     "youSuffix": " (Vy)",
@@ -2523,7 +2556,8 @@
     "noContact": "Žádný",
     "stOfTotal": "z {{n}}",
     "searchContact": "Hledat kontakt…",
-    "linkContact": "Propojený kontakt"
+    "linkContact": "Propojený kontakt",
+    "mergeConfirm": "Sloučit {{dup}} do kontaktu {{keep}}? Kontakt {{dup}} bude odstraněn. Jeho e-mailové adresy, telefonní čísla, štítky, skupiny, poznámky a úkoly přejdou do kontaktu {{keep}}; pokud mají oba kontakty jméno, pracovní pozici nebo společnost, zachovají se údaje kontaktu {{keep}}."
   },
   "comments": {
     "title": "Komentáře",
@@ -2897,7 +2931,10 @@
       "notFound": "Tato wiki není k dispozici.",
       "readonly": "Pouze pro čtení · veřejně sdíleno",
       "pickPage": "Vyberte stránku, kterou chcete číst.",
-      "imagesWarn": "Upozornění: obrázky a soubory vložené do stránek používají veřejné odkazy z Disku — kdokoli s odkazem je může otevřít, i když je samotná wiki soukromá."
+      "imagesWarn": "Upozornění: obrázky a soubory vložené do stránek používají veřejné odkazy z Disku — kdokoli s odkazem je může otevřít, i když je samotná wiki soukromá.",
+      "disable": "Vypnout",
+      "disableConfirm": "Po vypnutí veřejného přístupu přestane aktuální odkaz fungovat.",
+      "regenerateConfirm": "Nový odkaz nahradí aktuální, který přestane fungovat."
     },
     "ai": {
       "group": "AI",
@@ -2972,7 +3009,12 @@
     "updatedAt": "Aktualizováno {{date}}",
     "editing": "Úpravy",
     "aiWrotePage": "Asistent zapsal do wiki: {{title}}",
-    "open": "Otevřít"
+    "open": "Otevřít",
+    "unsaved": {
+      "question": "Tato stránka obsahuje neuložené změny. Při odchodu ze stránky budou zahozeny.",
+      "discard": "Zahodit změny"
+    },
+    "commentDeleteConfirm": "Tento komentář bude trvale odstraněn."
   },
   "drivePicker": {
     "title": "Vybrat z Disku",
@@ -3135,7 +3177,8 @@
       "org.announcements": "Interní oznámení",
       "assistant.manage": "Agenti asistenta a správa",
       "wiki.manage": "Domovská stránka znalostní báze"
-    }
+    },
+    "loadFailed": "Oprávnění tohoto člena se nepodařilo načíst."
   },
   "aliases": {
     "title": "E-mailové aliasy",
@@ -3275,7 +3318,8 @@
   },
   "firstPassword": {
     "title": "Nastavení nového hesla",
-    "desc": "Současné heslo k účtu {{email}} nastavil správce. Chcete-li pokračovat, nastavte nové heslo."
+    "desc": "Současné heslo k účtu {{email}} nastavil správce. Chcete-li pokračovat, nastavte nové heslo.",
+    "current": "Dočasné heslo"
   },
   "notes": {
     "new": "Nová poznámka",
@@ -3291,7 +3335,18 @@
     "delete": "Odstranit",
     "deleteConfirm": "Odstranit tuto poznámku?",
     "toChat": "Sdílet v chatu",
-    "sentToChat": "Poznámka sdílena v chatu."
+    "sentToChat": "Poznámka sdílena v chatu.",
+    "loadFailed": "Poznámky se nepodařilo načíst.",
+    "noteLoadFailed": "Tuto poznámku se nepodařilo načíst.",
+    "notFound": "Tato poznámka neexistuje nebo není sdílena s tímto účtem.",
+    "readOnly": "Tato poznámka je sdílena pouze pro čtení. Zde ji nelze upravit.",
+    "unsaved": "Neuloženo",
+    "retrySave": "Uložit znovu",
+    "conflict": "Tuto poznámku změnila jiná osoba. Poslední změny provedené zde nejsou uloženy.",
+    "loadLatest": "Načíst nejnovější verzi",
+    "keepMine": "Ponechat tuto verzi",
+    "richInPanel": "Tato poznámka obsahuje formátování, které v panelu schůzky nelze upravit. Upravit ji lze v Poznámkách.",
+    "openInNotes": "Otevřít v Poznámkách"
   },
   "accountBanner": {
     "domainUnpublished": "Doména {{domain}} ještě není publikována v DNS. Do té doby nebude přicházet žádná pošta a odesílání je zablokováno.",
@@ -3413,5 +3468,21 @@
     "hint": "Uloženo v tomto zařízení. Adresu lze změnit na přihlašovací obrazovce.",
     "unreachable": "Na této adrese neodpověděla žádná instance Beskos. Zkontrolujte adresu a ověřte, že instance běží.",
     "change": "Připojeno k {{server}} — změnit"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Odstranit složku „{{name}}“? Její podsložky budou odstraněny a soubory přesunuty do koše.",
+    "folderDeleteAction": "Odstranit složku",
+    "folderDeleted_one": "Složka byla odstraněna. Do koše byl přesunut {{count}} soubor.",
+    "folderDeleted_few": "Složka byla odstraněna. Do koše byly přesunuty {{count}} soubory.",
+    "folderDeleted_many": "Složka byla odstraněna. Do koše bylo přesunuto {{count}} souboru.",
+    "folderDeleted_other": "Složka byla odstraněna. Do koše bylo přesunuto {{count}} souborů.",
+    "purgeConfirm": "Trvale odstranit „{{name}}“? Tuto akci nelze vrátit.",
+    "emptyTrashConfirm_one": "Trvale odstranit {{count}} soubor v koši? Tuto akci nelze vrátit.",
+    "emptyTrashConfirm_few": "Trvale odstranit {{count}} soubory v koši? Tuto akci nelze vrátit.",
+    "emptyTrashConfirm_many": "Trvale odstranit {{count}} souboru v koši? Tuto akci nelze vrátit.",
+    "emptyTrashConfirm_other": "Trvale odstranit {{count}} souborů v koši? Tuto akci nelze vrátit.",
+    "linkExpiryCurrent": "Aktuálně: do {{date}}",
+    "linkRemovePassword": "Odebrat heslo",
+    "linkPasswordWillClear": "Heslo bude odebráno při použití změn"
   }
 }

@@ -507,7 +507,18 @@
       "sharedChat": "Udostępniono na czacie.",
       "shareFailed": "Nie udało się udostępnić.",
       "shareBoard": "Udostępnij tablicę",
-      "boardGrantsHint": "Osoby, które mogą wyświetlać i edytować tę tablicę. Każda osoba z przypisaną tutaj kartą automatycznie otrzymuje uprawnienia edytora."
+      "boardGrantsHint": "Osoby, które mogą wyświetlać i edytować tę tablicę. Każda osoba z przypisaną tutaj kartą automatycznie otrzymuje uprawnienia edytora.",
+      "deleteBoardConfirm_one": "Usunąć tablicę {{name}} wraz z kolumnami, {{count}} zadaniem i zarchiwizowanymi zadaniami? Tej operacji nie można cofnąć.",
+      "deleteBoardConfirm_few": "Usunąć tablicę {{name}} wraz z kolumnami, {{count}} zadaniami i zarchiwizowanymi zadaniami? Tej operacji nie można cofnąć.",
+      "deleteBoardConfirm_many": "Usunąć tablicę {{name}} wraz z kolumnami, {{count}} zadaniami i zarchiwizowanymi zadaniami? Tej operacji nie można cofnąć.",
+      "deleteBoardConfirm_other": "Usunąć tablicę {{name}} wraz z kolumnami, {{count}} zadania i zarchiwizowanymi zadaniami? Tej operacji nie można cofnąć.",
+      "deleteBoardConfirmEmpty": "Usunąć tablicę {{name}} wraz z kolumnami i zarchiwizowanymi zadaniami? Tej operacji nie można cofnąć.",
+      "deleteColumnConfirm_one": "Usunąć kolumnę {{name}} wraz z {{count}} zadaniem i zarchiwizowanymi w niej zadaniami? Tej operacji nie można cofnąć.",
+      "deleteColumnConfirm_few": "Usunąć kolumnę {{name}} wraz z {{count}} zadaniami i zarchiwizowanymi w niej zadaniami? Tej operacji nie można cofnąć.",
+      "deleteColumnConfirm_many": "Usunąć kolumnę {{name}} wraz z {{count}} zadaniami i zarchiwizowanymi w niej zadaniami? Tej operacji nie można cofnąć.",
+      "deleteColumnConfirm_other": "Usunąć kolumnę {{name}} wraz z {{count}} zadania i zarchiwizowanymi w niej zadaniami? Tej operacji nie można cofnąć.",
+      "deleteColumnConfirmEmpty": "Usunąć kolumnę {{name}}? Zarchiwizowane zadania z tej kolumny również zostaną usunięte. Tej operacji nie można cofnąć.",
+      "deleteCardConfirm": "Usunąć zadanie {{key}} wraz z komentarzami, listą kontrolną i historią? Tej operacji nie można cofnąć."
     },
     "calendar": {
       "newEvent": "Nowe wydarzenie",
@@ -1339,7 +1350,14 @@
     "chat.too_long": "Tekst przekracza maksymalną dozwoloną długość.",
     "chat.invalid_parent": "Odpowiedź dotyczy wiadomości, która nie jest dostępna w tym kanale.",
     "chat.file_forbidden": "Plik nie może zostać udostępniony, ponieważ nadawca nie ma do niego dostępu.",
-    "chat.name_taken": "W organizacji istnieje już kanał o tej nazwie."
+    "chat.name_taken": "W organizacji istnieje już kanał o tej nazwie.",
+    "users.sessions_revoke_failed": "Hasło zostało zmienione, ale nie udało się zakończyć istniejących sesji. Prosimy ponownie zresetować hasło.",
+    "contacts.merge_kind_mismatch": "Scalać można wyłącznie kontakty tego samego typu.",
+    "columns.not_empty": "Kolumna nadal zawiera zadania. Prosimy potwierdzić usunięcie kolumny wraz z jej zadaniami.",
+    "meet.removed": "Organizator usunął to konto ze spotkania. Ponowne dołączenie będzie możliwe po zakończeniu spotkania.",
+    "meet.cannot_kick_owner": "Właściciela spotkania nie można usunąć ze spotkania.",
+    "meet.recording_active": "W tym spotkaniu trwa już nagrywanie.",
+    "notes.conflict": "Notatka została zmieniona przez inną osobę."
   },
   "members": {
     "title": "Członkowie",
@@ -1357,7 +1375,8 @@
     },
     "removed": "Członek został usunięty",
     "inviteSent": "Zaproszenie zostało wysłane",
-    "inviteLinkHint": "Proszę przekazać ten link zaproszonej osobie:"
+    "inviteLinkHint": "Proszę przekazać ten link zaproszonej osobie:",
+    "removeConfirm": "Usunąć {{email}} z organizacji? Tej operacji nie można cofnąć."
   },
   "mfa": {
     "title": "Uwierzytelnianie dwuskładnikowe",
@@ -1571,7 +1590,10 @@
     "newPassword": "Nowe hasło",
     "firstSignInNote": "Przy następnym logowaniu ta osoba zostanie poproszona o wybranie nowego hasła.",
     "noMailbox": "Brak skrzynki pocztowej",
-    "billingNote": "Ten użytkownik zostanie dodany do subskrypcji: {{price}}/mies., naliczane proporcjonalnie za pozostałe dni bieżącego okresu na następnej fakturze."
+    "billingNote": "Ten użytkownik zostanie dodany do subskrypcji: {{price}}/mies., naliczane proporcjonalnie za pozostałe dni bieżącego okresu na następnej fakturze.",
+    "loadFailed": "Nie udało się wczytać listy użytkowników.",
+    "loadPartial": "Nie udało się wczytać części listy użytkowników. Lista może być niekompletna.",
+    "groupsLoadFailed": "Nie udało się wczytać grup tego użytkownika."
   },
   "membersSection": {
     "desc": "Osoby administrujące panelem i ich uprawnienia (RBAC).",
@@ -1634,7 +1656,10 @@
     "sharePeople": "Osoby",
     "shareSaved": "Udostępnianie zostało zapisane",
     "notOwner": "Tylko do odczytu",
-    "notOwnerHint": "Ten kontakt jest widoczny, ponieważ udostępniono Państwu jedną z jego grup. Edytować go może tylko właściciel."
+    "notOwnerHint": "Ten kontakt jest widoczny, ponieważ udostępniono Państwu jedną z jego grup. Edytować go może tylko właściciel.",
+    "deleteConfirm": "Usunąć {{name}}? Kontakt i wszystkie jego notatki zostaną trwale usunięte.",
+    "deleteGroupConfirm": "Usunąć grupę {{name}}? Kontakty z grupy zostaną zachowane; grupa i jej udostępnienia zostaną usunięte.",
+    "sharesLoadFailed": "Nie udało się wczytać bieżących ustawień udostępniania tej grupy. Zapisywanie jest niedostępne do czasu ich wczytania."
   },
   "files": {
     "title": "Pliki",
@@ -2076,7 +2101,15 @@
     "booked": "Zarezerwowano",
     "timeoff": "Nieobecność",
     "kind_dayoff": "Dzień wolny",
-    "kind_vacation": "Urlop"
+    "kind_vacation": "Urlop",
+    "listEmpty": "Brak wydarzeń w tym okresie",
+    "copySuffix": "(kopia)",
+    "duplicated": "Wydarzenie zostało zduplikowane",
+    "restored": "Wydarzenie zostało przywrócone",
+    "editSeries": "Edytuj serię",
+    "deleteSeries": "Usuń serię",
+    "seriesNote": "Zmiany dotyczą wszystkich wystąpień tego cyklicznego wydarzenia.",
+    "loadFailedNoSave": "Nie udało się wczytać szczegółów wydarzenia. Zapisywanie jest wyłączone do czasu ponownego wczytania strony."
   },
   "chat": {
     "youSuffix": " (ja)",
@@ -2523,7 +2556,8 @@
     "noContact": "Brak",
     "stOfTotal": "z {{n}}",
     "searchContact": "Szukaj kontaktu…",
-    "linkContact": "Powiązany kontakt"
+    "linkContact": "Powiązany kontakt",
+    "mergeConfirm": "Scalić {{dup}} z kontaktem {{keep}}? Kontakt {{dup}} zostanie usunięty. Jego adresy e-mail, numery telefonów, tagi, grupy, notatki i zadania zostaną przeniesione do kontaktu {{keep}}; jeśli oba kontakty mają imię i nazwisko, stanowisko lub firmę, zachowane zostaną dane kontaktu {{keep}}."
   },
   "comments": {
     "title": "Komentarze",
@@ -2897,7 +2931,10 @@
       "notFound": "Ta Wiki jest niedostępna.",
       "readonly": "Tylko do odczytu · udostępniona publicznie",
       "pickPage": "Proszę wybrać stronę do odczytania.",
-      "imagesWarn": "Uwaga: obrazy i pliki osadzone na stronach korzystają z publicznych linków usługi Pliki — każda osoba mająca link może je otworzyć, nawet gdy sama Wiki jest prywatna."
+      "imagesWarn": "Uwaga: obrazy i pliki osadzone na stronach korzystają z publicznych linków usługi Pliki — każda osoba mająca link może je otworzyć, nawet gdy sama Wiki jest prywatna.",
+      "disable": "Wyłącz",
+      "disableConfirm": "Wyłączenie dostępu publicznego sprawi, że bieżący link przestanie działać.",
+      "regenerateConfirm": "Nowy link zastąpi bieżący, który przestanie działać."
     },
     "ai": {
       "group": "AI",
@@ -2972,7 +3009,12 @@
     "updatedAt": "Zaktualizowano {{date}}",
     "editing": "Edycja",
     "aiWrotePage": "Asystent utworzył wpis w Wiki: {{title}}",
-    "open": "Otwórz"
+    "open": "Otwórz",
+    "unsaved": {
+      "question": "Ta strona zawiera niezapisane zmiany. Opuszczenie strony spowoduje ich odrzucenie.",
+      "discard": "Odrzuć zmiany"
+    },
+    "commentDeleteConfirm": "Ten komentarz zostanie trwale usunięty."
   },
   "drivePicker": {
     "title": "Wybierz z usługi Pliki",
@@ -3135,7 +3177,8 @@
       "org.announcements": "Ogłoszenia wewnętrzne",
       "assistant.manage": "Agenci asystenta i zarządzanie nimi",
       "wiki.manage": "Strona główna bazy wiedzy"
-    }
+    },
+    "loadFailed": "Nie udało się wczytać uprawnień tego członka."
   },
   "aliases": {
     "title": "Aliasy e-mail",
@@ -3275,7 +3318,8 @@
   },
   "firstPassword": {
     "title": "Ustawienie nowego hasła",
-    "desc": "Obecne hasło do konta {{email}} zostało ustawione przez administratora. Aby kontynuować, należy ustawić nowe hasło."
+    "desc": "Obecne hasło do konta {{email}} zostało ustawione przez administratora. Aby kontynuować, należy ustawić nowe hasło.",
+    "current": "Hasło tymczasowe"
   },
   "notes": {
     "new": "Nowa notatka",
@@ -3291,7 +3335,18 @@
     "delete": "Usuń",
     "deleteConfirm": "Usunąć tę notatkę?",
     "toChat": "Udostępnij na czacie",
-    "sentToChat": "Notatka została udostępniona na czacie."
+    "sentToChat": "Notatka została udostępniona na czacie.",
+    "loadFailed": "Nie udało się wczytać notatek.",
+    "noteLoadFailed": "Nie udało się wczytać tej notatki.",
+    "notFound": "Ta notatka nie istnieje lub nie została udostępniona temu kontu.",
+    "readOnly": "Ta notatka jest udostępniona tylko do odczytu. Nie można jej tutaj edytować.",
+    "unsaved": "Nie zapisano",
+    "retrySave": "Zapisz ponownie",
+    "conflict": "Inna osoba zmieniła tę notatkę. Ostatnie zmiany wprowadzone tutaj nie zostały zapisane.",
+    "loadLatest": "Wczytaj najnowszą wersję",
+    "keepMine": "Zachowaj tę wersję",
+    "richInPanel": "Ta notatka zawiera formatowanie, którego nie można edytować w panelu spotkania. Edycja jest możliwa w aplikacji Notatki.",
+    "openInNotes": "Otwórz w aplikacji Notatki"
   },
   "accountBanner": {
     "domainUnpublished": "Domena {{domain}} nie jest jeszcze opublikowana w DNS. Do czasu publikacji poczta nie jest dostarczana, a wysyłanie jest zablokowane.",
@@ -3413,5 +3468,21 @@
     "hint": "Zapisywany na tym urządzeniu. Można go zmienić na ekranie logowania.",
     "unreachable": "Pod tym adresem nie odpowiada żadna instancja Beskos. Proszę sprawdzić adres oraz to, czy instancja działa.",
     "change": "Połączono z {{server}} — zmień"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Usunąć folder „{{name}}”? Jego podfoldery zostaną usunięte, a pliki przeniesione do kosza.",
+    "folderDeleteAction": "Usuń folder",
+    "folderDeleted_one": "Folder został usunięty. Do kosza przeniesiono {{count}} plik.",
+    "folderDeleted_few": "Folder został usunięty. Do kosza przeniesiono {{count}} pliki.",
+    "folderDeleted_many": "Folder został usunięty. Do kosza przeniesiono {{count}} plików.",
+    "folderDeleted_other": "Folder został usunięty. Do kosza przeniesiono {{count}} pliku.",
+    "purgeConfirm": "Trwale usunąć „{{name}}”? Tej operacji nie można cofnąć.",
+    "emptyTrashConfirm_one": "Trwale usunąć {{count}} plik z kosza? Tej operacji nie można cofnąć.",
+    "emptyTrashConfirm_few": "Trwale usunąć {{count}} pliki z kosza? Tej operacji nie można cofnąć.",
+    "emptyTrashConfirm_many": "Trwale usunąć {{count}} plików z kosza? Tej operacji nie można cofnąć.",
+    "emptyTrashConfirm_other": "Trwale usunąć {{count}} pliku z kosza? Tej operacji nie można cofnąć.",
+    "linkExpiryCurrent": "Obecnie: do {{date}}",
+    "linkRemovePassword": "Usuń hasło",
+    "linkPasswordWillClear": "Hasło zostanie usunięte po zastosowaniu zmian"
   }
 }

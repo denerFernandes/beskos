@@ -21,6 +21,20 @@ SELECT b.* FROM boards b WHERE b.tenant_id = @tenant_id AND b.archived_at IS NUL
 ) ORDER BY b.created_at;
 -- name: ListArchivedBoards :many
 SELECT * FROM boards WHERE tenant_id = $1 AND archived_at IS NOT NULL ORDER BY archived_at DESC;
+-- name: ListArchivedBoardsVisible :many
+-- Archived boards the user can see, with the same visibility clause as ListBoards.
+SELECT b.* FROM boards b WHERE b.tenant_id = @tenant_id AND b.archived_at IS NOT NULL AND (
+    b.owner_user_id = @user_id
+    OR (b.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM board_grants g WHERE g.board_id = b.id))
+    OR EXISTS (
+        SELECT 1 FROM board_grants g WHERE g.board_id = b.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))))
+    OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = @user_id)
+) ORDER BY b.archived_at DESC;
 -- name: SetBoardArchived :one
 -- Archives (true) or restores (false) a board. Only within the same tenant.
 UPDATE boards SET archived_at = CASE WHEN sqlc.arg(archived)::boolean THEN now() ELSE NULL END WHERE id = $1 AND tenant_id = $2 RETURNING *;
@@ -171,14 +185,25 @@ UPDATE cards SET title = $3, description = $4, label = $5, due = $6, assignee_id
     contact_id = CASE WHEN sqlc.arg('set_contact')::boolean THEN sqlc.arg('contact_id') ELSE contact_id END
 WHERE id = $1 AND tenant_id = $2 RETURNING *;
 -- name: MoveCard :one
-UPDATE cards SET column_id = $3, position = $4 WHERE id = $1 AND tenant_id = $2 RETURNING *;
+-- The target column must belong to the card's own board.
+UPDATE cards AS c SET column_id = $3, position = $4
+WHERE c.id = $1 AND c.tenant_id = $2
+  AND c.board_id = (SELECT bc.board_id FROM board_columns bc WHERE bc.id = $3 AND bc.tenant_id = $2)
+RETURNING c.*;
 -- name: ReorderColumn :exec
--- Reorders a column's cards and moves outside ones into it: sets column_id and position (1..N) in
--- the array's exact order, in a single atomic UPDATE. Read back by position in ListCardsByBoard.
+-- Sets position (1..N) in the array's order for the cards already in the column, plus moved_id,
+-- which is moved into it. Any other id is ignored: a client with a stale board cannot pull a card
+-- back from the column it was moved to. Only cards of the column's own board are touched.
 UPDATE cards AS c
 SET column_id = sqlc.arg(column_id), position = t.ord::int
 FROM unnest(sqlc.arg(card_ids)::uuid[]) WITH ORDINALITY AS t(id, ord)
-WHERE c.id = t.id AND c.tenant_id = sqlc.arg(tenant_id);
+WHERE c.id = t.id AND c.tenant_id = sqlc.arg(tenant_id)
+  AND c.board_id = (SELECT bc.board_id FROM board_columns bc
+                    WHERE bc.id = sqlc.arg(column_id) AND bc.tenant_id = sqlc.arg(tenant_id))
+  AND (c.column_id = sqlc.arg(column_id) OR c.id = sqlc.arg(moved_id));
+-- name: CountColumnCards :one
+-- Every card of the column, archived ones included: all of them go when the column is deleted.
+SELECT count(*) FROM cards WHERE column_id = $1 AND tenant_id = $2;
 -- name: DeleteCard :exec
 DELETE FROM cards WHERE id = $1 AND tenant_id = $2;
 -- name: CardsDueForNotify :many
@@ -191,9 +216,6 @@ ORDER BY due LIMIT 200;
 UPDATE cards SET due_notified_for = due WHERE id = $1;
 
 -- ===== Calendar =====
--- ---- Duplicate merge: reassigns references from the "merge" contact to the "keep" one ----
--- name: MergeReassignCards :exec
-UPDATE cards SET contact_id = sqlc.arg(keep) WHERE contact_id = sqlc.arg(merge) AND tenant_id = sqlc.arg(tenant);
 -- name: ListContactCards :many
 -- A contact's tasks = Kanban cards linked to it. board_id serves the "open task" link.
 SELECT c.id, c.title, c.description, c.assignee, c.due, c.column_id, c.board_id,
@@ -218,11 +240,13 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
 -- name: GetCardComment :one
 SELECT * FROM card_comments WHERE id = $1 AND tenant_id = $2;
 -- name: DeleteCardComment :exec
--- Only the author deletes their own comment.
-DELETE FROM card_comments WHERE id = $1 AND author_id = $2;
+-- Only the author deletes their own comment, on the card named in the route.
+DELETE FROM card_comments
+WHERE id = @id AND author_id = @author_id AND card_id = @card_id AND tenant_id = @tenant_id;
 -- name: EditCardComment :one
--- Only the author edits their own comment.
-UPDATE card_comments SET body = $3 WHERE id = $1 AND author_id = $2 RETURNING *;
+-- Only the author edits their own comment, on the card named in the route.
+UPDATE card_comments SET body = @body
+WHERE id = @id AND author_id = @author_id AND card_id = @card_id AND tenant_id = @tenant_id RETURNING *;
 -- name: ListChecklist :many
 SELECT * FROM card_checklist_items WHERE card_id = $1 AND tenant_id = $2 ORDER BY position, created_at;
 -- name: NextChecklistPos :one
@@ -231,9 +255,10 @@ SELECT COALESCE(max(position), -1) + 1 FROM card_checklist_items WHERE card_id =
 INSERT INTO card_checklist_items (tenant_id, card_id, text, position)
 VALUES ($1, $2, $3, $4) RETURNING *;
 -- name: SetChecklistDone :one
-UPDATE card_checklist_items SET done = $3 WHERE id = $1 AND tenant_id = $2 RETURNING *;
+UPDATE card_checklist_items SET done = @done
+WHERE id = @id AND card_id = @card_id AND tenant_id = @tenant_id RETURNING *;
 -- name: DeleteChecklistItem :exec
-DELETE FROM card_checklist_items WHERE id = $1 AND tenant_id = $2;
+DELETE FROM card_checklist_items WHERE id = @id AND card_id = @card_id AND tenant_id = @tenant_id;
 -- name: LogCardActivity :exec
 INSERT INTO card_activity (tenant_id, card_id, actor_id, kind, detail) VALUES ($1, $2, $3, $4, $5);
 -- name: AttachFileToCard :exec
@@ -244,9 +269,11 @@ SELECT ca.id, ca.file_id, f.name, f.size, ca.created_at
 FROM card_attachments ca JOIN storage_files f ON f.id = ca.file_id
 WHERE ca.card_id = $1 AND ca.tenant_id = $2 ORDER BY ca.created_at;
 -- name: GetCardAttachmentBlob :one
--- Tenant-scoped download: the attachment must belong to the tenant. Returns the file to serve the blob.
+-- The attachment must belong to the card named in the route. Returns the file to serve the blob.
 SELECT f.* FROM card_attachments ca JOIN storage_files f ON f.id = ca.file_id
-WHERE ca.id = $1 AND ca.tenant_id = $2;
+WHERE ca.id = @id AND ca.card_id = @card_id AND ca.tenant_id = @tenant_id;
+-- name: DetachCardAttachment :exec
+DELETE FROM card_attachments WHERE id = @id AND card_id = @card_id AND tenant_id = @tenant_id;
 -- name: ListCardActivity :many
 SELECT a.*, COALESCE(u.name, NULLIF(u.email, ''), '') AS actor_name
 FROM card_activity a LEFT JOIN mail_users u ON u.id = a.actor_id
@@ -277,6 +304,8 @@ FROM card_deps cd JOIN cards c ON c.id = cd.card_id JOIN cards dc ON dc.id = cd.
 WHERE c.board_id = $1;
 -- name: GetColumn :one
 SELECT * FROM board_columns WHERE id = $1 AND tenant_id = $2;
+-- name: GetAutomation :one
+SELECT * FROM board_automations WHERE id = $1 AND tenant_id = $2;
 -- name: AutomationsForColumn :many
 -- Rules triggered by entering this column (applied when a card moves into it).
 SELECT * FROM board_automations WHERE trigger_column_id = $1;

@@ -17,6 +17,13 @@ import { displayName, shortTime, fullDateTime, relativeTime } from "./util";
 import { Avatar } from "./Avatar";
 import { IcReply, IcReplyAll, IcForward, IcSparkle, IcColumns, IcCalendar, IcShield, IcFolder, IcTrash, IcMail, IcPrinter, IcChevron, IcPlus, IcArchive, IcCheck } from "../panel/icons";
 import { TagIcon } from "./MailLabels";
+import { replyTarget } from "../jmap/mailThread";
+
+// Summaries were once cached in localStorage under this prefix; they are removed so no summary
+// outlives the session on a shared browser.
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("mailin.sum.")) localStorage.removeItem(k);
+} catch { /* storage unavailable */ }
 
 // Email reader with real AI: summary (backend.summarize) and actions that open the AI/task/event flows.
 // Loads the ENTIRE CONVERSATION (same threadId): the most recent message stays open, earlier ones
@@ -71,8 +78,8 @@ export function MailReader({
   // a single handler per key.
   const toggle = (id: string) => setExpanded((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
-  // Actions act on the most recent message of the conversation (like Gmail).
-  const m = msgs[msgs.length - 1];
+  // Actions act on the most recent message of the conversation that is not a draft (like Gmail).
+  const m = replyTarget(msgs);
   // Readable text of the body (for AI, reply quoting, and forwarding). In an HTML-only email,
   // textBody points to the HTML part — there we extract the text from the tags, otherwise the AI
   // would see raw HTML.
@@ -85,20 +92,13 @@ export function MailReader({
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => settingsApi.get(), retry: false });
   const aiSummaryOn = settings.data?.email?.aiSummary !== false && !isSpam; // default on
 
-  // AI summary (best-effort). Content is immutable per id → cached in localStorage.
+  // AI summary (best-effort). Content is immutable per id, so it never goes stale; it is kept in
+  // memory only (the query cache) and never written to browser storage.
   const summary = useQuery({
     queryKey: ["summary", m?.id],
-    queryFn: async () => {
-      const key = `mailin.sum.${m!.id}`;
-      const hit = localStorage.getItem(key);
-      if (hit) return { summary: hit };
-      const r = await backend.summarize(m!.subject, body);
-      try { localStorage.setItem(key, r.summary); } catch { /* quota: ignore */ }
-      return r;
-    },
+    queryFn: () => backend.summarize(m!.subject, body),
     enabled: !!m && aiSummaryOn && wantSummary,
     staleTime: Infinity,
-    gcTime: Infinity,
     retry: false,
   });
 
@@ -138,6 +138,11 @@ export function MailReader({
   // "Draft with AI": opens the assistant already with the REPLY context (recipient + "Re:"),
   // so the generated text turns into a reply instead of a new email.
   const draftAI = () => onDraftAI(body, replyInit(false));
+  const toggleLabel = async (keyword: string, on: boolean) => {
+    try { await service.setLabel(m.id, keyword, on); }
+    catch { toast(t("webmail.actionFailed")); }
+    void thread.refetch();
+  };
   // A forward carries the original's attachments (blobs are reusable within the account). Inline
   // images keep their cid only when the HTML that references them is forwarded too.
   const keepCid = !!origHtml();
@@ -245,7 +250,7 @@ export function MailReader({
                 {(labelsQ.data ?? []).map((l) => {
                   const on = !!m.keywords?.[labelKeyword(l.id)];
                   return (
-                    <button key={l.id} onClick={async () => { await service.setLabel(m.id, labelKeyword(l.id), !on); void thread.refetch(); }}>
+                    <button key={l.id} onClick={() => void toggleLabel(labelKeyword(l.id), !on)}>
                       <span className="mlab-dot" style={{ background: l.color }} /> {l.name}
                       {on && <span className="lbl-check"><IcCheck size={14} /></span>}
                     </button>

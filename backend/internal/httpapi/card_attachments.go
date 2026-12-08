@@ -12,12 +12,12 @@ import (
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
 
-// Card attachments: links Files files to a card. Download is tenant-scoped (any board member can
-// open it), unlike personal Files. Attaching requires owning the file.
+// Card attachments: links Files files to a card. Listing and downloading need a viewer role on the
+// card's board, attaching and detaching an editor role; attaching also requires owning the file.
 
 func (s *Server) handleListCardAttachments(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleViewer)
 	if !ok {
 		return
 	}
@@ -27,7 +27,7 @@ func (s *Server) handleListCardAttachments(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleAttachFile(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
 		return
 	}
@@ -60,7 +60,8 @@ func (s *Server) handleAttachFile(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDetachFile(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	if _, ok := s.cardOr404(w, r); !ok {
+	c, ok := s.cardForRole(w, r, boardRoleEditor)
+	if !ok {
 		return
 	}
 	attID, err := uuid.Parse(chi.URLParam(r, "attId"))
@@ -68,21 +69,24 @@ func (s *Server) handleDetachFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "storage.invalid_id")
 		return
 	}
-	if err := s.q.DetachFile(r.Context(), db.DetachFileParams{ID: attID, TenantID: mu.TenantID}); err != nil {
+	if err := s.q.DetachCardAttachment(r.Context(), db.DetachCardAttachmentParams{
+		ID: attID, CardID: c.ID, TenantID: mu.TenantID,
+	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "cards.detach_failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "detached"})
 }
 
-// handleDownloadCardAttachment serves the attachment blob, tenant-scoped (not owner-scoped): any
-// board member can open it. The attachment authorizes — the file must be linked to a tenant card.
+// handleDownloadCardAttachment serves the attachment blob to anyone who can view the card's board
+// (not owner-scoped). The attachment must be linked to the card named in the route.
 func (s *Server) handleDownloadCardAttachment(w http.ResponseWriter, r *http.Request) {
 	if !s.storageReady(w) {
 		return
 	}
 	mu := mailUserFrom(r.Context())
-	if _, ok := s.cardOr404(w, r); !ok {
+	c, ok := s.cardForRole(w, r, boardRoleViewer)
+	if !ok {
 		return
 	}
 	attID, err := uuid.Parse(chi.URLParam(r, "attId"))
@@ -90,7 +94,9 @@ func (s *Server) handleDownloadCardAttachment(w http.ResponseWriter, r *http.Req
 		writeErr(w, http.StatusBadRequest, "storage.invalid_id")
 		return
 	}
-	f, err := s.q.GetCardAttachmentBlob(r.Context(), db.GetCardAttachmentBlobParams{ID: attID, TenantID: mu.TenantID})
+	f, err := s.q.GetCardAttachmentBlob(r.Context(), db.GetCardAttachmentBlobParams{
+		ID: attID, CardID: c.ID, TenantID: mu.TenantID,
+	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "storage.not_found")
 		return

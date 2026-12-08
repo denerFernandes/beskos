@@ -92,12 +92,17 @@ func (s *Server) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "mailbox.missing_fields")
 		return
 	}
+	login, ok := normalizeLogin(req.Login)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "users.invalid")
+		return
+	}
 	quota := req.QuotaGB
 	if quota <= 0 {
 		quota = 5
 	}
 	acctID, err := s.sw.CreateAccount(r.Context(), stalwart.AccountInput{
-		Login: req.Login, DomainID: strval(d.StalwartID), DisplayName: req.Name,
+		Login: login, DomainID: strval(d.StalwartID), DisplayName: req.Name,
 		Password: req.Password, QuotaBytes: quota << 30,
 	})
 	if err != nil {
@@ -109,12 +114,14 @@ func (s *Server) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "mailbox.stalwart_failed")
 		return
 	}
-	email := req.Login + "@" + d.Domain
+	email := login + "@" + d.Domain
 	mu, err := s.q.CreateMailUser(r.Context(), db.CreateMailUserParams{
 		TenantID: d.TenantID, Email: email, Name: req.Name, Role: "user",
 		StalwartAccountID: &acctID, QuotaBytes: quota << 30,
 	})
 	if err != nil {
+		log.Printf("domains: creating %s failed after its Stalwart account: %v", email, err)
+		s.dropOrphanAccount(r.Context(), acctID)
 		writeErr(w, http.StatusConflict, "mailbox.already_exists")
 		return
 	}

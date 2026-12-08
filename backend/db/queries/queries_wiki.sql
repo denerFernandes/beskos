@@ -17,16 +17,30 @@ SELECT * FROM wiki_spaces WHERE id = @id AND tenant_id = @tenant_id;
 -- name: UpdateWikiSpace :one
 UPDATE wiki_spaces SET
     name = @name, description = @description, icon = @icon,
-    visibility = @visibility, ai_indexed = @ai_indexed, updated_at = now()
+    visibility = @visibility, ai_indexed = @ai_indexed,
+    -- Leaving 'public' here also retires the public link, so a later enable mints a fresh one.
+    public_slug = CASE WHEN @visibility = 'public' THEN public_slug ELSE NULL END,
+    visibility_before_public = CASE WHEN @visibility = 'public' THEN visibility_before_public ELSE NULL END,
+    updated_at = now()
 WHERE id = @id AND tenant_id = @tenant_id
 RETURNING *;
 
 -- name: DeleteWikiSpace :exec
 DELETE FROM wiki_spaces WHERE id = @id AND tenant_id = @tenant_id;
 
--- name: SetWikiSpacePublic :one
--- Turns public access on/off: sets visibility and public_slug (null turns the link off).
-UPDATE wiki_spaces SET visibility = @visibility, public_slug = sqlc.narg('public_slug'), updated_at = now()
+-- name: EnableWikiSpacePublic :one
+-- Turns the public link on. The visibility it replaces is kept so turning the link off restores it.
+UPDATE wiki_spaces SET
+    visibility_before_public = CASE WHEN visibility = 'public' THEN visibility_before_public ELSE visibility END,
+    visibility = 'public', public_slug = @public_slug::text, updated_at = now()
+WHERE id = @id AND tenant_id = @tenant_id
+RETURNING *;
+
+-- name: DisableWikiSpacePublic :one
+-- Turns the public link off and restores the visibility the space had before it (default restricted).
+UPDATE wiki_spaces SET
+    visibility = CASE WHEN visibility = 'public' THEN COALESCE(visibility_before_public, 'restricted') ELSE visibility END,
+    visibility_before_public = NULL, public_slug = NULL, updated_at = now()
 WHERE id = @id AND tenant_id = @tenant_id
 RETURNING *;
 
@@ -35,7 +49,8 @@ RETURNING *;
 SELECT * FROM wiki_spaces WHERE public_slug = @slug AND visibility = 'public';
 
 -- name: ListVisibleWikiSpaces :many
--- Spaces the user can see (role >= viewer): owner, org/public, or a grant (user/group/org).
+-- Spaces the user can see: owner, org/public, a space grant (user/group/org), or a grant on at
+-- least one of its pages (the tree then lists only those pages).
 SELECT s.* FROM wiki_spaces s
 WHERE s.tenant_id = @tenant_id AND (
     s.owner_user_id = @user_id
@@ -43,6 +58,16 @@ WHERE s.tenant_id = @tenant_id AND (
     OR EXISTS (
         SELECT 1 FROM wiki_space_grants g
         WHERE g.space_id = s.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+        )
+    )
+    OR EXISTS (
+        SELECT 1 FROM wiki_page_grants g JOIN wiki_pages p ON p.id = g.page_id
+        WHERE p.space_id = s.id AND g.tenant_id = s.tenant_id AND (
             g.subject_type = 'org'
             OR (g.subject_type = 'user' AND g.subject_id = @user_id)
             OR (g.subject_type = 'group' AND EXISTS (
@@ -104,6 +129,20 @@ UPDATE wiki_pages SET
     version = version + 1, updated_at = now()
 WHERE id = @id AND tenant_id = @tenant_id AND version = @expected_version
 RETURNING *;
+
+-- name: ListWikiPageGrantRanks :many
+-- The user's best page-grant role (rank) on each page of a space that has a grant for them.
+SELECT g.page_id,
+       MAX(CASE g.role WHEN 'manager' THEN 4 WHEN 'editor' THEN 3 WHEN 'commenter' THEN 2 ELSE 1 END)::int AS role_rank
+FROM wiki_page_grants g JOIN wiki_pages p ON p.id = g.page_id
+WHERE g.tenant_id = @tenant_id AND p.space_id = @space_id AND (
+    g.subject_type = 'org'
+    OR (g.subject_type = 'user' AND g.subject_id = @user_id::uuid)
+    OR (g.subject_type = 'group' AND EXISTS (
+        SELECT 1 FROM user_group_members ugm
+        WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+)
+GROUP BY g.page_id;
 
 -- name: MoveWikiPage :exec
 UPDATE wiki_pages SET parent_id = @parent_id, position = @position, updated_at = now()
@@ -174,8 +213,8 @@ INSERT INTO wiki_space_grants (tenant_id, space_id, subject_type, subject_id, ro
 VALUES (@tenant_id, @space_id, @subject_type, @subject_id, @role)
 RETURNING *;
 
--- name: DeleteWikiSpaceGrant :exec
-DELETE FROM wiki_space_grants WHERE id = @id AND tenant_id = @tenant_id;
+-- name: DeleteWikiSpaceGrant :execrows
+DELETE FROM wiki_space_grants WHERE id = @id AND space_id = @space_id AND tenant_id = @tenant_id;
 
 -- ---------- Page grants ----------
 
@@ -194,8 +233,8 @@ INSERT INTO wiki_page_grants (tenant_id, page_id, subject_type, subject_id, role
 VALUES (@tenant_id, @page_id, @subject_type, @subject_id, @role)
 RETURNING *;
 
--- name: DeleteWikiPageGrant :exec
-DELETE FROM wiki_page_grants WHERE id = @id AND tenant_id = @tenant_id;
+-- name: DeleteWikiPageGrant :execrows
+DELETE FROM wiki_page_grants WHERE id = @id AND page_id = @page_id AND tenant_id = @tenant_id;
 
 -- ---------- Comments ----------
 
@@ -230,8 +269,8 @@ SELECT a.id, a.file_id, f.name, f.size, a.created_at
 FROM wiki_attachments a JOIN storage_files f ON f.id = a.file_id
 WHERE a.page_id = @page_id AND a.tenant_id = @tenant_id ORDER BY a.created_at;
 
--- name: DetachWikiAttachment :exec
-DELETE FROM wiki_attachments WHERE id = @id AND tenant_id = @tenant_id;
+-- name: DetachWikiAttachment :execrows
+DELETE FROM wiki_attachments WHERE id = @id AND page_id = @page_id AND tenant_id = @tenant_id;
 
 -- name: GetWikiAttachmentBlob :one
 -- Returns the file and the page of the attachment so the service can check access before serving the blob.

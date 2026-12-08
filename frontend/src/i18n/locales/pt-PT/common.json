@@ -507,7 +507,16 @@
       "sharedChat": "Partilhado no chat.",
       "shareFailed": "Não foi possível partilhar.",
       "shareBoard": "Partilhar quadro",
-      "boardGrantsHint": "Quem pode ver e editar este quadro. Qualquer pessoa com um cartão atribuído neste quadro obtém automaticamente acesso de editor."
+      "boardGrantsHint": "Quem pode ver e editar este quadro. Qualquer pessoa com um cartão atribuído neste quadro obtém automaticamente acesso de editor.",
+      "deleteBoardConfirm_one": "Eliminar o quadro {{name}}, com as respetivas colunas, {{count}} tarefa e eventuais tarefas arquivadas? Esta ação não pode ser anulada.",
+      "deleteBoardConfirm_many": "Eliminar o quadro {{name}}, com as respetivas colunas, {{count}} tarefas e eventuais tarefas arquivadas? Esta ação não pode ser anulada.",
+      "deleteBoardConfirm_other": "Eliminar o quadro {{name}}, com as respetivas colunas, {{count}} tarefas e eventuais tarefas arquivadas? Esta ação não pode ser anulada.",
+      "deleteBoardConfirmEmpty": "Eliminar o quadro {{name}}, com as respetivas colunas e eventuais tarefas arquivadas? Esta ação não pode ser anulada.",
+      "deleteColumnConfirm_one": "Eliminar a coluna {{name}}, com {{count}} tarefa e eventuais tarefas arquivadas nela? Esta ação não pode ser anulada.",
+      "deleteColumnConfirm_many": "Eliminar a coluna {{name}}, com {{count}} tarefas e eventuais tarefas arquivadas nela? Esta ação não pode ser anulada.",
+      "deleteColumnConfirm_other": "Eliminar a coluna {{name}}, com {{count}} tarefas e eventuais tarefas arquivadas nela? Esta ação não pode ser anulada.",
+      "deleteColumnConfirmEmpty": "Eliminar a coluna {{name}}? As tarefas arquivadas nesta coluna também são eliminadas. Esta ação não pode ser anulada.",
+      "deleteCardConfirm": "Eliminar a tarefa {{key}}, com os respetivos comentários, lista de verificação e histórico? Esta ação não pode ser anulada."
     },
     "calendar": {
       "newEvent": "Novo evento",
@@ -1338,7 +1347,14 @@
     "chat.too_long": "O texto excede o tamanho máximo permitido.",
     "chat.invalid_parent": "A resposta refere-se a uma mensagem que não está disponível neste canal.",
     "chat.file_forbidden": "O ficheiro não pode ser partilhado porque não está acessível ao remetente.",
-    "chat.name_taken": "Já existe um canal com este nome na organização."
+    "chat.name_taken": "Já existe um canal com este nome na organização.",
+    "users.sessions_revoke_failed": "A palavra-passe foi alterada, mas não foi possível terminar as sessões existentes. Reponha novamente a palavra-passe.",
+    "contacts.merge_kind_mismatch": "Apenas é possível unir contactos do mesmo tipo.",
+    "columns.not_empty": "A coluna ainda contém tarefas. Confirme a eliminação da coluna juntamente com as respetivas tarefas.",
+    "meet.removed": "Um anfitrião removeu esta conta da reunião. É possível voltar a entrar após o fim da reunião.",
+    "meet.cannot_kick_owner": "O proprietário da reunião não pode ser removido da reunião.",
+    "meet.recording_active": "Já existe uma gravação em curso nesta reunião.",
+    "notes.conflict": "A nota foi alterada por outra pessoa."
   },
   "members": {
     "title": "Membros",
@@ -1356,7 +1372,8 @@
     },
     "removed": "Membro removido",
     "inviteSent": "Convite enviado",
-    "inviteLinkHint": "Partilhe esta ligação com a pessoa convidada:"
+    "inviteLinkHint": "Partilhe esta ligação com a pessoa convidada:",
+    "removeConfirm": "Remover {{email}} da organização? Esta ação não pode ser anulada."
   },
   "mfa": {
     "title": "Autenticação de dois fatores",
@@ -1570,7 +1587,10 @@
     "newPassword": "Nova palavra-passe",
     "firstSignInNote": "A pessoa terá de escolher uma nova palavra-passe no próximo acesso.",
     "noMailbox": "Sem caixa de correio",
-    "billingNote": "Este utilizador é adicionado à subscrição: {{price}}/mês, proporcional aos dias restantes do período atual, na próxima fatura."
+    "billingNote": "Este utilizador é adicionado à subscrição: {{price}}/mês, proporcional aos dias restantes do período atual, na próxima fatura.",
+    "loadFailed": "Não foi possível carregar a lista de utilizadores.",
+    "loadPartial": "Não foi possível carregar parte da lista de utilizadores. A lista pode estar incompleta.",
+    "groupsLoadFailed": "Não foi possível carregar os grupos deste utilizador."
   },
   "membersSection": {
     "desc": "Quem administra o painel e as respetivas permissões (RBAC).",
@@ -1632,7 +1652,10 @@
     "sharePeople": "Pessoas",
     "shareSaved": "Partilha guardada",
     "notOwner": "Só de leitura",
-    "notOwnerHint": "Este contacto é visível porque um dos respetivos grupos foi partilhado consigo. Só o proprietário pode editá-lo."
+    "notOwnerHint": "Este contacto é visível porque um dos respetivos grupos foi partilhado consigo. Só o proprietário pode editá-lo.",
+    "deleteConfirm": "Eliminar {{name}}? O contacto e todas as respetivas notas são eliminados permanentemente.",
+    "deleteGroupConfirm": "Eliminar o grupo {{name}}? Os contactos do grupo são mantidos; o grupo e a respetiva partilha são removidos.",
+    "sharesLoadFailed": "Não foi possível carregar a partilha atual deste grupo. Não é possível guardar até que seja carregada."
   },
   "files": {
     "title": "Ficheiros",
@@ -2074,7 +2097,15 @@
     "booked": "Marcado",
     "timeoff": "Ausência",
     "kind_dayoff": "Dia de folga",
-    "kind_vacation": "Férias"
+    "kind_vacation": "Férias",
+    "listEmpty": "Não existem eventos neste período",
+    "copySuffix": "(cópia)",
+    "duplicated": "Evento duplicado",
+    "restored": "Evento restaurado",
+    "editSeries": "Editar série",
+    "deleteSeries": "Eliminar série",
+    "seriesNote": "As alterações aplicam-se a todas as ocorrências deste evento recorrente.",
+    "loadFailedNoSave": "Não foi possível carregar os detalhes do evento. A gravação fica desativada até a página ser recarregada."
   },
   "chat": {
     "youSuffix": " (eu)",
@@ -2515,7 +2546,8 @@
     "noContact": "Nenhum",
     "stOfTotal": "de {{n}}",
     "searchContact": "Pesquisar contacto…",
-    "linkContact": "Contacto associado"
+    "linkContact": "Contacto associado",
+    "mergeConfirm": "Unir {{dup}} a {{keep}}? {{dup}} é eliminado. Os endereços de e-mail, telefones, etiquetas, grupos, notas e tarefas passam para {{keep}}; quando ambos têm nome, cargo ou empresa, mantêm-se os de {{keep}}."
   },
   "comments": {
     "title": "Comentários",
@@ -2888,7 +2920,10 @@
       "notFound": "Esta wiki não está disponível.",
       "readonly": "Só de leitura · partilhada publicamente",
       "pickPage": "Selecione uma página para ler.",
-      "imagesWarn": "Nota: as imagens e os ficheiros incorporados nas páginas utilizam ligações públicas do Drive — qualquer pessoa com a ligação pode abri-los, mesmo que a wiki seja privada."
+      "imagesWarn": "Nota: as imagens e os ficheiros incorporados nas páginas utilizam ligações públicas do Drive — qualquer pessoa com a ligação pode abri-los, mesmo que a wiki seja privada.",
+      "disable": "Desativar",
+      "disableConfirm": "Ao desativar o acesso público, a ligação atual deixa de funcionar.",
+      "regenerateConfirm": "Uma nova ligação substitui a atual, que deixa de funcionar."
     },
     "ai": {
       "group": "IA",
@@ -2963,7 +2998,12 @@
     "updatedAt": "Atualizado em {{date}}",
     "editing": "A editar",
     "aiWrotePage": "O assistente escreveu na wiki: {{title}}",
-    "open": "Abrir"
+    "open": "Abrir",
+    "unsaved": {
+      "question": "Esta página tem alterações não guardadas. Ao sair, as alterações são descartadas.",
+      "discard": "Descartar alterações"
+    },
+    "commentDeleteConfirm": "Este comentário será eliminado permanentemente."
   },
   "drivePicker": {
     "title": "Escolher a partir do Drive",
@@ -3126,7 +3166,8 @@
       "org.announcements": "Comunicados internos",
       "assistant.manage": "Agentes e governação do assistente",
       "wiki.manage": "Página inicial da base de conhecimento"
-    }
+    },
+    "loadFailed": "Não foi possível carregar as permissões deste membro."
   },
   "aliases": {
     "title": "Aliases de e-mail",
@@ -3266,7 +3307,8 @@
   },
   "firstPassword": {
     "title": "Defina uma nova palavra-passe",
-    "desc": "A palavra-passe atual de {{email}} foi definida por um administrador. Defina uma nova palavra-passe para continuar."
+    "desc": "A palavra-passe atual de {{email}} foi definida por um administrador. Defina uma nova palavra-passe para continuar.",
+    "current": "Palavra-passe temporária"
   },
   "notes": {
     "new": "Nova nota",
@@ -3282,7 +3324,18 @@
     "delete": "Eliminar",
     "deleteConfirm": "Eliminar esta nota?",
     "toChat": "Partilhar no chat",
-    "sentToChat": "Nota partilhada no chat."
+    "sentToChat": "Nota partilhada no chat.",
+    "loadFailed": "Não foi possível carregar as notas.",
+    "noteLoadFailed": "Não foi possível carregar esta nota.",
+    "notFound": "Esta nota não existe ou não está partilhada com esta conta.",
+    "readOnly": "Esta nota está partilhada só de leitura. Não pode ser editada aqui.",
+    "unsaved": "Não guardado",
+    "retrySave": "Guardar novamente",
+    "conflict": "Outra pessoa alterou esta nota. As alterações mais recentes feitas aqui não foram guardadas.",
+    "loadLatest": "Carregar a versão mais recente",
+    "keepMine": "Manter esta versão",
+    "richInPanel": "Esta nota contém formatação que o painel da reunião não consegue editar. A edição pode ser feita em Notas.",
+    "openInNotes": "Abrir em Notas"
   },
   "accountBanner": {
     "domainUnpublished": "O domínio {{domain}} ainda não está publicado no DNS. Até que o esteja, não é recebido correio e o envio está bloqueado.",
@@ -3402,5 +3455,19 @@
     "hint": "Guardado neste dispositivo. Pode ser alterado no ecrã de início de sessão.",
     "unreachable": "Nenhuma instância do Beskos respondeu nesse endereço. Verifique o endereço e se a instância está em execução.",
     "change": "Ligado a {{server}} — alterar"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Eliminar a pasta \"{{name}}\"? As subpastas são removidas e os ficheiros são movidos para o lixo.",
+    "folderDeleteAction": "Eliminar pasta",
+    "folderDeleted_one": "Pasta eliminada. {{count}} ficheiro foi movido para o lixo.",
+    "folderDeleted_many": "Pasta eliminada. {{count}} ficheiros foram movidos para o lixo.",
+    "folderDeleted_other": "Pasta eliminada. {{count}} ficheiros foram movidos para o lixo.",
+    "purgeConfirm": "Eliminar \"{{name}}\" permanentemente? Esta ação não pode ser anulada.",
+    "emptyTrashConfirm_one": "Eliminar permanentemente {{count}} ficheiro do lixo? Esta ação não pode ser anulada.",
+    "emptyTrashConfirm_many": "Eliminar permanentemente {{count}} ficheiros do lixo? Esta ação não pode ser anulada.",
+    "emptyTrashConfirm_other": "Eliminar permanentemente {{count}} ficheiros do lixo? Esta ação não pode ser anulada.",
+    "linkExpiryCurrent": "Atual: até {{date}}",
+    "linkRemovePassword": "Remover palavra-passe",
+    "linkPasswordWillClear": "A palavra-passe será removida quando as alterações forem aplicadas"
   }
 }

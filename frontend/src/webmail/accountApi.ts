@@ -37,9 +37,9 @@ export const accountApi = {
     req<{ status: string }>("/api/me/profile", { method: "PUT", body: JSON.stringify(p) }),
   changeMyPassword: (current: string, newPw: string) =>
     req<{ status: string }>("/api/me/password", { method: "POST", body: JSON.stringify({ current, "new": newPw }) }),
-  // Forced change on first access: no current password, accepted only while the server's flag is set.
-  firstPassword: (newPw: string) =>
-    req<{ status: string }>("/api/me/password/first", { method: "POST", body: JSON.stringify({ "new": newPw }) }),
+  // Forced change on first access: the temporary password plus the new one, accepted only while the server's flag is set.
+  firstPassword: (current: string, newPw: string) =>
+    req<{ status: string }>("/api/me/password/first", { method: "POST", body: JSON.stringify({ current, "new": newPw }) }),
   setPresence: (presence: "active" | "away" | "dnd") => req<{ presence: string }>("/api/me/presence", { method: "PUT", body: JSON.stringify({ presence }) }),
   // Snooze: records the wake time; the worker returns the message to the inbox (the client already
   // moved it to Snoozed).

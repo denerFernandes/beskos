@@ -507,7 +507,16 @@
       "sharedChat": "Compartido en el chat.",
       "shareFailed": "No se pudo compartir.",
       "shareBoard": "Compartir tablero",
-      "boardGrantsHint": "Quién puede ver y editar este tablero. Toda persona con una tarjeta asignada en él obtiene acceso de editor automáticamente."
+      "boardGrantsHint": "Quién puede ver y editar este tablero. Toda persona con una tarjeta asignada en él obtiene acceso de editor automáticamente.",
+      "deleteBoardConfirm_one": "¿Desea eliminar el tablero {{name}} con sus columnas, {{count}} tarea y las tareas archivadas? Esta acción no se puede deshacer.",
+      "deleteBoardConfirm_many": "¿Desea eliminar el tablero {{name}} con sus columnas, {{count}} tareas y las tareas archivadas? Esta acción no se puede deshacer.",
+      "deleteBoardConfirm_other": "¿Desea eliminar el tablero {{name}} con sus columnas, {{count}} tareas y las tareas archivadas? Esta acción no se puede deshacer.",
+      "deleteBoardConfirmEmpty": "¿Desea eliminar el tablero {{name}} con sus columnas y las tareas archivadas? Esta acción no se puede deshacer.",
+      "deleteColumnConfirm_one": "¿Desea eliminar la columna {{name}} con {{count}} tarea y las tareas archivadas en ella? Esta acción no se puede deshacer.",
+      "deleteColumnConfirm_many": "¿Desea eliminar la columna {{name}} con {{count}} tareas y las tareas archivadas en ella? Esta acción no se puede deshacer.",
+      "deleteColumnConfirm_other": "¿Desea eliminar la columna {{name}} con {{count}} tareas y las tareas archivadas en ella? Esta acción no se puede deshacer.",
+      "deleteColumnConfirmEmpty": "¿Desea eliminar la columna {{name}}? También se eliminan las tareas archivadas de esta columna. Esta acción no se puede deshacer.",
+      "deleteCardConfirm": "¿Desea eliminar la tarea {{key}} con sus comentarios, lista de comprobación e historial? Esta acción no se puede deshacer."
     },
     "calendar": {
       "newEvent": "Nuevo evento",
@@ -1338,7 +1347,14 @@
     "chat.too_long": "El texto supera la longitud máxima permitida.",
     "chat.invalid_parent": "La respuesta hace referencia a un mensaje que no está disponible en este canal.",
     "chat.file_forbidden": "El archivo no puede compartirse porque el remitente no tiene acceso a él.",
-    "chat.name_taken": "Ya existe un canal con este nombre en la organización."
+    "chat.name_taken": "Ya existe un canal con este nombre en la organización.",
+    "users.sessions_revoke_failed": "La contraseña se ha cambiado, pero no se pudieron cerrar las sesiones existentes. Restablezca la contraseña de nuevo.",
+    "contacts.merge_kind_mismatch": "Solo se pueden combinar contactos del mismo tipo.",
+    "columns.not_empty": "La columna todavía contiene tareas. Confirme la eliminación de la columna junto con sus tareas.",
+    "meet.removed": "Un anfitrión ha retirado esta cuenta de la reunión. Es posible volver a unirse cuando finalice la reunión.",
+    "meet.cannot_kick_owner": "No es posible retirar de la reunión a su propietario.",
+    "meet.recording_active": "Ya hay una grabación en curso en esta reunión.",
+    "notes.conflict": "Otra persona ha modificado la nota."
   },
   "members": {
     "title": "Miembros",
@@ -1356,7 +1372,8 @@
     },
     "removed": "Miembro quitado",
     "inviteSent": "Invitación enviada",
-    "inviteLinkHint": "Comparta este enlace con la persona invitada:"
+    "inviteLinkHint": "Comparta este enlace con la persona invitada:",
+    "removeConfirm": "¿Desea quitar a {{email}} de la organización? Esta acción no se puede deshacer."
   },
   "mfa": {
     "title": "Autenticación de dos factores",
@@ -1570,7 +1587,10 @@
     "newPassword": "Nueva contraseña",
     "firstSignInNote": "Se pedirá a la persona que elija una nueva contraseña en el próximo inicio de sesión.",
     "noMailbox": "Sin buzón",
-    "billingNote": "Este usuario se añade a la suscripción: {{price}}/mes, prorrateado por los días restantes del período actual en la próxima factura."
+    "billingNote": "Este usuario se añade a la suscripción: {{price}}/mes, prorrateado por los días restantes del período actual en la próxima factura.",
+    "loadFailed": "No se pudo cargar la lista de usuarios.",
+    "loadPartial": "No se pudo cargar una parte de la lista de usuarios. Es posible que la lista esté incompleta.",
+    "groupsLoadFailed": "No se pudieron cargar los grupos de este usuario."
   },
   "membersSection": {
     "desc": "Quién administra el panel y con qué permisos (RBAC).",
@@ -1632,7 +1652,10 @@
     "sharePeople": "Personas",
     "shareSaved": "Uso compartido guardado",
     "notOwner": "Solo lectura",
-    "notOwnerHint": "Ve este contacto porque se ha compartido con usted uno de sus grupos. Solo el propietario puede editarlo."
+    "notOwnerHint": "Ve este contacto porque se ha compartido con usted uno de sus grupos. Solo el propietario puede editarlo.",
+    "deleteConfirm": "¿Desea eliminar {{name}}? El contacto y todas sus notas se eliminan de forma definitiva.",
+    "deleteGroupConfirm": "¿Desea eliminar el grupo {{name}}? Los contactos del grupo se conservan; se eliminan el grupo y su uso compartido.",
+    "sharesLoadFailed": "No se pudo cargar el uso compartido actual de este grupo. No es posible guardar hasta que se cargue."
   },
   "files": {
     "title": "Archivos",
@@ -2074,7 +2097,15 @@
     "booked": "Reservado",
     "timeoff": "Ausencia",
     "kind_dayoff": "Día libre",
-    "kind_vacation": "Vacaciones"
+    "kind_vacation": "Vacaciones",
+    "listEmpty": "No hay eventos en este período",
+    "copySuffix": "(copia)",
+    "duplicated": "Evento duplicado",
+    "restored": "Evento restaurado",
+    "editSeries": "Editar serie",
+    "deleteSeries": "Eliminar serie",
+    "seriesNote": "Los cambios se aplican a todas las repeticiones de este evento recurrente.",
+    "loadFailedNoSave": "No se pudieron cargar los detalles del evento. El guardado permanece desactivado hasta que se vuelva a cargar la página."
   },
   "chat": {
     "youSuffix": " (usted)",
@@ -2515,7 +2546,8 @@
     "noContact": "Ninguno",
     "stOfTotal": "de {{n}}",
     "searchContact": "Buscar contacto…",
-    "linkContact": "Contacto vinculado"
+    "linkContact": "Contacto vinculado",
+    "mergeConfirm": "¿Desea combinar {{dup}} con {{keep}}? {{dup}} se elimina. Sus direcciones de correo electrónico, teléfonos, etiquetas, grupos, notas y tareas pasan a {{keep}}; cuando ambos tienen nombre, cargo o empresa, se conservan los de {{keep}}."
   },
   "comments": {
     "title": "Comentarios",
@@ -2888,7 +2920,10 @@
       "notFound": "Esta wiki no está disponible.",
       "readonly": "Solo lectura · compartida públicamente",
       "pickPage": "Seleccione una página para leerla.",
-      "imagesWarn": "Nota: las imágenes y los archivos insertados en las páginas usan enlaces públicos de Drive; cualquier persona con el enlace puede abrirlos, aunque la wiki sea privada."
+      "imagesWarn": "Nota: las imágenes y los archivos insertados en las páginas usan enlaces públicos de Drive; cualquier persona con el enlace puede abrirlos, aunque la wiki sea privada.",
+      "disable": "Desactivar",
+      "disableConfirm": "Al desactivar el acceso público, el enlace actual deja de funcionar.",
+      "regenerateConfirm": "Un nuevo enlace sustituye al actual, que deja de funcionar."
     },
     "ai": {
       "group": "IA",
@@ -2963,7 +2998,12 @@
     "updatedAt": "Actualizado el {{date}}",
     "editing": "Edición",
     "aiWrotePage": "El asistente ha escrito en la wiki: {{title}}",
-    "open": "Abrir"
+    "open": "Abrir",
+    "unsaved": {
+      "question": "Esta página tiene cambios sin guardar. Al salir, se descartan.",
+      "discard": "Descartar cambios"
+    },
+    "commentDeleteConfirm": "Este comentario se eliminará de forma definitiva."
   },
   "drivePicker": {
     "title": "Seleccionar desde Drive",
@@ -3126,7 +3166,8 @@
       "org.announcements": "Comunicados internos",
       "assistant.manage": "Agentes del asistente y gobernanza",
       "wiki.manage": "Inicio de la base de conocimiento"
-    }
+    },
+    "loadFailed": "No se pudieron cargar los permisos de este miembro."
   },
   "aliases": {
     "title": "Alias de correo electrónico",
@@ -3266,7 +3307,8 @@
   },
   "firstPassword": {
     "title": "Establezca una nueva contraseña",
-    "desc": "La contraseña actual de {{email}} la estableció un administrador. Establezca una nueva contraseña para continuar."
+    "desc": "La contraseña actual de {{email}} la estableció un administrador. Establezca una nueva contraseña para continuar.",
+    "current": "Contraseña temporal"
   },
   "notes": {
     "new": "Nueva nota",
@@ -3282,7 +3324,18 @@
     "delete": "Eliminar",
     "deleteConfirm": "¿Desea eliminar esta nota?",
     "toChat": "Compartir en el chat",
-    "sentToChat": "Nota compartida en el chat."
+    "sentToChat": "Nota compartida en el chat.",
+    "loadFailed": "No se pudieron cargar las notas.",
+    "noteLoadFailed": "No se pudo cargar esta nota.",
+    "notFound": "Esta nota no existe o no está compartida con esta cuenta.",
+    "readOnly": "Esta nota está compartida con acceso de solo lectura. No se puede editar aquí.",
+    "unsaved": "Sin guardar",
+    "retrySave": "Guardar de nuevo",
+    "conflict": "Otra persona ha modificado esta nota. Los últimos cambios realizados aquí no se han guardado.",
+    "loadLatest": "Cargar la versión más reciente",
+    "keepMine": "Conservar esta versión",
+    "richInPanel": "Esta nota contiene formato que el panel de la reunión no puede editar. Se puede editar en Notas.",
+    "openInNotes": "Abrir en Notas"
   },
   "accountBanner": {
     "domainUnpublished": "El dominio {{domain}} todavía no está publicado en el DNS. Hasta entonces, no llega correo y el envío está bloqueado.",
@@ -3402,5 +3455,19 @@
     "hint": "Se almacena en este dispositivo. Puede cambiarse desde la pantalla de inicio de sesión.",
     "unreachable": "Ninguna instancia de Beskos ha respondido en esa dirección. Compruebe la dirección y que la instancia esté en funcionamiento.",
     "change": "Conectado a {{server}}: cambiar"
+  },
+  "drive": {
+    "folderDeleteConfirm": "¿Desea eliminar la carpeta \"{{name}}\"? Sus subcarpetas se eliminan y sus archivos se mueven a la papelera.",
+    "folderDeleteAction": "Eliminar carpeta",
+    "folderDeleted_one": "Carpeta eliminada. Se ha movido {{count}} archivo a la papelera.",
+    "folderDeleted_many": "Carpeta eliminada. Se han movido {{count}} archivos a la papelera.",
+    "folderDeleted_other": "Carpeta eliminada. Se han movido {{count}} archivos a la papelera.",
+    "purgeConfirm": "¿Desea eliminar definitivamente \"{{name}}\"? Esta acción no se puede deshacer.",
+    "emptyTrashConfirm_one": "¿Desea eliminar definitivamente {{count}} archivo de la papelera? Esta acción no se puede deshacer.",
+    "emptyTrashConfirm_many": "¿Desea eliminar definitivamente {{count}} archivos de la papelera? Esta acción no se puede deshacer.",
+    "emptyTrashConfirm_other": "¿Desea eliminar definitivamente {{count}} archivos de la papelera? Esta acción no se puede deshacer.",
+    "linkExpiryCurrent": "Actual: hasta el {{date}}",
+    "linkRemovePassword": "Quitar contraseña",
+    "linkPasswordWillClear": "La contraseña se quitará al aplicar los cambios"
   }
 }

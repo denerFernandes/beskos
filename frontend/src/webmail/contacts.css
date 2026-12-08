@@ -1,0 +1,2 @@
+/* Contacts app styles. */
+.wm .merge-row.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent);}

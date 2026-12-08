@@ -23,20 +23,6 @@ func (q *Queries) AcceptInvite(ctx context.Context, token string) error {
 	return err
 }
 
-const addContactToGroup = `-- name: AddContactToGroup :exec
-INSERT INTO contact_group_members (contact_id, group_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
-`
-
-type AddContactToGroupParams struct {
-	ContactID uuid.UUID `json:"contact_id"`
-	GroupID   uuid.UUID `json:"group_id"`
-}
-
-func (q *Queries) AddContactToGroup(ctx context.Context, arg AddContactToGroupParams) error {
-	_, err := q.db.Exec(ctx, addContactToGroup, arg.ContactID, arg.GroupID)
-	return err
-}
-
 const addEventExternal = `-- name: AddEventExternal :exec
 INSERT INTO event_externals (event_id, tenant_id, email) VALUES ($1, $2, $3)
 ON CONFLICT (event_id, email) DO NOTHING
@@ -280,15 +266,6 @@ DELETE FROM contact_group_members WHERE contact_id = $1
 
 func (q *Queries) ClearContactGroups(ctx context.Context, contactID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearContactGroups, contactID)
-	return err
-}
-
-const clearEventInvites = `-- name: ClearEventInvites :exec
-DELETE FROM event_invites WHERE event_id = $1
-`
-
-func (q *Queries) ClearEventInvites(ctx context.Context, eventID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, clearEventInvites, eventID)
 	return err
 }
 
@@ -1492,7 +1469,7 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 const createRecording = `-- name: CreateRecording :one
 
 INSERT INTO recordings (tenant_id, room_name, meeting_id, egress_id, blob_key, started_by)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at
 `
 
 type CreateRecordingParams struct {
@@ -1532,6 +1509,7 @@ func (q *Queries) CreateRecording(ctx context.Context, arg CreateRecordingParams
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -2156,16 +2134,17 @@ func (q *Queries) DeleteSession(ctx context.Context, token string) error {
 }
 
 const deleteShare = `-- name: DeleteShare :exec
-DELETE FROM storage_shares WHERE id = $1 AND tenant_id = $2
+DELETE FROM storage_shares WHERE id = $1 AND file_id = $2 AND tenant_id = $3
 `
 
 type DeleteShareParams struct {
 	ID       uuid.UUID `json:"id"`
+	FileID   uuid.UUID `json:"file_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
 func (q *Queries) DeleteShare(ctx context.Context, arg DeleteShareParams) error {
-	_, err := q.db.Exec(ctx, deleteShare, arg.ID, arg.TenantID)
+	_, err := q.db.Exec(ctx, deleteShare, arg.ID, arg.FileID, arg.TenantID)
 	return err
 }
 
@@ -2306,20 +2285,6 @@ type DeleteWorkspaceEmojiParams struct {
 
 func (q *Queries) DeleteWorkspaceEmoji(ctx context.Context, arg DeleteWorkspaceEmojiParams) error {
 	_, err := q.db.Exec(ctx, deleteWorkspaceEmoji, arg.ID, arg.TenantID)
-	return err
-}
-
-const detachFile = `-- name: DetachFile :exec
-DELETE FROM card_attachments WHERE id = $1 AND tenant_id = $2
-`
-
-type DetachFileParams struct {
-	ID       uuid.UUID `json:"id"`
-	TenantID uuid.UUID `json:"tenant_id"`
-}
-
-func (q *Queries) DetachFile(ctx context.Context, arg DetachFileParams) error {
-	_, err := q.db.Exec(ctx, detachFile, arg.ID, arg.TenantID)
 	return err
 }
 
@@ -2691,7 +2656,7 @@ func (q *Queries) FreeBusy(ctx context.Context, arg FreeBusyParams) ([]FreeBusyR
 }
 
 const getActiveRecordingForRoom = `-- name: GetActiveRecordingForRoom :one
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at FROM recordings WHERE room_name = $1 AND status = 'recording' ORDER BY started_at DESC LIMIT 1
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings WHERE room_name = $1 AND status = 'recording' ORDER BY started_at DESC LIMIT 1
 `
 
 func (q *Queries) GetActiveRecordingForRoom(ctx context.Context, roomName string) (Recording, error) {
@@ -2714,6 +2679,7 @@ func (q *Queries) GetActiveRecordingForRoom(ctx context.Context, roomName string
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -3243,7 +3209,7 @@ func (q *Queries) GetEventInvite(ctx context.Context, arg GetEventInviteParams) 
 
 const getFileByLinkToken = `-- name: GetFileByLinkToken :one
 SELECT f.id, f.tenant_id, f.owner_user_id, f.name, f.blob_key, f.hash, f.size, f.version, f.created_at, f.folder_id, f.deleted_at, f.starred, f.updated_at, l.password_hash, l.permission, l.allow_download FROM file_links l JOIN storage_files f ON f.id = l.file_id
-WHERE l.token = $1 AND (l.expires_at IS NULL OR l.expires_at > now())
+WHERE l.token = $1 AND (l.expires_at IS NULL OR l.expires_at > now()) AND f.deleted_at IS NULL
 `
 
 type GetFileByLinkTokenRow struct {
@@ -3266,7 +3232,7 @@ type GetFileByLinkTokenRow struct {
 }
 
 // Resolves the public token → file (+ the link's password hash). No tenant/owner filter: the token
-// IS the authorization. But the link must still be within its validity (expires_at in the future or NULL).
+// IS the authorization. The link must still be valid (expires_at in the future or NULL); a trashed file does not resolve.
 func (q *Queries) GetFileByLinkToken(ctx context.Context, token string) (GetFileByLinkTokenRow, error) {
 	row := q.db.QueryRow(ctx, getFileByLinkToken, token)
 	var i GetFileByLinkTokenRow
@@ -3598,7 +3564,7 @@ func (q *Queries) GetMailUserInTenant(ctx context.Context, arg GetMailUserInTena
 }
 
 const getRecordingByEgress = `-- name: GetRecordingByEgress :one
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at FROM recordings WHERE egress_id = $1
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings WHERE egress_id = $1
 `
 
 func (q *Queries) GetRecordingByEgress(ctx context.Context, egressID string) (Recording, error) {
@@ -3621,12 +3587,13 @@ func (q *Queries) GetRecordingByEgress(ctx context.Context, egressID string) (Re
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
 
 const getRecordingInTenant = `-- name: GetRecordingInTenant :one
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at FROM recordings WHERE id = $1 AND tenant_id = $2
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings WHERE id = $1 AND tenant_id = $2
 `
 
 type GetRecordingInTenantParams struct {
@@ -3654,6 +3621,7 @@ func (q *Queries) GetRecordingInTenant(ctx context.Context, arg GetRecordingInTe
 		&i.AssemblyStatus,
 		&i.Priority,
 		&i.AssemblyClaimedAt,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -5821,7 +5789,7 @@ func (q *Queries) ListFilesInFolder(ctx context.Context, arg ListFilesInFolderPa
 const listFilesSharedWithMe = `-- name: ListFilesSharedWithMe :many
 SELECT DISTINCT f.id, f.tenant_id, f.owner_user_id, f.name, f.blob_key, f.hash, f.size, f.version, f.created_at, f.folder_id, f.deleted_at, f.starred, f.updated_at FROM storage_shares sh
 JOIN storage_files f ON f.id = sh.file_id
-WHERE sh.tenant_id = $1 AND sh.principal = $2
+WHERE sh.tenant_id = $1 AND sh.principal = $2 AND f.deleted_at IS NULL
 ORDER BY f.created_at DESC
 `
 
@@ -6458,7 +6426,7 @@ func (q *Queries) ListPushSubscriptionsByUser(ctx context.Context, userID uuid.U
 }
 
 const listRecordingsForTenant = `-- name: ListRecordingsForTenant :many
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at FROM recordings WHERE tenant_id = $1 ORDER BY started_at DESC LIMIT $2
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at FROM recordings WHERE tenant_id = $1 ORDER BY started_at DESC LIMIT $2
 `
 
 type ListRecordingsForTenantParams struct {
@@ -6492,6 +6460,7 @@ func (q *Queries) ListRecordingsForTenant(ctx context.Context, arg ListRecording
 			&i.AssemblyStatus,
 			&i.Priority,
 			&i.AssemblyClaimedAt,
+			&i.StoppedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -6504,7 +6473,7 @@ func (q *Queries) ListRecordingsForTenant(ctx context.Context, arg ListRecording
 }
 
 const listRecordingsPage = `-- name: ListRecordingsPage :many
-SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, COUNT(*) OVER() AS total FROM recordings WHERE tenant_id = $1
+SELECT id, tenant_id, room_name, meeting_id, egress_id, status, blob_key, started_by, started_at, ended_at, duration_seconds, size_bytes, mode, assembly_status, priority, assembly_claimed_at, stopped_at, COUNT(*) OVER() AS total FROM recordings WHERE tenant_id = $1
 ORDER BY started_at DESC LIMIT $2 OFFSET $3
 `
 
@@ -6531,6 +6500,7 @@ type ListRecordingsPageRow struct {
 	AssemblyStatus    string             `json:"assembly_status"`
 	Priority          int32              `json:"priority"`
 	AssemblyClaimedAt pgtype.Timestamptz `json:"assembly_claimed_at"`
+	StoppedAt         pgtype.Timestamptz `json:"stopped_at"`
 	Total             int64              `json:"total"`
 }
 
@@ -6560,6 +6530,7 @@ func (q *Queries) ListRecordingsPage(ctx context.Context, arg ListRecordingsPage
 			&i.AssemblyStatus,
 			&i.Priority,
 			&i.AssemblyClaimedAt,
+			&i.StoppedAt,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -7017,38 +6988,6 @@ func (q *Queries) MaxVersionByName(ctx context.Context, arg MaxVersionByNamePara
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
-}
-
-const mergeReassignGroups = `-- name: MergeReassignGroups :exec
-INSERT INTO contact_group_members (contact_id, group_id)
-SELECT $1, m.group_id FROM contact_group_members m WHERE m.contact_id = $2
-ON CONFLICT DO NOTHING
-`
-
-type MergeReassignGroupsParams struct {
-	Keep  uuid.UUID `json:"keep"`
-	Merge uuid.UUID `json:"merge"`
-}
-
-// Moves the group memberships (avoids duplicating the contact_id+group_id PK via ON CONFLICT).
-func (q *Queries) MergeReassignGroups(ctx context.Context, arg MergeReassignGroupsParams) error {
-	_, err := q.db.Exec(ctx, mergeReassignGroups, arg.Keep, arg.Merge)
-	return err
-}
-
-const mergeReassignNotes = `-- name: MergeReassignNotes :exec
-UPDATE crm_notes SET contact_id = $1 WHERE contact_id = $2 AND tenant_id = $3
-`
-
-type MergeReassignNotesParams struct {
-	Keep   uuid.UUID `json:"keep"`
-	Merge  uuid.UUID `json:"merge"`
-	Tenant uuid.UUID `json:"tenant"`
-}
-
-func (q *Queries) MergeReassignNotes(ctx context.Context, arg MergeReassignNotesParams) error {
-	_, err := q.db.Exec(ctx, mergeReassignNotes, arg.Keep, arg.Merge, arg.Tenant)
-	return err
 }
 
 const moveFolder = `-- name: MoveFolder :one

@@ -49,8 +49,8 @@ type kickReq struct {
 	Identity string `json:"identity"`
 }
 
-// handleKickParticipant removes someone from the room. Owner only; and they can't kick themselves
-// (they'd accidentally leave their own room, and with the lock on nobody else could get back in).
+// handleKickParticipant removes someone from the room and keeps them out until it closes. Owner
+// or co-host; nobody can kick themselves or the owner.
 func (s *Server) handleKickParticipant(w http.ResponseWriter, r *http.Request) {
 	if s.meet == nil {
 		writeErr(w, http.StatusServiceUnavailable, "meet.disabled")
@@ -73,6 +73,17 @@ func (s *Server) handleKickParticipant(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Identity == "" || req.Identity == mu.ID.String() {
 		writeErr(w, http.StatusBadRequest, "meet.cannot_kick_self")
+		return
+	}
+	if req.Identity == m.OwnerUserID.String() {
+		writeErr(w, http.StatusForbidden, "meet.cannot_kick_owner")
+		return
+	}
+	// Recorded before the disconnect: the identity stays out until the room closes, even when
+	// LiveKit no longer lists it.
+	if err := s.removeFromMeeting(r.Context(), m, req.Identity, mu.ID); err != nil {
+		slog.Error("meet: record removal", "meeting", m.ID, "identity", req.Identity, "err", err)
+		writeErr(w, http.StatusInternalServerError, "meet.kick_failed")
 		return
 	}
 	if _, err := s.meet.roomAPI(r.Context(), "RemoveParticipant",
@@ -201,35 +212,6 @@ func (s *Server) handleMeetParticipants(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 	writeJSON(w, http.StatusOK, list)
-}
-
-// handleSendMeetNotes emails the meeting notes to participants. Only the owner can trigger it —
-// the notes belong to their room.
-func (s *Server) handleSendMeetNotes(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "meet.invalid_id")
-		return
-	}
-	m, ok := s.meetingAsHost(r.Context(), id, mu)
-	if !ok {
-		writeErr(w, http.StatusForbidden, "meet.not_host")
-		return
-	}
-	notes, err := s.q.GetMeetingNotes(r.Context(), db.GetMeetingNotesParams{MeetingID: m.ID, TenantID: mu.TenantID})
-	if err != nil || strings.TrimSpace(notes.Body) == "" {
-		// With no notes there's nothing to send — and an empty email is worse than none.
-		writeErr(w, http.StatusBadRequest, "meet.no_notes")
-		return
-	}
-	if s.email == nil {
-		writeErr(w, http.StatusServiceUnavailable, "meet.email_disabled")
-		return
-	}
-	people, _ := s.q.ListParticipants(r.Context(), m.ID)
-	sent, failed := s.mailNotes(r.Context(), m, notes.Body, people)
-	writeJSON(w, http.StatusOK, map[string]any{"sent": sent, "failed": failed})
 }
 
 // mailNotes sends the notes to each participant. Best-effort and counted: the caller finds out

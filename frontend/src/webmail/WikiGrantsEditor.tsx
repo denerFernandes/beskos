@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { colleaguesApi, backend } from "./backend";
 import { IcTrash } from "../panel/icons";
+import "./wiki.css";
 
 // WikiGrantsEditor is the shared grants UI (list + add) used by SPACE sharing
 // (WikiShareDrawer) and PAGE sharing (WikiPageShareDrawer). Subjects: person (colleagues), team
@@ -17,12 +18,15 @@ const ROLES = ["viewer", "editor", "manager"] as const;
 // on in a note, and a 'manager' that cannot do anything a wiki manager can would be a lie in a
 // dropdown. Callers that pass nothing keep the wiki's set.
 
-export function WikiGrantsEditor({ grants, onAdd, onRemove, busy, roles = ROLES }: {
+// loadError is the message of a failed grants load: it replaces the list, so a failure never reads
+// as "shared with no one".
+export function WikiGrantsEditor({ grants, onAdd, onRemove, busy, roles = ROLES, loadError }: {
   grants: GrantRow[];
   onAdd: (subjectType: string, subjectId: string | null, role: string) => void;
   onRemove: (grantId: string) => void;
   busy?: boolean;
   roles?: readonly string[];
+  loadError?: string;
 }) {
   const { t } = useTranslation();
   const [subjectType, setSubjectType] = useState<"org" | "user" | "group">("user");
@@ -42,7 +46,8 @@ export function WikiGrantsEditor({ grants, onAdd, onRemove, busy, roles = ROLES 
   return (
     <>
       <div className="wiki-grants">
-        {grants.length === 0 && <div className="wiki-muted">{t("wiki.noGrants")}</div>}
+        {loadError && <div className="wiki-load-error">{loadError}</div>}
+        {!loadError && grants.length === 0 && <div className="wiki-muted">{t("wiki.noGrants")}</div>}
         {grants.map((g) => (
           <div key={g.id} className="wiki-grant-row">
             <span className="wiki-grant-subj">

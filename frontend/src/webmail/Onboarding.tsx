@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, hasPerm } from "../api";
@@ -44,7 +44,7 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
   // Step 1 — password
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
-  const strength = useRef(false); // password acceptable? (the meter decides)
+  const [strength, setStrength] = useState(false); // password acceptable? (the meter decides)
   // Step 2 — brand
   const [color, setColor] = useState(BRAND_COLORS[0].hex);
   const [logo, setLogo] = useState("");
@@ -98,16 +98,16 @@ export function Onboarding({ email, onDone }: { email: string; onDone: () => voi
             <h1>{t("onboarding.h0")}</h1>
             <p className="ob-sub">{t("onboarding.p0", { email })}</p>
             <PasswordField label={t("onboarding.password")} value={pw} autoFocus userInputs={[email]}
-              onChange={(v) => { setErr(""); setPw(v); }} onStrength={(s) => { strength.current = s.ok; }} />
+              onChange={(v) => { setErr(""); setPw(v); }} onStrength={(s) => setStrength(s.ok)} />
             <label className="ob-fld"><span>{t("onboarding.password2")}</span>
               <input type="password" value={pw2} onChange={(e) => { setErr(""); setPw2(e.target.value); }} />
             </label>
             {err && <p className="ob-err">{err}</p>}
             {/* Blocked while the password doesn't pass: the mail server rejects it either
                 way, and it's better to say so here than after submitting. */}
-            <button className="ob-cta" disabled={savePassword.isPending || !strength.current || pw !== pw2}
+            <button className="ob-cta" disabled={savePassword.isPending || !strength || pw !== pw2}
               onClick={() => {
-                if (!strength.current) { setErr(t("webmail.pwHintWeak")); return; }
+                if (!strength) { setErr(t("webmail.pwHintWeak")); return; }
                 if (pw !== pw2) { setErr(t("onboarding.errPwMatch")); return; }
                 savePassword.mutate();
               }}>{t("onboarding.continue")}</button>

@@ -9,6 +9,8 @@ import { StatCards, ActionBar, useContactActions } from "./CrmBits";
 import { useDisabledApps } from "./AdminView";
 import { ContactDrawer } from "./ContactDrawer";
 import { Spinner } from "./Spinner";
+import { InlineConfirm } from "./InlineConfirm";
+import "./contacts.css";
 import { toast } from "./toast";
 import { initials, hueFor, shortTime, faviconOf } from "./util";
 import { useWebmail } from "./auth";
@@ -37,7 +39,10 @@ export function ContactPage({ id, onBack, onOpenContact }: {
 
   if (q.isLoading) return <div className="crm-page"><div className="loading">…</div></div>;
   if (q.isError || !q.data) return <div className="crm-page"><div className="empty">{(q.error as Error)?.message}</div></div>;
-  const { contact: c, people, is_owner } = q.data;
+  // The record's group memberships come beside the contact; merged in so that editing (and the
+  // people added from a company) keeps them instead of saving an empty list.
+  const c: Contact = { ...q.data.contact, group_ids: q.data.group_ids ?? [] };
+  const { people, is_owner } = q.data;
   const isCompany = c.kind === "company";
   const site = c.domain ? (c.domain.startsWith("http") ? c.domain : `https://${c.domain}`) : null;
   const last = notes.data?.[0];
@@ -164,13 +169,17 @@ function ContactAvatar({ c, isOwner, isCompany, onChanged }: { c: Contact; isOwn
 // Duplicate merge: picks another contact of the same type to merge INTO this one (the picked one is deleted).
 function MergeModal({ keep, onClose, onMerged }: { keep: Contact; onClose: () => void; onMerged: () => void }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const [term, setTerm] = useState("");
+  // The duplicate picked from the list; merging only happens after the inline confirmation.
+  const [pick, setPick] = useState<Contact | null>(null);
   const all = useQuery({ queryKey: ["contacts"], queryFn: () => contactsApi.list(), retry: false });
   const cands = (all.data ?? []).filter((x) => x.id !== keep.id && x.kind === keep.kind &&
     (!term || x.name.toLowerCase().includes(term.toLowerCase()) || (x.email || "").toLowerCase().includes(term.toLowerCase())));
   const merge = useMutation({
     mutationFn: (mergeId: string) => contactsApi.merge(keep.id, mergeId),
-    onSuccess: () => { toast(t("crm.merged")); onMerged(); }, onError: (e) => toast((e as Error).message),
+    onSuccess: () => { toast(t("crm.merged")); qc.invalidateQueries({ queryKey: ["contacts"] }); onMerged(); },
+    onError: (e) => toast((e as Error).message),
   });
   return (
     <div className="tk-bg open" onMouseDown={onClose}>
@@ -181,14 +190,22 @@ function MergeModal({ keep, onClose, onMerged }: { keep: Contact; onClose: () =>
           <p className="desc">{t("crm.mergeHint")}</p>
           <div className="merge-list">
             {cands.slice(0, 30).map((x) => (
-              <button key={x.id} className="merge-row" disabled={merge.isPending} onClick={() => merge.mutate(x.id)}>
+              <button key={x.id} className={"merge-row" + (pick?.id === x.id ? " on" : "")} aria-pressed={pick?.id === x.id}
+                disabled={merge.isPending} onClick={() => setPick(x)}>
                 <span className="av" style={{ background: hueFor(x.email || x.name) }}>{initials(x.name)}</span>
                 <span className="grow"><b>{x.name}</b>{x.email && <span className="desc"> {x.email}</span>}</span>
               </button>
             ))}
-            {cands.length === 0 && <p className="desc">{t("crm.noDuplicates")}</p>}
+            {all.isError ? <p className="err" role="alert">{(all.error as Error).message}</p>
+              : cands.length === 0 && !all.isLoading && <p className="desc">{t("crm.noDuplicates")}</p>}
           </div>
         </div>
+        {pick && (
+          <footer>
+            <InlineConfirm question={t("crm.mergeConfirm", { dup: pick.name, keep: keep.name })} actionLabel={t("crm.merge")}
+              busy={merge.isPending} onConfirm={() => merge.mutate(pick.id)} onCancel={() => setPick(null)} />
+          </footer>
+        )}
       </div>
     </div>
   );

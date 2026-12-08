@@ -266,21 +266,45 @@ func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateEventReq struct {
-	Title          string   `json:"title"`
-	Description    string   `json:"description"`
-	Location       string   `json:"location"`
-	Color          string   `json:"color"`
-	StartsAt       string   `json:"starts_at"`
-	EndsAt         string   `json:"ends_at"`
-	Tags           []string `json:"tags"`
-	Force          bool     `json:"force"`           // confirms even with a time conflict
-	RemindMinutes  *int     `json:"remind_minutes"`  // minutes before to remind (nil = 10; 0 = none)
-	AllDay         bool     `json:"all_day"`         // all-day event
-	Recur          string   `json:"recur"`           // '' | daily | weekly | monthly | yearly
-	RecurUntil     string   `json:"recur_until"`     // limit (RFC3339, optional)
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	Location      string   `json:"location"`
+	Color         string   `json:"color"`
+	StartsAt      string   `json:"starts_at"`
+	EndsAt        string   `json:"ends_at"`
+	Tags          []string `json:"tags"`
+	Force         bool     `json:"force"`          // confirms even with a time conflict
+	RemindMinutes *int     `json:"remind_minutes"` // minutes before to remind (nil = 10; 0 = none)
+	AllDay        bool     `json:"all_day"`        // all-day event
+	Recur         string   `json:"recur"`          // '' | daily | weekly | monthly | yearly
+	RecurUntil    string   `json:"recur_until"`    // limit (RFC3339, optional)
+	// Guests and calendar are only changed when present in the request: an absent (or null) field
+	// keeps the stored value, so a partial update never drops them. An empty list removes everyone.
 	InviteeIDs     []string `json:"invitee_ids"`     // invited colleagues (RSVP)
 	ExternalEmails []string `json:"external_emails"` // outside guests (receive an email)
-	CalendarID     string   `json:"calendar_id"`     // event's calendar ("" = no category)
+	CalendarID     *string  `json:"calendar_id"`     // event's calendar ("" = none; absent = unchanged)
+}
+
+// handleGetEvent returns one of the user's own events as stored (for a recurring event, the series
+// master with its own first dates rather than a shifted occurrence).
+func (s *Server) handleGetEvent(w http.ResponseWriter, r *http.Request) {
+	mu := mailUserFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "events.invalid_id")
+		return
+	}
+	ev, err := s.q.GetEventInTenant(r.Context(), db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID})
+	if err != nil || !ownsEvent(ev, mu.ID) {
+		writeErr(w, http.StatusNotFound, "events.not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, ev)
+}
+
+// ownsEvent reports whether the event is a live (not deleted) event owned by the user.
+func ownsEvent(ev db.Event, userID uuid.UUID) bool {
+	return ev.OwnerUserID.Valid && uuid.UUID(ev.OwnerUserID.Bytes) == userID && !ev.DeletedAt.Valid
 }
 
 func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +337,15 @@ func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	cur, err := s.q.GetEventInTenant(r.Context(), db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID})
+	if err != nil || !ownsEvent(cur, mu.ID) {
+		writeErr(w, http.StatusNotFound, "events.not_found")
+		return
+	}
+	calID := cur.CalendarID
+	if req.CalendarID != nil {
+		calID = s.calendarID(r.Context(), mu, *req.CalendarID)
+	}
 	recurN, recurU := recurValues(req.Recur, req.RecurUntil)
 	// owner_user_id in the WHERE: events are personal. Without this, a colleague in the same tenant
 	// could edit someone else's calendar by passing the event's UUID (audit H7). "no rows" when
@@ -322,7 +355,7 @@ func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		Title: req.Title, Description: req.Description,
 		Location: req.Location, Color: req.Color, StartsAt: starts, EndsAt: ends, Tags: req.Tags,
 		RemindMinutes: remindOrDefault(req.RemindMinutes), AllDay: req.AllDay,
-		Recur: recurN, RecurUntil: recurU, CalendarID: s.calendarID(r.Context(), mu, req.CalendarID),
+		Recur: recurN, RecurUntil: recurU, CalendarID: calID,
 	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "events.not_found")

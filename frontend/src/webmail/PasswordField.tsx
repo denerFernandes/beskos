@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { measure, type Strength } from "./passwordStrength";
 import "./password.css";
@@ -8,7 +8,9 @@ import "./password.css";
 // and having it written four times was a guarantee that they'd eventually stop matching.
 //
 // The caller gets the evaluation via `onStrength` and disables the button while `ok` is false — the
-// server rejects it either way, but the person finds out before submitting, and why.
+// server rejects it either way, but the person finds out before submitting, and why. `onStrength`
+// runs after every change of the value (typing, paste, autofill); a caller that keeps the result in
+// state re-renders with it, so its button follows the field.
 export function PasswordField({ value, onChange, label, userInputs = [], autoFocus, autoComplete = "new-password", onStrength }: {
   value: string;
   onChange: (v: string) => void;
@@ -21,13 +23,14 @@ export function PasswordField({ value, onChange, label, userInputs = [], autoFoc
 }) {
   const { t } = useTranslation();
   const [show, setShow] = useState(false);
-  const st = useMemo(() => {
-    const s = measure(value, userInputs);
-    onStrength?.(s);
-    return s;
+  const inputsKey = userInputs.join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const st = useMemo(() => measure(value, userInputs), [value, inputsKey]);
+  useEffect(() => {
+    onStrength?.(st);
     // onStrength deliberately left out of the deps: it's a new function on every render of the caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, userInputs.join("|")]);
+  }, [st]);
 
   const levels = ["pwWeak", "pwWeak", "pwFair", "pwGood", "pwStrong"] as const;
   return (

@@ -16,6 +16,10 @@ export interface Card {
   number: number; card_key?: string; // "QUA-12" -- board prefix + number; derived, not stored
 }
 
+export type CardPatch = Partial<Pick<Card, "title" | "description" | "label" | "due" | "priority" | "start_date" | "color">> & {
+  assignee_id?: string; contact_id?: string;
+};
+
 export interface CardComment {
   id: string; card_id: string; author_id: string; author_name: string; author_email: string;
   parent_id: string | null; body: string; mentions: string[]; created_at: string;
@@ -43,9 +47,10 @@ export const kanbanApi = {
     req<Card>(`/api/boards/${boardId}/cards`, { method: "POST", body: JSON.stringify(c) }),
   moveCard: (cardId: string, columnId: string, position: number) =>
     req<Card>(`/api/cards/${cardId}/move`, { method: "PATCH", body: JSON.stringify({ column_id: columnId, position }) }),
-  // Reorders (and moves into) a column: card_ids is the final order. Persists the vertical drag position.
-  reorderColumn: (columnId: string, cardIds: string[]) =>
-    req<{ status: string }>(`/api/columns/${columnId}/reorder`, { method: "POST", body: JSON.stringify({ card_ids: cardIds }) }),
+  // Persists a drag inside or into a column: card_ids is the desired order. movedId names the card
+  // dragged in from another column; the server ignores any other id that is no longer in the column.
+  reorderColumn: (columnId: string, cardIds: string[], movedId?: string) =>
+    req<{ status: string }>(`/api/columns/${columnId}/reorder`, { method: "POST", body: JSON.stringify({ card_ids: cardIds, moved_id: movedId ?? "" }) }),
   reorderColumns: (boardId: string, columnIds: string[]) =>
     req<{ status: string }>(`/api/boards/${boardId}/columns/reorder`, { method: "POST", body: JSON.stringify({ column_ids: columnIds }) }),
   deleteCard: (cardId: string) => req<{ status: string }>(`/api/cards/${cardId}`, { method: "DELETE" }),
@@ -54,8 +59,8 @@ export const kanbanApi = {
   automations: (boardId: string) => req<Automation[]>(`/api/boards/${boardId}/automations`),
   createAutomation: (boardId: string, a: { trigger_column_id: string; action: string; action_value: string }) => req<Automation>(`/api/boards/${boardId}/automations`, { method: "POST", body: JSON.stringify(a) }),
   deleteAutomation: (id: string) => req<{ status: string }>(`/api/automations/${id}`, { method: "DELETE" }),
-  // contact_id is optional on purpose: omitting keeps the contact linked; "" disconnects it.
-  updateCard: (cardId: string, c: Pick<Card, "title" | "description" | "label" | "due"> & { assignee_id?: string; contact_id?: string; priority?: string; start_date?: string; color?: string }) =>
+  // Partial update: an omitted field keeps the stored value; contact_id "" disconnects the contact.
+  updateCard: (cardId: string, c: CardPatch) =>
     req<Card>(`/api/cards/${cardId}`, { method: "PATCH", body: JSON.stringify(c) }),
   addCardAssignee: (cardId: string, userId: string) => req<{ status: string }>(`/api/cards/${cardId}/assignees`, { method: "POST", body: JSON.stringify({ user_id: userId }) }),
   removeCardAssignee: (cardId: string, userId: string) => req<{ status: string }>(`/api/cards/${cardId}/assignees/${userId}`, { method: "DELETE" }),
@@ -67,5 +72,7 @@ export const kanbanApi = {
     req<Column>(`/api/boards/${boardId}/columns`, { method: "POST", body: JSON.stringify({ name, color }) }),
   updateColumn: (columnId: string, name: string, color: string, wipLimit = 0) =>
     req<Column>(`/api/columns/${columnId}`, { method: "PATCH", body: JSON.stringify({ name, color, wip_limit: wipLimit }) }),
-  deleteColumn: (columnId: string) => req<{ status: string }>(`/api/columns/${columnId}`, { method: "DELETE" }),
+  // A column that still holds cards is only deleted with force (the server answers columns.not_empty otherwise).
+  deleteColumn: (columnId: string, force = false) =>
+    req<{ status: string }>(`/api/columns/${columnId}${force ? "?force=1" : ""}`, { method: "DELETE" }),
 };

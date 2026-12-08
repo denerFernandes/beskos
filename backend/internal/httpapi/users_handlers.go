@@ -36,7 +36,8 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := rbac.Role(req.Role)
-	if req.Login == "" || req.Password == "" || !rbac.IsAssignableRole(role) {
+	login, ok := normalizeLogin(req.Login)
+	if !ok || req.Password == "" || !rbac.IsAssignableRole(role) {
 		writeErr(w, http.StatusBadRequest, "users.invalid")
 		return
 	}
@@ -69,11 +70,16 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	if quota <= 0 {
 		quota = 5
 	}
-	email := req.Login + "@" + d.Domain
+	email := login + "@" + d.Domain
+	hash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "auth.password_hash_failed")
+		return
+	}
 
 	// Mailbox in Stalwart + the user (unified identity: a single record with mailbox, password, and role).
 	acctID, err := s.sw.CreateAccount(r.Context(), stalwart.AccountInput{
-		Login: req.Login, DomainID: strval(d.StalwartID), DisplayName: req.Name, Password: req.Password, QuotaBytes: quota << 30,
+		Login: login, DomainID: strval(d.StalwartID), DisplayName: req.Name, Password: req.Password, QuotaBytes: quota << 30,
 	})
 	if err != nil {
 		log.Printf("mailbox operation in Stalwart failed: %v", err)
@@ -84,16 +90,13 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "mailbox.stalwart_failed")
 		return
 	}
-	hash, err := auth.HashPassword(req.Password)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "auth.password_hash_failed")
-		return
-	}
 	pu, err := s.q.CreateMailUser(r.Context(), db.CreateMailUserParams{
 		TenantID: d.TenantID, Email: email, Name: req.Name, Role: req.Role,
 		StalwartAccountID: &acctID, QuotaBytes: quota << 30, PasswordHash: hash,
 	})
 	if err != nil {
+		log.Printf("users: creating %s failed after its Stalwart account: %v", email, err)
+		s.dropOrphanAccount(r.Context(), acctID)
 		writeErr(w, http.StatusConflict, "mailbox.already_exists")
 		return
 	}
@@ -155,6 +158,11 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 		// Someone else's password, now known to the administrator: they choose their own at next sign-in.
 		s.setMustChangePassword(r.Context(), mu.ID, mu.TenantID, true)
 	}
+	revokeErr := s.endSessionsAfterReset(r.Context(), mu, actor, sessionToken(r))
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{TenantID: pgtype.UUID{Bytes: actor.TenantID, Valid: true}, Actor: actor.Email, Action: "user.password_reset", Target: req.Email})
+	if revokeErr != nil {
+		writeErr(w, http.StatusInternalServerError, "users.sessions_revoke_failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }

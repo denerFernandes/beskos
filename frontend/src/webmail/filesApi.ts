@@ -63,6 +63,22 @@ export async function fetchText(id: string): Promise<string> {
 }
 export function inlineUrl(id: string): string { return mediaUrl(`/api/files/${id}/download?inline=1`); }
 
+export interface LinkOptions { expires_days?: number; password?: string; permission?: "view" | "edit"; allow_download?: boolean }
+
+// Builds the request for the public-link controls. Expiry and password are only sent when the owner
+// changed them (the server keeps omitted fields); a new link gets the default expiry.
+export function linkOptions(o: {
+  exists: boolean; expDays: number | null; defaultDays: number; pw: string; pwClear: boolean;
+  permission: "view" | "edit"; allowDownload: boolean;
+}): LinkOptions {
+  const out: LinkOptions = { permission: o.permission, allow_download: o.allowDownload };
+  if (!o.exists) out.expires_days = o.expDays ?? o.defaultDays;
+  else if (o.expDays !== null) out.expires_days = o.expDays;
+  if (o.pwClear) out.password = "";
+  else if (o.pw) out.password = o.pw;
+  return out;
+}
+
 export const filesApi = {
   files: (folderId?: string) => req<FilesListing>(`/api/files${folderId ? `?folder=${folderId}` : ""}`),
   // Global (recursive) search by name, across all folders -- not just the open one.
@@ -112,13 +128,16 @@ export const filesApi = {
   createFolder: (name: string, parentId?: string) => req<Folder>("/api/folders", { method: "POST", body: JSON.stringify({ name, parent_id: parentId ?? "" }) }),
   renameFolder: (id: string, name: string) => req<Folder>(`/api/folders/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   moveFolder: (id: string, parentId: string | null) => req<Folder>(`/api/folders/${id}/move`, { method: "POST", body: JSON.stringify({ parent_id: parentId ?? "" }) }),
-  deleteFolder: (id: string) => req<{ status: string }>(`/api/folders/${id}`, { method: "DELETE" }),
+  // Deletes the folder and its subfolders; the files inside go to the trash (trashed_files = how many).
+  deleteFolder: (id: string) => req<{ status: string; trashed_files: number }>(`/api/folders/${id}`, { method: "DELETE" }),
   shares: (id: string) => req<Share[]>(`/api/files/${id}/shares`),
   shareFile: (id: string, principal: string, level: string) =>
     req<Share & { external?: boolean; link?: string; emailed?: boolean }>(`/api/files/${id}/share`, { method: "POST", body: JSON.stringify({ principal, level }) }),
   removeShare: (fileId: string, shareId: string) => req<{ status: string }>(`/api/files/${fileId}/shares/${shareId}`, { method: "DELETE" }),
-  // Public download link (large attachments). Returns the token; the absolute URL is built client-side.
-  fileLink: (id: string, opts?: { expires_days?: number; password?: string; permission?: "view" | "edit"; allow_download?: boolean }) =>
+  // Public link: creates it, or reconfigures the existing one keeping its token. On an existing
+  // link every omitted field keeps its current value; password "" removes the password and
+  // expires_days 0 removes the expiry. Returns the token; the absolute URL is built client-side.
+  fileLink: (id: string, opts?: LinkOptions) =>
     req<FileLinkInfo>(`/api/files/${id}/link`, { method: "POST", body: JSON.stringify(opts ?? {}) }),
   getFileLink: (id: string) => req<FileLinkInfo>(`/api/files/${id}/link`),
   revokeFileLink: (id: string) => req<{ status: string }>(`/api/files/${id}/link`, { method: "DELETE" }),

@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MFAGate } from "./MFAGate";
 import { FirstPasswordGate } from "./FirstPasswordGate";
 import { useOverlayOpen } from "./overlay";
@@ -8,7 +8,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WebmailSession } from "./auth";
-import { backend, settingsApi } from "./backend";
+import { backend, settingsApi, type UserSettings } from "./backend";
+import { pruneBriefings } from "./briefingCache";
 import { useJmapPush } from "./useJmapPush";
 import { useDesktopNotifier } from "./useDesktopNotifier";
 import { onNotificationClick } from "./webpush";
@@ -51,7 +52,9 @@ const SEARCHABLE: View[] = ["mail", "chat", "kanban", "cal", "files", "docs", "c
 const VIEWS: View[] = ["today", "mail", "chat", "kanban", "cal", "files", "docs", "contacts", "meet", "notes", "wiki", "admin", "settings", "profile"];
 
 // A password an administrator chose has to be replaced before the app mounts (FirstPasswordGate).
-export function App({ session }: { session: WebmailSession }) {
+export function App({ session: base }: { session: WebmailSession }) {
+  // Sign-out also drops the cached Today briefing, so the next person on this browser never sees it.
+  const session = useMemo<WebmailSession>(() => ({ ...base, logout: () => { pruneBriefings(); base.logout(); } }), [base]);
   return <FirstPasswordGate email={session.email} onLogout={session.logout}><AppShell session={session} /></FirstPasswordGate>;
 }
 
@@ -101,7 +104,9 @@ function AppShell({ session }: { session: WebmailSession }) {
     // `onboarded`, `language` and `startView` with it. The visible symptom was an owner who changed
     // the theme and was shown the first-run wizard again on the next load. useSection() already
     // merges this way; this call was the one that did not.
-    settingsApi.patch({ general: { ...(settingsQ.data?.general ?? {}), theme: next } }).catch(() => {});
+    const general = { ...(settingsQ.data?.general ?? {}), theme: next as "light" | "dark" };
+    qc.setQueryData<UserSettings>(["settings"], { ...(settingsQ.data ?? {}), general });
+    settingsApi.patch({ general }).catch(() => {});
   };
 
   // General preferences coming from the server: once authenticated, the server takes over

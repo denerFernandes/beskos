@@ -397,7 +397,7 @@ UPDATE storage_folders SET parent_id = $3 WHERE id = $1 AND owner_user_id = $2 R
 DELETE FROM storage_folders WHERE id = $1 AND owner_user_id = $2;
 
 -- name: DeleteShare :exec
-DELETE FROM storage_shares WHERE id = $1 AND tenant_id = $2;
+DELETE FROM storage_shares WHERE id = $1 AND file_id = $2 AND tenant_id = $3;
 
 -- name: CountBlobRefs :one
 SELECT count(*) FROM storage_files WHERE tenant_id = $1 AND blob_key = $2;
@@ -538,15 +538,6 @@ UPDATE contacts SET avatar_file_id = $3 WHERE id = $1 AND owner_user_id = $2 RET
 -- name: DeleteContact :exec
 DELETE FROM contacts WHERE id = $1 AND owner_user_id = $2;
 
--- name: MergeReassignNotes :exec
-UPDATE crm_notes SET contact_id = sqlc.arg(keep) WHERE contact_id = sqlc.arg(merge) AND tenant_id = sqlc.arg(tenant);
-
--- name: MergeReassignGroups :exec
--- Moves the group memberships (avoids duplicating the contact_id+group_id PK via ON CONFLICT).
-INSERT INTO contact_group_members (contact_id, group_id)
-SELECT sqlc.arg(keep), m.group_id FROM contact_group_members m WHERE m.contact_id = sqlc.arg(merge)
-ON CONFLICT DO NOTHING;
-
 -- name: FindContactByEmail :one
 SELECT * FROM contacts WHERE tenant_id = $2 AND $1 <> '' AND lower(email) = lower($1) LIMIT 1;
 
@@ -612,9 +603,6 @@ DELETE FROM contact_group_members WHERE contact_id = $1;
 SELECT c.name, c.email FROM contact_group_members m
 JOIN contacts c ON c.id = m.contact_id
 WHERE m.group_id = $1 AND c.owner_user_id = $2 AND c.email <> '' ORDER BY c.name;
-
--- name: AddContactToGroup :exec
-INSERT INTO contact_group_members (contact_id, group_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 
 -- name: ListContactMemberships :many
 SELECT m.contact_id, m.group_id FROM contact_group_members m
@@ -808,9 +796,6 @@ SELECT * FROM contact_groups WHERE id = $1 AND owner_user_id = $2;
 -- Who has already commented on this card — they are the ones interested in the conversation.
 SELECT DISTINCT author_id FROM card_comments WHERE card_id = $1 AND tenant_id = $2;
 
--- name: DetachFile :exec
-DELETE FROM card_attachments WHERE id = $1 AND tenant_id = $2;
-
 -- name: ListGifs :many
 SELECT g.id, g.file_id, g.created_at,
        COALESCE(NULLIF(g.name, ''), f.name) AS name, f.size AS size
@@ -867,16 +852,16 @@ DELETE FROM file_links WHERE file_id = $1 AND tenant_id = $2;
 
 -- name: GetFileByLinkToken :one
 -- Resolves the public token → file (+ the link's password hash). No tenant/owner filter: the token
--- IS the authorization. But the link must still be within its validity (expires_at in the future or NULL).
+-- IS the authorization. The link must still be valid (expires_at in the future or NULL); a trashed file does not resolve.
 SELECT f.*, l.password_hash, l.permission, l.allow_download FROM file_links l JOIN storage_files f ON f.id = l.file_id
-WHERE l.token = $1 AND (l.expires_at IS NULL OR l.expires_at > now());
+WHERE l.token = $1 AND (l.expires_at IS NULL OR l.expires_at > now()) AND f.deleted_at IS NULL;
 
 -- name: ListFilesSharedWithMe :many
 -- Files another person in the tenant shared with me (principal = my email). DISTINCT because
 -- the same person may have shared the file more than once.
 SELECT DISTINCT f.* FROM storage_shares sh
 JOIN storage_files f ON f.id = sh.file_id
-WHERE sh.tenant_id = $1 AND sh.principal = $2
+WHERE sh.tenant_id = $1 AND sh.principal = $2 AND f.deleted_at IS NULL
 ORDER BY f.created_at DESC;
 
 -- name: GetFileIfSharedWithMe :one
@@ -958,9 +943,6 @@ UPDATE mail_users SET mail_seen_at = $2 WHERE id = $1;
 
 -- name: AddEventInvite :exec
 INSERT INTO event_invites (event_id, tenant_id, user_id) VALUES ($1, $2, $3) ON CONFLICT (event_id, user_id) DO NOTHING;
-
--- name: ClearEventInvites :exec
-DELETE FROM event_invites WHERE event_id = $1;
 
 -- name: ListEventInviteesForEvents :many
 -- Guests for multiple events in a single round trip, used to render avatars on calendar event cards.

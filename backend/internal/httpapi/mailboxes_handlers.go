@@ -75,7 +75,7 @@ func (s *Server) handleResetMailboxPassword(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := s.sw.SetAccountPassword(r.Context(), *mu.StalwartAccountID, req.Password); err != nil {
-		log.Printf("creating the mailbox in Stalwart failed: %v", err)
+		log.Printf("setting the mailbox password in Stalwart failed: %v", err)
 		if errors.Is(err, stalwart.ErrWeakPassword) {
 			writeErr(w, http.StatusBadRequest, "mailbox.password_weak")
 			return
@@ -87,9 +87,14 @@ func (s *Server) handleResetMailboxPassword(w http.ResponseWriter, r *http.Reque
 	if mu.ID != u.ID {
 		s.setMustChangePassword(r.Context(), mu.ID, mu.TenantID, true)
 	}
+	revokeErr := s.endSessionsAfterReset(r.Context(), mu, u, sessionToken(r))
 	_ = s.q.InsertAudit(r.Context(), db.InsertAuditParams{
 		TenantID: pgtype.UUID{Bytes: u.TenantID, Valid: true}, Actor: u.Email,
 		Action: "mailbox.password_reset", Target: mu.Email,
 	})
+	if revokeErr != nil {
+		writeErr(w, http.StatusInternalServerError, "users.sessions_revoke_failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }

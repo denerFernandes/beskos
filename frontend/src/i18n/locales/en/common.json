@@ -507,7 +507,14 @@
       "sharedChat": "Shared in chat.",
       "shareFailed": "Could not share.",
       "shareBoard": "Share board",
-      "boardGrantsHint": "Who can see and edit this board. Anyone with a card assigned here gets editor access automatically."
+      "boardGrantsHint": "Who can see and edit this board. Anyone with a card assigned here gets editor access automatically.",
+      "deleteBoardConfirm_one": "Delete the board {{name}} with its columns, its {{count}} task and any archived tasks? This action cannot be undone.",
+      "deleteBoardConfirm_other": "Delete the board {{name}} with its columns, its {{count}} tasks and any archived tasks? This action cannot be undone.",
+      "deleteBoardConfirmEmpty": "Delete the board {{name}} with its columns and any archived tasks? This action cannot be undone.",
+      "deleteColumnConfirm_one": "Delete the column {{name}}, the {{count}} task in it and any archived tasks in it? This action cannot be undone.",
+      "deleteColumnConfirm_other": "Delete the column {{name}}, the {{count}} tasks in it and any archived tasks in it? This action cannot be undone.",
+      "deleteColumnConfirmEmpty": "Delete the column {{name}}? Archived tasks in this column are deleted as well. This action cannot be undone.",
+      "deleteCardConfirm": "Delete the task {{key}} with its comments, checklist and history? This action cannot be undone."
     },
     "calendar": {
       "newEvent": "New event",
@@ -1337,7 +1344,14 @@
     "chat.too_long": "The text exceeds the maximum length allowed.",
     "chat.invalid_parent": "The reply refers to a message that is not available in this channel.",
     "chat.file_forbidden": "The file cannot be shared because it is not accessible to the sender.",
-    "chat.name_taken": "A channel with this name already exists in the organization."
+    "chat.name_taken": "A channel with this name already exists in the organization.",
+    "users.sessions_revoke_failed": "The password was changed, but the existing sessions could not be ended. Reset the password again.",
+    "contacts.merge_kind_mismatch": "Only contacts of the same type can be merged.",
+    "columns.not_empty": "The column still contains tasks. Confirm the deletion of the column together with its tasks.",
+    "meet.removed": "A host removed this account from the meeting. It can be joined again after the meeting ends.",
+    "meet.cannot_kick_owner": "The meeting owner cannot be removed from the meeting.",
+    "meet.recording_active": "A recording is already in progress in this meeting.",
+    "notes.conflict": "The note was changed by another person."
   },
   "members": {
     "title": "Members",
@@ -1355,7 +1369,8 @@
     },
     "removed": "Member removed",
     "inviteSent": "Invite sent",
-    "inviteLinkHint": "Share this link with the invited person:"
+    "inviteLinkHint": "Share this link with the invited person:",
+    "removeConfirm": "Remove {{email}} from the organization? This action cannot be undone."
   },
   "mfa": {
     "title": "Two-factor authentication",
@@ -1569,7 +1584,10 @@
     "newPassword": "New password",
     "firstSignInNote": "The person will be asked to choose a new password at the next sign-in.",
     "noMailbox": "No mailbox",
-    "billingNote": "This user is added to the subscription: {{price}}/month, prorated for the remaining days of the current period on the next invoice."
+    "billingNote": "This user is added to the subscription: {{price}}/month, prorated for the remaining days of the current period on the next invoice.",
+    "loadFailed": "The user list could not be loaded.",
+    "loadPartial": "Part of the user list could not be loaded. The list may be incomplete.",
+    "groupsLoadFailed": "The groups of this user could not be loaded."
   },
   "membersSection": {
     "desc": "Who administers the panel and their permissions (RBAC).",
@@ -1630,7 +1648,10 @@
     "sharePeople": "People",
     "shareSaved": "Sharing saved",
     "notOwner": "Read-only",
-    "notOwnerHint": "You see this contact because one of its groups was shared with you. Only the owner can edit."
+    "notOwnerHint": "You see this contact because one of its groups was shared with you. Only the owner can edit.",
+    "deleteConfirm": "Delete {{name}}? The contact and all of its notes are removed permanently.",
+    "deleteGroupConfirm": "Delete the group {{name}}? The contacts in it are kept; the group and its sharing are removed.",
+    "sharesLoadFailed": "The current sharing of this group could not be loaded. Saving is unavailable until it loads."
   },
   "files": {
     "title": "Files",
@@ -2072,7 +2093,15 @@
     "booked": "Booked",
     "timeoff": "Time off",
     "kind_dayoff": "Day off",
-    "kind_vacation": "Vacation"
+    "kind_vacation": "Vacation",
+    "listEmpty": "No events in this period",
+    "copySuffix": "(copy)",
+    "duplicated": "Event duplicated",
+    "restored": "Event restored",
+    "editSeries": "Edit series",
+    "deleteSeries": "Delete series",
+    "seriesNote": "Changes apply to every occurrence of this recurring event.",
+    "loadFailedNoSave": "The event details could not be loaded. Saving is disabled until the page is reloaded."
   },
   "chat": {
     "youSuffix": " (you)",
@@ -2507,7 +2536,8 @@
     "noContact": "None",
     "stOfTotal": "of {{n}}",
     "searchContact": "Search contact…",
-    "linkContact": "Linked contact"
+    "linkContact": "Linked contact",
+    "mergeConfirm": "Merge {{dup}} into {{keep}}? {{dup}} is deleted. Its e-mail addresses, phone numbers, tags, groups, notes and tasks move to {{keep}}; where both have a name, title or company, those of {{keep}} are kept."
   },
   "comments": {
     "title": "Comments",
@@ -2879,7 +2909,10 @@
       "notFound": "This wiki is not available.",
       "readonly": "Read-only · shared publicly",
       "pickPage": "Select a page to read.",
-      "imagesWarn": "Note: images and files embedded in pages use public Drive links — anyone with the link can open them, even while the wiki itself is private."
+      "imagesWarn": "Note: images and files embedded in pages use public Drive links — anyone with the link can open them, even while the wiki itself is private.",
+      "disable": "Turn off",
+      "disableConfirm": "Turning off public access makes the current link stop working.",
+      "regenerateConfirm": "A new link replaces the current one, which stops working."
     },
     "ai": {
       "group": "AI",
@@ -2954,7 +2987,12 @@
     "updatedAt": "Updated {{date}}",
     "editing": "Editing",
     "aiWrotePage": "The assistant wrote in the wiki: {{title}}",
-    "open": "Open"
+    "open": "Open",
+    "unsaved": {
+      "question": "This page has unsaved changes. Leaving discards them.",
+      "discard": "Discard changes"
+    },
+    "commentDeleteConfirm": "This comment will be deleted permanently."
   },
   "drivePicker": {
     "title": "Choose from Drive",
@@ -3117,7 +3155,8 @@
       "org.announcements": "Internal announcements",
       "assistant.manage": "Assistant agents and governance",
       "wiki.manage": "Knowledge base home"
-    }
+    },
+    "loadFailed": "The permissions of this member could not be loaded."
   },
   "aliases": {
     "title": "Email aliases",
@@ -3257,7 +3296,8 @@
   },
   "firstPassword": {
     "title": "Set a new password",
-    "desc": "The current password for {{email}} was set by an administrator. Set a new password to continue."
+    "desc": "The current password for {{email}} was set by an administrator. Set a new password to continue.",
+    "current": "Temporary password"
   },
   "notes": {
     "new": "New note",
@@ -3273,7 +3313,18 @@
     "delete": "Delete",
     "deleteConfirm": "Delete this note?",
     "toChat": "Share in chat",
-    "sentToChat": "Note shared in chat."
+    "sentToChat": "Note shared in chat.",
+    "loadFailed": "The notes could not be loaded.",
+    "noteLoadFailed": "This note could not be loaded.",
+    "notFound": "This note does not exist or is not shared with this account.",
+    "readOnly": "This note is shared with read access. It cannot be edited here.",
+    "unsaved": "Not saved",
+    "retrySave": "Save again",
+    "conflict": "Another person changed this note. The latest changes here are not saved.",
+    "loadLatest": "Load the latest version",
+    "keepMine": "Keep this version",
+    "richInPanel": "This note contains formatting that the meeting panel cannot edit. It can be edited in Notes.",
+    "openInNotes": "Open in Notes"
   },
   "accountBanner": {
     "domainUnpublished": "The domain {{domain}} is not published in DNS yet. Until it is, no mail arrives and sending is blocked.",
@@ -3391,5 +3442,17 @@
     "hint": "Stored on this device. It can be changed from the sign-in screen.",
     "unreachable": "No Beskos instance answered at that address. Check the address and that the instance is running.",
     "change": "Connected to {{server}} — change"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Delete the folder \"{{name}}\"? Its subfolders are removed and its files are moved to the trash.",
+    "folderDeleteAction": "Delete folder",
+    "folderDeleted_one": "Folder deleted. {{count}} file was moved to the trash.",
+    "folderDeleted_other": "Folder deleted. {{count}} files were moved to the trash.",
+    "purgeConfirm": "Permanently delete \"{{name}}\"? This action cannot be undone.",
+    "emptyTrashConfirm_one": "Permanently delete {{count}} file in the trash? This action cannot be undone.",
+    "emptyTrashConfirm_other": "Permanently delete {{count}} files in the trash? This action cannot be undone.",
+    "linkExpiryCurrent": "Current: until {{date}}",
+    "linkRemovePassword": "Remove password",
+    "linkPasswordWillClear": "The password is removed when the changes are applied"
   }
 }

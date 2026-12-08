@@ -2,20 +2,26 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { renderRich } from "./richtext";
 import { MdEditor } from "./MdEditor";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { backend, contactsApi, colleaguesApi, checklistApi, cardActivityApi, cardAttachmentsApi, type Card, type Column, type Label as LabelType } from "./backend";
-import { triggerDownload } from "../apiBase";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { backend, contactsApi, colleaguesApi, type Card, type Column } from "./backend";
+import { changedCardFields } from "./kanbanEdits";
 import { TaskComments } from "./TaskComments";
+import { TaskChecklist } from "./TaskChecklist";
+import { TaskAttachments } from "./TaskAttachments";
+import { TaskActivityLog } from "./TaskActivityLog";
+import { AssigneePicker, SearchAddPicker, LabelPicker, ContactPicker } from "./TaskPickers";
+import { InlineConfirm } from "./InlineConfirm";
 import { api } from "../api";
 import { toast, toastAction } from "./toast";
 import { Spinner } from "./Spinner";
 import { publicUrl } from "../apiBase";
 import { hueFor, initials } from "./util";
-import { IcTrash, IcX, IcSparkle, IcPencil, IcLink, IcChevron, IcPaperclip, IcDownload, IcArchive, IcShare, IcPlus } from "../panel/icons";
+import { IcTrash, IcX, IcSparkle, IcPencil, IcLink, IcArchive, IcShare } from "../panel/icons";
 import { useDisabledApps } from "./AdminView";
 import { ShareCardChatDrawer } from "./ShareCardChatDrawer";
 
-const COLORS = ["#B4785F", "#3B6FB0", "#8257C7", "#B44D3A", "#2E7D5B", "#C0692F", "#C9871F"];
+export { TASK_COLORS } from "./TaskPickers";
+
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 
 // Create/edit task (card) modal. Assignee via contact autocomplete; label with color;
@@ -62,6 +68,19 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
   const [col, setCol] = useState(card?.column_id ?? columnId ?? columns[0]?.id ?? "");
   const [contactId, setContactId] = useState(card?.contact_id ?? "");
   const [color, setColor] = useState(card?.color ?? "");
+  // The card as it was when editing started: saving sends only the fields changed since then, so a
+  // colleague's concurrent edit of another field is kept.
+  const [base, setBase] = useState<Card | null>(card ?? null);
+  const [confirmDel, setConfirmDel] = useState(false);
+  // While reading, the form follows the latest card from the board (realtime refresh).
+  useEffect(() => {
+    if (editing || !card) return;
+    setTitle(card.title); setDescription(card.description); setLabel(card.label);
+    setAssigneeId(card.assignee_id ?? ""); setDue(card.due); setStartDate(card.start_date ?? "");
+    setPriority(card.priority || "normal"); setCol(card.column_id); setContactId(card.contact_id ?? "");
+    setColor(card.color ?? "");
+  }, [card, editing]);
+  const startEdit = () => { setBase(card ?? null); setEditing(true); };
   const [shareChat, setShareChat] = useState(false);
   const [idea, setIdea] = useState("");
 
@@ -84,8 +103,9 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
     mutationFn: async () => {
       const fields = { title: title.trim(), description, label, due, start_date: startDate, priority, assignee_id: assigneeId, contact_id: contactId, color };
       if (card) {
-        await backend.updateCard(card.id, fields);
-        if (col !== card.column_id) await backend.moveCard(card.id, col, card.position);
+        const patch = changedCardFields(fields, base ?? card);
+        if (Object.keys(patch).length > 0) await backend.updateCard(card.id, patch);
+        if (col !== (base ?? card).column_id) await backend.moveCard(card.id, col, card.position);
       } else {
         await backend.createCard(boardId, { column_id: col, ...fields });
       }
@@ -98,6 +118,7 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
     mutationFn: () => backend.deleteCard(card!.id),
     onSuccess: () => { toast(t("webmail.kanban.deleted")); onSaved(); },
     onError: (e) => toast((e as Error).message),
+    onSettled: () => setConfirmDel(false),
   });
   // Archiving removes it from the board without deleting; the "undo" toast restores it by id.
   const archive = useMutation({
@@ -131,7 +152,7 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
           <div className="grow" />
           {card && chatOn && <button className="ib" title={t("webmail.kanban.shareChat")} onClick={() => setShareChat(true)}><IcShare size={15} /></button>}
           {card && <button className="ib" title={t("webmail.kanban.copyLink")} onClick={copyLink}><IcLink size={15} /></button>}
-          {card && !editing && <button className="ib" title={t("webmail.kanban.editTask")} onClick={() => setEditing(true)}><IcPencil size={15} /></button>}
+          {card && !editing && <button className="ib" title={t("webmail.kanban.editTask")} onClick={startEdit}><IcPencil size={15} /></button>}
           <button className="ib" title={t("common.close")} onClick={onClose}><IcX size={15} /></button>
         </header>
 
@@ -232,15 +253,20 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
                     </div>
                   </div>
                 )}
-                {card && <Checklist cardId={card.id} />}
-                {card && <Attachments cardId={card.id} />}
-                {card && <CardActivityLog cardId={card.id} columns={columns} locale={i18n.language} />}
+                {card && <TaskChecklist cardId={card.id} />}
+                {card && <TaskAttachments cardId={card.id} />}
+                {card && <TaskActivityLog cardId={card.id} columns={columns} locale={i18n.language} />}
               </div>
             )}
 
             <footer>
-              {card && editing && <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={14} /> {t("webmail.kanban.delete")}</button>}
-              {card && editing && <button className="chipbtn" onClick={() => archive.mutate()}><IcArchive size={14} /> {t("webmail.kanban.archive")}</button>}
+              {card && editing && confirmDel && (
+                <InlineConfirm question={t("webmail.kanban.deleteCardConfirm", { key: card.card_key ?? card.title })}
+                  actionLabel={t("common.delete")} busy={del.isPending}
+                  onConfirm={() => del.mutate()} onCancel={() => setConfirmDel(false)} />
+              )}
+              {card && editing && !confirmDel && <button className="mc-cancel" onClick={() => setConfirmDel(true)}><IcTrash size={14} /> {t("webmail.kanban.delete")}</button>}
+              {card && editing && !confirmDel && <button className="chipbtn" onClick={() => archive.mutate()}><IcArchive size={14} /> {t("webmail.kanban.archive")}</button>}
               <div className="grow" />
               {editing ? (
                 <>
@@ -265,285 +291,4 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (<><dt>{label}</dt><dd>{children}</dd></>);
-}
-
-// Card attachments: links files from Files (search by name) and downloads/removes. Download is tenant-scoped.
-function Attachments({ cardId }: { cardId: string }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [q, setQ] = useState("");
-  const list = useQuery({ queryKey: ["card-attachments", cardId], queryFn: () => cardAttachmentsApi.list(cardId), retry: false });
-  const search = useQuery({ queryKey: ["files-search", q], queryFn: () => backend.searchFiles(q), enabled: q.trim().length > 0, retry: false });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["card-attachments", cardId] });
-  const attach = useMutation({ mutationFn: (fileId: string) => cardAttachmentsApi.attach(cardId, fileId), onSuccess: () => { setQ(""); refresh(); }, onError: (e) => toast((e as Error).message) });
-  const detach = useMutation({ mutationFn: (attId: string) => cardAttachmentsApi.detach(cardId, attId), onSuccess: refresh });
-  const fmtSize = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-  const attached = new Set((list.data ?? []).map((a) => a.file_id));
-  const hits = (search.data?.files ?? []).filter((f) => !attached.has(f.id)).slice(0, 5);
-  return (
-    <div className="tk-att">
-      <div className="tk-check-h"><span>{t("webmail.kanban.attachments")}</span></div>
-      {(list.data ?? []).map((a) => (
-        <div className="tk-att-item" key={a.id}>
-          <span className="ic"><IcPaperclip size={14} /></span>
-          <span className="grow nm">{a.name}</span>
-          <span className="sz">{fmtSize(a.size)}</span>
-          <button className="ib" title={t("files.download")} onClick={() => triggerDownload(cardAttachmentsApi.downloadUrl(cardId, a.id), a.name)}><IcDownload size={14} /></button>
-          <button className="ib" title={t("contacts.remove")} onClick={() => detach.mutate(a.id)}><IcX size={13} /></button>
-        </div>
-      ))}
-      <div className="tk-att-add">
-        <input value={q} placeholder={t("webmail.kanban.attachSearch")} onChange={(e) => setQ(e.target.value)} />
-        {hits.length > 0 && (
-          <div className="tk-att-sugg">
-            {hits.map((f) => (
-              <button key={f.id} type="button" onMouseDown={(e) => { e.preventDefault(); attach.mutate(f.id); }}>
-                <IcPaperclip size={13} /> {f.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// Card history/activity: who created/moved/edited it and when. Read-only, most recent first.
-function CardActivityLog({ cardId, columns, locale }: { cardId: string; columns: Column[]; locale: string }) {
-  const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["card-activity", cardId], queryFn: () => cardActivityApi.list(cardId), retry: false });
-  const items = q.data ?? [];
-  if (items.length === 0) return null;
-  const colName = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
-  const describe = (kind: string, detail: string) => {
-    if (kind === "moved") return t("webmail.kanban.actMoved", { column: colName(detail) });
-    if (kind === "created") return t("webmail.kanban.actCreated");
-    if (kind === "attached") return t("webmail.kanban.actAttached");
-    return t("webmail.kanban.actUpdated");
-  };
-  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
-  return (
-    <div className="tk-activity">
-      <div className="tk-check-h"><span>{t("webmail.kanban.activity")}</span></div>
-      {items.map((a) => (
-        <div className="tk-act-item" key={a.id}>
-          <span className="tk-act-who">{a.actor_name || "—"}</span> {describe(a.kind, a.detail)}
-          <span className="tk-act-when">{when(a.created_at)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Card checklist/subtasks: checkable items with a "2/5" progress bar.
-function Checklist({ cardId }: { cardId: string }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [text, setText] = useState("");
-  const q = useQuery({ queryKey: ["checklist", cardId], queryFn: () => checklistApi.list(cardId), retry: false });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["checklist", cardId] });
-  const add = useMutation({ mutationFn: () => checklistApi.add(cardId, text.trim()), onSuccess: () => { setText(""); refresh(); }, onError: (e) => toast((e as Error).message) });
-  const toggle = useMutation({ mutationFn: (i: { id: string; done: boolean }) => checklistApi.toggle(cardId, i.id, i.done), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (id: string) => checklistApi.remove(cardId, id), onSuccess: refresh });
-  const items = q.data ?? [];
-  const done = items.filter((i) => i.done).length;
-  return (
-    <div className="tk-check">
-      <div className="tk-check-h">
-        <span>{t("webmail.kanban.checklist")}</span>
-        {items.length > 0 && <span className="tk-check-count">{done}/{items.length}</span>}
-      </div>
-      {items.length > 0 && (
-        <div className="tk-check-bar"><span style={{ width: `${Math.round((done / items.length) * 100)}%` }} /></div>
-      )}
-      {items.map((i) => (
-        <div className={"tk-check-item" + (i.done ? " done" : "")} key={i.id}>
-          <label>
-            <input type="checkbox" checked={i.done} onChange={(e) => toggle.mutate({ id: i.id, done: e.target.checked })} />
-            <span>{i.text}</span>
-          </label>
-          <button className="ib" title={t("contacts.remove")} onClick={() => remove.mutate(i.id)}><IcX size={13} /></button>
-        </div>
-      ))}
-      <div className="tk-check-add">
-        <input value={text} placeholder={t("webmail.kanban.checklistAdd")} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) add.mutate(); }} />
-        <button className="chipbtn" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}>{t("webmail.kanban.add")}</button>
-      </div>
-    </div>
-  );
-}
-
-// Assignee picker: search + avatar (initials) + name/email, like the one used to add
-// chat members. Includes "Assign to me". Picks a PERSON (colleague) so they can be notified.
-function AssigneePicker({ value, onChange, meId }: { value: string; onChange: (v: string) => void; meId?: string }) {
-  const { t } = useTranslation();
-  const people = useQuery({ queryKey: ["colleagues"], queryFn: () => colleaguesApi.list(), retry: false });
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const list = people.data ?? [];
-  const selected = list.find((p) => p.id === value);
-  const term = q.trim().toLowerCase();
-  const filtered = (term ? list.filter((p) => (p.name || "").toLowerCase().includes(term) || p.email.toLowerCase().includes(term)) : list).slice(0, 8);
-  const pick = (id: string) => { onChange(id); setOpen(false); setQ(""); };
-
-  return (
-    <label className="assignee-lbl">{t("webmail.kanban.assignee")}
-      <div className="assignee-picker">
-        <button type="button" className="assignee-current" onClick={() => setOpen((v) => !v)}>
-          {selected
-            ? <><span className="av" style={{ background: hueFor(selected.email) }}>{initials(selected.name || selected.email)}</span><span className="ap-nm">{selected.name || selected.email}</span></>
-            : <span className="muted">{t("webmail.kanban.noAssignee")}</span>}
-          <span className="grow" /><IcChevron size={15} />
-        </button>
-        {open && (
-          <div className="assignee-menu">
-            <input className="assignee-search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("webmail.kanban.searchPeople")} />
-            {meId && list.some((p) => p.id === meId) && <button type="button" className="assignee-me" onClick={() => pick(meId)}>{t("webmail.kanban.assignToMe")}</button>}
-            <div className="assignee-list">
-              {value && <button type="button" className="ap-row" onClick={() => pick("")}><span className="av none">—</span><span className="nm">{t("webmail.kanban.noAssignee")}</span></button>}
-              {filtered.map((p) => (
-                <button type="button" key={p.id} className={"ap-row" + (p.id === value ? " on" : "")} onClick={() => pick(p.id)}>
-                  <span className="av" style={{ background: hueFor(p.email) }}>{initials(p.name || p.email)}</span>
-                  <span className="nm">{p.name || p.email}{p.id === meId && <em> ({t("webmail.kanban.you")})</em>}</span>
-                  <span className="em">{p.email}</span>
-                </button>
-              ))}
-              {filtered.length === 0 && <div className="empty" style={{ padding: 14 }}>{t("webmail.kanban.noPeople")}</div>}
-            </div>
-          </div>
-        )}
-      </div>
-    </label>
-  );
-}
-
-// "+ Add" picker with SEARCH — reuses the AssigneePicker look (input + list with avatar/
-// subtitle). Used to add assignees (colleagues) and dependencies (issues), where there can be
-// many and the native <select> doesn't scale. Closes on pick.
-type AddOption = { id: string; title: string; subtitle?: string; hueKey?: string; avatar?: boolean };
-function SearchAddPicker({ triggerLabel, searchPlaceholder, emptyLabel, options, onPick }: {
-  triggerLabel: string; searchPlaceholder: string; emptyLabel: string; options: AddOption[]; onPick: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const term = q.trim().toLowerCase();
-  const filtered = (term ? options.filter((o) => o.title.toLowerCase().includes(term) || (o.subtitle || "").toLowerCase().includes(term)) : options).slice(0, 20);
-  const pick = (id: string) => { onPick(id); setOpen(false); setQ(""); };
-  return (
-    <div className="assignee-picker tk-addpick">
-      <button type="button" className="tk-add-trigger" onClick={() => setOpen((v) => !v)}>
-        {triggerLabel}<IcChevron size={14} />
-      </button>
-      {open && (
-        <div className="assignee-menu">
-          <input className="assignee-search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} />
-          <div className="assignee-list">
-            {filtered.map((o) => (
-              <button type="button" key={o.id} className="ap-row" onClick={() => pick(o.id)}>
-                {o.avatar && <span className="av" style={{ background: hueFor(o.hueKey || o.title) }}>{initials(o.title)}</span>}
-                <span className="nm">{o.title}</span>
-                {o.subtitle && <span className="em">{o.subtitle}</span>}
-              </button>
-            ))}
-            {filtered.length === 0 && <div className="empty" style={{ padding: 14 }}>{emptyLabel}</div>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export { COLORS as TASK_COLORS };
-
-// Card label linked to the tenant's catalog: pick an existing one (with color) or create a new one.
-function LabelPicker({ value, onChange, labels }: { value: string; onChange: (v: string) => void; labels: LabelType[] }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [color, setColor] = useState(COLORS[0]);
-  const create = useMutation({
-    mutationFn: () => backend.createLabel(name.trim(), color),
-    onSuccess: (l) => { qc.invalidateQueries({ queryKey: ["labels"] }); onChange(l.name); setCreating(false); setName(""); },
-    onError: (e) => toast((e as Error).message),
-  });
-  const cur = labels.find((l) => l.name === value);
-  return (
-    <label>{t("webmail.kanban.label")}
-      {creating ? (
-        <div className="lbl-new">
-          <input autoFocus value={name} placeholder={t("webmail.kanban.labelName")} onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create.mutate(); if (e.key === "Escape") setCreating(false); }} />
-          <div className="lbl-colors">
-            {COLORS.map((c) => <button type="button" key={c} className={"ev-color" + (color === c ? " on" : "")} style={{ background: c }} onClick={() => setColor(c)} />)}
-          </div>
-          <button type="button" className="chipbtn" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>{t("webmail.kanban.add")}</button>
-          <button type="button" className="chipbtn" onClick={() => setCreating(false)}>{t("common.cancel")}</button>
-        </div>
-      ) : (
-        <SearchSelect value={value} onChange={onChange}
-          placeholder={t("webmail.kanban.noLabel")} searchPlaceholder={t("webmail.kanban.searchLabel")} emptyLabel={t("webmail.kanban.noLabel")}
-          options={[
-            // current label outside the catalog (legacy text): stays selectable
-            ...(value && !cur ? [{ id: value, label: value }] : []),
-            ...labels.map((l) => ({ id: l.name, label: l.name, dot: l.color })),
-          ]}
-          footer={<button type="button" className="ap-row" onClick={() => setCreating(true)}><IcPlus size={13} /> <span className="nm">{t("webmail.kanban.newLabel")}</span></button>} />
-      )}
-    </label>
-  );
-}
-
-// Single-value picker with SEARCH (reuses the AssigneePicker look). For fields that can have
-// many options (contacts, labels), where the native <select> doesn't scale. `footer` allows extra
-// actions in the list (e.g. "+ new label").
-type SelOption = { id: string; label: string; sub?: string; dot?: string };
-function SearchSelect({ value, options, onChange, placeholder, searchPlaceholder, emptyLabel, footer }: {
-  value: string; options: SelOption[]; onChange: (id: string) => void;
-  placeholder: string; searchPlaceholder: string; emptyLabel?: string; footer?: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const cur = options.find((o) => o.id === value);
-  const term = q.trim().toLowerCase();
-  const filtered = (term ? options.filter((o) => o.label.toLowerCase().includes(term) || (o.sub || "").toLowerCase().includes(term)) : options).slice(0, 30);
-  const pick = (id: string) => { onChange(id); setOpen(false); setQ(""); };
-  return (
-    <div className="assignee-picker">
-      <button type="button" className="assignee-current" onClick={() => setOpen((v) => !v)}>
-        {cur ? <>{cur.dot && <span className="lbl-dot" style={{ background: cur.dot }} />}<span className="ap-nm">{cur.label}</span></> : <span className="muted">{placeholder}</span>}
-        <span className="grow" /><IcChevron size={15} />
-      </button>
-      {open && (
-        <div className="assignee-menu">
-          <input className="assignee-search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} />
-          <div className="assignee-list">
-            {value && <button type="button" className="ap-row" onClick={() => pick("")}><span className="nm">{placeholder}</span></button>}
-            {filtered.map((o) => (
-              <button type="button" key={o.id} className={"ap-row" + (o.id === value ? " on" : "")} onClick={() => pick(o.id)}>
-                {o.dot && <span className="lbl-dot" style={{ background: o.dot }} />}
-                <span className="nm">{o.label}</span>{o.sub && <span className="em">{o.sub}</span>}
-              </button>
-            ))}
-            {filtered.length === 0 && <div className="empty" style={{ padding: 14 }}>{emptyLabel}</div>}
-            {footer}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Links the task to a contact — SEARCH (there can be thousands). The backend revalidates (only visible contacts).
-function ContactPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["contacts"], queryFn: () => contactsApi.list(), retry: false });
-  return (
-    <label>{t("crm.linkContact")}
-      <SearchSelect value={value} onChange={onChange}
-        placeholder={t("crm.noContact")} searchPlaceholder={t("crm.searchContact")} emptyLabel={t("crm.noContact")}
-        options={(q.data ?? []).map((c) => ({ id: c.id, label: c.name, sub: c.email ?? undefined }))} />
-    </label>
-  );
 }

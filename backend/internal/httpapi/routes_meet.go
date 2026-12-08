@@ -30,9 +30,6 @@ func (s *Server) routesMeet(r chi.Router) {
 	r.Get("/meet/meetings/{id}/breakouts/{bid}/token", s.handleBreakoutToken)    // join a breakout
 	r.Post("/meet/meetings/{id}/notes/email", s.handleSendMeetNotes)
 	r.Patch("/meet/meetings/{id}/access", s.handleUpdateMeetAccess)
-	// Meeting notes (turned into Kanban tasks via AI).
-	r.Get("/meet/meetings/{id}/notes", s.handleGetMeetNotes)
-	r.Put("/meet/meetings/{id}/notes", s.handleSaveMeetNotes)
 
 	// Recording (LiveKit Egress → MinIO). Optional.
 	r.Post("/meet/record/start", s.handleStartRecording)

@@ -507,7 +507,14 @@
       "sharedChat": "Delat i chatten.",
       "shareFailed": "Det gick inte att dela.",
       "shareBoard": "Dela tavla",
-      "boardGrantsHint": "Vem som kan se och redigera tavlan. Den som har ett kort tilldelat här får automatiskt redigeringsbehörighet."
+      "boardGrantsHint": "Vem som kan se och redigera tavlan. Den som har ett kort tilldelat här får automatiskt redigeringsbehörighet.",
+      "deleteBoardConfirm_one": "Ta bort tavlan {{name}} med dess kolumner, {{count}} uppgift och eventuella arkiverade uppgifter? Åtgärden kan inte ångras.",
+      "deleteBoardConfirm_other": "Ta bort tavlan {{name}} med dess kolumner, {{count}} uppgifter och eventuella arkiverade uppgifter? Åtgärden kan inte ångras.",
+      "deleteBoardConfirmEmpty": "Ta bort tavlan {{name}} med dess kolumner och eventuella arkiverade uppgifter? Åtgärden kan inte ångras.",
+      "deleteColumnConfirm_one": "Ta bort kolumnen {{name}}, {{count}} uppgift i den och eventuella arkiverade uppgifter i den? Åtgärden kan inte ångras.",
+      "deleteColumnConfirm_other": "Ta bort kolumnen {{name}}, {{count}} uppgifter i den och eventuella arkiverade uppgifter i den? Åtgärden kan inte ångras.",
+      "deleteColumnConfirmEmpty": "Ta bort kolumnen {{name}}? Arkiverade uppgifter i kolumnen tas också bort. Åtgärden kan inte ångras.",
+      "deleteCardConfirm": "Ta bort uppgiften {{key}} med dess kommentarer, checklista och historik? Åtgärden kan inte ångras."
     },
     "calendar": {
       "newEvent": "Ny händelse",
@@ -1337,7 +1344,14 @@
     "chat.too_long": "Texten överskrider den största tillåtna längden.",
     "chat.invalid_parent": "Svaret hänvisar till ett meddelande som inte är tillgängligt i den här kanalen.",
     "chat.file_forbidden": "Filen kan inte delas eftersom avsändaren saknar åtkomst till den.",
-    "chat.name_taken": "Det finns redan en kanal med det här namnet i organisationen."
+    "chat.name_taken": "Det finns redan en kanal med det här namnet i organisationen.",
+    "users.sessions_revoke_failed": "Lösenordet har ändrats, men befintliga sessioner kunde inte avslutas. Återställ lösenordet igen.",
+    "contacts.merge_kind_mismatch": "Endast kontakter av samma typ kan sammanfogas.",
+    "columns.not_empty": "Kolumnen innehåller fortfarande uppgifter. Bekräfta borttagningen av kolumnen tillsammans med dess uppgifter.",
+    "meet.removed": "En värd har tagit bort kontot från mötet. Det går att ansluta igen när mötet har avslutats.",
+    "meet.cannot_kick_owner": "Mötets ägare kan inte tas bort från mötet.",
+    "meet.recording_active": "En inspelning pågår redan i mötet.",
+    "notes.conflict": "Anteckningen har ändrats av en annan person."
   },
   "members": {
     "title": "Medlemmar",
@@ -1355,7 +1369,8 @@
     },
     "removed": "Medlemmen har tagits bort",
     "inviteSent": "Inbjudan har skickats",
-    "inviteLinkHint": "Dela den här länken med den inbjudna personen:"
+    "inviteLinkHint": "Dela den här länken med den inbjudna personen:",
+    "removeConfirm": "Ta bort {{email}} från organisationen? Åtgärden kan inte ångras."
   },
   "mfa": {
     "title": "Tvåfaktorsautentisering",
@@ -1569,7 +1584,10 @@
     "newPassword": "Nytt lösenord",
     "firstSignInNote": "Personen ombeds välja ett nytt lösenord vid nästa inloggning.",
     "noMailbox": "Ingen brevlåda",
-    "billingNote": "Användaren läggs till i abonnemanget: {{price}}/månad, proportionellt beräknat för de återstående dagarna av innevarande period på nästa faktura."
+    "billingNote": "Användaren läggs till i abonnemanget: {{price}}/månad, proportionellt beräknat för de återstående dagarna av innevarande period på nästa faktura.",
+    "loadFailed": "Användarlistan kunde inte läsas in.",
+    "loadPartial": "En del av användarlistan kunde inte läsas in. Listan kan vara ofullständig.",
+    "groupsLoadFailed": "Användarens grupper kunde inte läsas in."
   },
   "membersSection": {
     "desc": "Vem som administrerar panelen och deras behörigheter (RBAC).",
@@ -1630,7 +1648,10 @@
     "sharePeople": "Personer",
     "shareSaved": "Delningen har sparats",
     "notOwner": "Skrivskyddad",
-    "notOwnerHint": "Kontakten visas eftersom en av dess grupper har delats med dig. Endast ägaren kan redigera den."
+    "notOwnerHint": "Kontakten visas eftersom en av dess grupper har delats med dig. Endast ägaren kan redigera den.",
+    "deleteConfirm": "Ta bort {{name}}? Kontakten och alla dess anteckningar tas bort permanent.",
+    "deleteGroupConfirm": "Ta bort gruppen {{name}}? Kontakterna i gruppen behålls; gruppen och dess delning tas bort.",
+    "sharesLoadFailed": "Gruppens nuvarande delning kunde inte läsas in. Det går inte att spara förrän den har lästs in."
   },
   "files": {
     "title": "Filer",
@@ -2072,7 +2093,15 @@
     "booked": "Bokad",
     "timeoff": "Ledighet",
     "kind_dayoff": "Ledig dag",
-    "kind_vacation": "Semester"
+    "kind_vacation": "Semester",
+    "listEmpty": "Inga händelser under den här perioden",
+    "copySuffix": "(kopia)",
+    "duplicated": "Händelsen har duplicerats",
+    "restored": "Händelsen har återställts",
+    "editSeries": "Redigera serie",
+    "deleteSeries": "Ta bort serie",
+    "seriesNote": "Ändringarna gäller alla förekomster av den återkommande händelsen.",
+    "loadFailedNoSave": "Händelsens detaljer kunde inte läsas in. Det går inte att spara förrän sidan har lästs in på nytt."
   },
   "chat": {
     "youSuffix": " (du)",
@@ -2507,7 +2536,8 @@
     "noContact": "Ingen",
     "stOfTotal": "av {{n}}",
     "searchContact": "Sök kontakt…",
-    "linkContact": "Kopplad kontakt"
+    "linkContact": "Kopplad kontakt",
+    "mergeConfirm": "Sammanfoga {{dup}} med {{keep}}? {{dup}} tas bort. E-postadresser, telefonnummer, taggar, grupper, anteckningar och uppgifter flyttas till {{keep}}; om båda har namn, titel eller företag behålls uppgifterna för {{keep}}."
   },
   "comments": {
     "title": "Kommentarer",
@@ -2879,7 +2909,10 @@
       "notFound": "Wikin är inte tillgänglig.",
       "readonly": "Skrivskyddad · offentligt delad",
       "pickPage": "Välj en sida att läsa.",
-      "imagesWarn": "Observera: bilder och filer som är inbäddade i sidor använder offentliga länkar i Drive — alla som har länken kan öppna dem, även när själva wikin är privat."
+      "imagesWarn": "Observera: bilder och filer som är inbäddade i sidor använder offentliga länkar i Drive — alla som har länken kan öppna dem, även när själva wikin är privat.",
+      "disable": "Stäng av",
+      "disableConfirm": "När den offentliga åtkomsten stängs av slutar den nuvarande länken att fungera.",
+      "regenerateConfirm": "En ny länk ersätter den nuvarande, som slutar att fungera."
     },
     "ai": {
       "group": "AI",
@@ -2954,7 +2987,12 @@
     "updatedAt": "Uppdaterad {{date}}",
     "editing": "Redigerar",
     "aiWrotePage": "Assistenten har skrivit i wikin: {{title}}",
-    "open": "Öppna"
+    "open": "Öppna",
+    "unsaved": {
+      "question": "Sidan har ändringar som inte har sparats. De kasseras om sidan lämnas.",
+      "discard": "Kassera ändringar"
+    },
+    "commentDeleteConfirm": "Kommentaren tas bort permanent."
   },
   "drivePicker": {
     "title": "Välj från Drive",
@@ -3117,7 +3155,8 @@
       "org.announcements": "Interna meddelanden",
       "assistant.manage": "Assistentagenter och styrning",
       "wiki.manage": "Kunskapsbasens startsida"
-    }
+    },
+    "loadFailed": "Medlemmens behörigheter kunde inte läsas in."
   },
   "aliases": {
     "title": "E-postalias",
@@ -3257,7 +3296,8 @@
   },
   "firstPassword": {
     "title": "Ange ett nytt lösenord",
-    "desc": "Det nuvarande lösenordet för {{email}} har angetts av en administratör. Ange ett nytt lösenord för att fortsätta."
+    "desc": "Det nuvarande lösenordet för {{email}} har angetts av en administratör. Ange ett nytt lösenord för att fortsätta.",
+    "current": "Tillfälligt lösenord"
   },
   "notes": {
     "new": "Ny anteckning",
@@ -3273,7 +3313,18 @@
     "delete": "Ta bort",
     "deleteConfirm": "Ta bort anteckningen?",
     "toChat": "Dela i chatten",
-    "sentToChat": "Anteckningen har delats i chatten."
+    "sentToChat": "Anteckningen har delats i chatten.",
+    "loadFailed": "Anteckningarna kunde inte läsas in.",
+    "noteLoadFailed": "Anteckningen kunde inte läsas in.",
+    "notFound": "Anteckningen finns inte eller delas inte med det här kontot.",
+    "readOnly": "Anteckningen delas med läsbehörighet. Den kan inte redigeras här.",
+    "unsaved": "Inte sparad",
+    "retrySave": "Spara igen",
+    "conflict": "En annan person har ändrat anteckningen. De senaste ändringarna här har inte sparats.",
+    "loadLatest": "Läs in den senaste versionen",
+    "keepMine": "Behåll den här versionen",
+    "richInPanel": "Anteckningen innehåller formatering som inte kan redigeras i mötespanelen. Den kan redigeras i Anteckningar.",
+    "openInNotes": "Öppna i Anteckningar"
   },
   "accountBanner": {
     "domainUnpublished": "Domänen {{domain}} är ännu inte publicerad i DNS. Till dess tas ingen e-post emot och sändning är spärrad.",
@@ -3391,5 +3442,17 @@
     "hint": "Lagras på den här enheten. Adressen kan ändras från inloggningssidan.",
     "unreachable": "Ingen Beskos-instans svarade på den adressen. Kontrollera adressen och att instansen körs.",
     "change": "Ansluten till {{server}} — ändra"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Ta bort mappen \"{{name}}\"? Undermapparna tas bort och filerna flyttas till papperskorgen.",
+    "folderDeleteAction": "Ta bort mapp",
+    "folderDeleted_one": "Mappen har tagits bort. {{count}} fil har flyttats till papperskorgen.",
+    "folderDeleted_other": "Mappen har tagits bort. {{count}} filer har flyttats till papperskorgen.",
+    "purgeConfirm": "Ta bort \"{{name}}\" permanent? Åtgärden kan inte ångras.",
+    "emptyTrashConfirm_one": "Ta bort {{count}} fil i papperskorgen permanent? Åtgärden kan inte ångras.",
+    "emptyTrashConfirm_other": "Ta bort {{count}} filer i papperskorgen permanent? Åtgärden kan inte ångras.",
+    "linkExpiryCurrent": "Nuvarande: till {{date}}",
+    "linkRemovePassword": "Ta bort lösenord",
+    "linkPasswordWillClear": "Lösenordet tas bort när ändringarna tillämpas"
   }
 }

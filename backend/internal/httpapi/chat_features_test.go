@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
@@ -180,8 +181,9 @@ func TestScheduledSendUsesTheLivePath(t *testing.T) {
 	sm := dueScheduled(ch, author, mate, fid)
 	rows := map[string]any{
 		"GetUserByID": author, "GetChannel": openChannel(ch), "GetMembership": membership(ch, author, "member"),
-		"GetStorageFile": db.StorageFile{ID: fid, TenantID: testTenant, Name: "plan.pdf", Size: 9},
-		"CreateMessage":  db.Message{ID: uuid.New(), TenantID: testTenant, ChannelID: ch, UserID: author.ID, CreatedAt: time.Now()},
+		"GetStorageFileInTenant": db.StorageFile{ID: fid, TenantID: testTenant, Name: "plan.pdf", Size: 9,
+			OwnerUserID: pgtype.UUID{Bytes: author.ID, Valid: true}},
+		"CreateMessage": db.Message{ID: uuid.New(), TenantID: testTenant, ChannelID: ch, UserID: author.ID, CreatedAt: time.Now()},
 	}
 	members := map[string][]any{"ListChannelMemberPrefs": {
 		db.ListChannelMemberPrefsRow{UserID: author.ID, NotifPref: "all"},

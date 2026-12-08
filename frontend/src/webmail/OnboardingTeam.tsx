@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
@@ -24,7 +24,7 @@ export function OnboardingTeam({ domain, loading, finishing, onFinish }: {
   const [pwd, setPwd] = useState("");
   const [err, setErr] = useState("");
   const [created, setCreated] = useState<string[]>([]);
-  const pwOk = useRef(false);
+  const [pwOk, setPwOk] = useState(false);
   const clean = normalizeLogin(login);
 
   const create = useMutation({
@@ -61,10 +61,10 @@ export function OnboardingTeam({ domain, loading, finishing, onFinish }: {
             </span>
           </label>
           <PasswordField label={t("login.password")} value={pwd} userInputs={[clean, domain.domain]}
-            onChange={(v) => { setErr(""); setPwd(v); }} onStrength={(s) => { pwOk.current = s.ok; }} />
+            onChange={(v) => { setErr(""); setPwd(v); }} onStrength={(s) => setPwOk(s.ok)} />
           <p className="ob-sub">{t("usersSection.firstSignInNote")}</p>
           {err && <p className="ob-err">{err}</p>}
-          <button className="ob-add" disabled={create.isPending || !loginOk(clean) || !pwOk.current}
+          <button className="ob-add" disabled={create.isPending || !loginOk(clean) || !pwOk}
             onClick={() => create.mutate()}><IcPlus size={16} />{t("onboarding.teamAdd")}</button>
           {created.length > 0 && (
             <>

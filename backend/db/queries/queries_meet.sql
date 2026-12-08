@@ -73,14 +73,6 @@ UPDATE meetings SET access = $3 WHERE id = $1 AND owner_user_id = $2 RETURNING *
 -- name: GetMeetingOwned :one
 -- The meeting, but only if the requester is the owner -- used before kicking someone or ending it.
 SELECT * FROM meetings WHERE id = $1 AND owner_user_id = $2;
--- name: GetMeetingNotes :one
-SELECT * FROM meeting_notes WHERE meeting_id = $1 AND tenant_id = $2;
--- name: UpsertMeetingNotes :one
-INSERT INTO meeting_notes (meeting_id, tenant_id, body, updated_by)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (meeting_id) DO UPDATE
-  SET body = EXCLUDED.body, updated_by = EXCLUDED.updated_by, updated_at = now()
-RETURNING *;
 -- name: AddCohost :exec
 INSERT INTO meeting_cohosts (meeting_id, user_id) VALUES (@meeting_id, @user_id)
 ON CONFLICT DO NOTHING;
@@ -135,3 +127,23 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- unauthenticated guest poll uses keyed by its own opaque UUID, this never returns a row belonging
 -- to another tenant, closing off any cross-tenant lookup before the ownership check even runs.
 SELECT * FROM meeting_lobby WHERE id = @id AND tenant_id = @tenant_id;
+
+-- ===== Removed participants (kept out until the room closes) =====
+-- name: AddRemovedParticipant :exec
+INSERT INTO meeting_removed_participants (meeting_id, tenant_id, identity, removed_by)
+VALUES (@meeting_id, @tenant_id, @identity, @removed_by)
+ON CONFLICT (meeting_id, identity) DO UPDATE SET removed_at = now(), removed_by = EXCLUDED.removed_by;
+-- name: IsParticipantRemoved :one
+SELECT EXISTS(SELECT 1 FROM meeting_removed_participants
+              WHERE meeting_id = @meeting_id AND identity = @identity);
+-- name: IsRemovedFromRoom :one
+SELECT EXISTS(SELECT 1 FROM meeting_removed_participants rp
+              JOIN meetings m ON m.id = rp.meeting_id
+              WHERE m.room_name = @room_name AND rp.identity = @identity);
+-- name: ClearRemovedParticipantsForRoom :exec
+DELETE FROM meeting_removed_participants
+WHERE meeting_id IN (SELECT id FROM meetings WHERE room_name = @room_name);
+-- name: DenyKnocksForIdentity :exec
+-- A removed guest's admitted knock stops issuing tokens to the lobby poll.
+UPDATE meeting_lobby SET status = 'denied'
+WHERE meeting_id = @meeting_id AND tenant_id = @tenant_id AND identity = @identity;

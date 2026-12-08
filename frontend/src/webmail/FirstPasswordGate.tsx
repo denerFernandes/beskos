@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
@@ -16,10 +16,10 @@ export function FirstPasswordGate({ email, onLogout, children }: { email: string
   const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false, refetchOnWindowFocus: true });
-  const [pw, setPw] = useState(""), [pw2, setPw2] = useState(""), [err, setErr] = useState("");
-  const strong = useRef(false);
+  const [cur, setCur] = useState(""), [pw, setPw] = useState(""), [pw2, setPw2] = useState(""), [err, setErr] = useState("");
+  const [strong, setStrong] = useState(false);
   const save = useMutation({
-    mutationFn: () => backend.firstPassword(pw),
+    mutationFn: () => backend.firstPassword(cur, pw),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["me"] });
       void qc.invalidateQueries({ queryKey: ["me-presence"] });
@@ -40,15 +40,18 @@ export function FirstPasswordGate({ email, onLogout, children }: { email: string
           <header className="ob-head"><img src={BESKOS_MARK} alt="" /></header>
           <h1>{t("firstPassword.title")}</h1>
           <p className="ob-sub">{t("firstPassword.desc", { email })}</p>
-          <PasswordField label={t("onboarding.password")} value={pw} autoFocus userInputs={[email]}
-            onChange={(v) => { setErr(""); setPw(v); }} onStrength={(s) => { strong.current = s.ok; }} />
+          <label className="ob-fld"><span>{t("firstPassword.current")}</span>
+            <input type="password" autoComplete="current-password" value={cur} autoFocus onChange={(e) => { setErr(""); setCur(e.target.value); }} />
+          </label>
+          <PasswordField label={t("onboarding.password")} value={pw} userInputs={[email]}
+            onChange={(v) => { setErr(""); setPw(v); }} onStrength={(s) => setStrong(s.ok)} />
           <label className="ob-fld"><span>{t("onboarding.password2")}</span>
             <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setErr(""); setPw2(e.target.value); }} />
           </label>
           {err && <p className="ob-err">{err}</p>}
-          <button className="ob-cta" disabled={save.isPending || !strong.current || pw !== pw2}
+          <button className="ob-cta" disabled={save.isPending || !cur || !strong || pw !== pw2}
             onClick={() => {
-              if (!strong.current) { setErr(t("webmail.pwHintWeak")); return; }
+              if (!strong) { setErr(t("webmail.pwHintWeak")); return; }
               if (pw !== pw2) { setErr(t("onboarding.errPwMatch")); return; }
               save.mutate();
             }}>{t("onboarding.continue")}</button>

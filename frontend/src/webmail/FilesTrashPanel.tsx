@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { StorageFile } from "./backend";
+import { InlineConfirm } from "./InlineConfirm";
 import { FileTypeIcon } from "./filetypes";
 import { IcTrash, IcRefresh } from "../panel/icons";
 
@@ -17,6 +19,16 @@ interface FilesTrashPanelProps {
 }
 
 export function FilesTrashPanel({ items, isLoading, onBack, onEmptyTrash, onRestore, onPurge, fmtSize, fmtDate, t }: FilesTrashPanelProps) {
+  // Permanent deletion asks first: "all" = empty the trash, a file = purge that file.
+  const [confirm, setConfirm] = useState<"all" | StorageFile | null>(null);
+  const confirmQuestion = confirm === "all"
+    ? t("drive.emptyTrashConfirm", { count: items.length })
+    : confirm ? t("drive.purgeConfirm", { name: confirm.name }) : "";
+  const doConfirm = () => {
+    if (confirm === "all") onEmptyTrash();
+    else if (confirm) onPurge(confirm.id);
+    setConfirm(null);
+  };
   return (
     <div className="dv">
       <div className="dv-top">
@@ -28,10 +40,16 @@ export function FilesTrashPanel({ items, isLoading, onBack, onEmptyTrash, onRest
           <button className="cur">{t("files.trash")}</button>
         </div>
         <div className="dv-actions">
-          {items.length > 0 && <button className="chipbtn danger" onClick={onEmptyTrash}><IcTrash size={15} /> {t("files.emptyTrash")}</button>}
+          {items.length > 0 && <button className="chipbtn danger" onClick={() => setConfirm("all")}><IcTrash size={15} /> {t("files.emptyTrash")}</button>}
         </div>
       </div>
       <div className="dv-body">
+        {confirm && (
+          <div className="batch-bar">
+            <InlineConfirm question={confirmQuestion} actionLabel={t("files.deleteForever")}
+              onConfirm={doConfirm} onCancel={() => setConfirm(null)} />
+          </div>
+        )}
         {isLoading ? <div className="loading">…</div> : items.length === 0 ? (
           <div className="empty">{t("files.trashEmpty")}</div>
         ) : (
@@ -54,7 +72,7 @@ export function FilesTrashPanel({ items, isLoading, onBack, onEmptyTrash, onRest
                 <span className="col-acts">
                   <span className="row-acts">
                     <button title={t("files.restore")} onClick={() => onRestore(f.id)}><IcRefresh size={15} /></button>
-                    <button title={t("files.deleteForever")} onClick={() => onPurge(f.id)}><IcTrash size={15} /></button>
+                    <button title={t("files.deleteForever")} onClick={() => setConfirm(f)}><IcTrash size={15} /></button>
                   </span>
                 </span>
               </div>

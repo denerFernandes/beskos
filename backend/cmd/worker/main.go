@@ -285,6 +285,7 @@ func main() {
 	}
 	startEditionWorkers(context.Background(), q, stWorker)
 	startAssembly(q, stWorker)
+	startRecordingSweep(q)
 	startSealing(stWorker)
 	startWatchdog(os.Getenv("STALWART_URL"))
 	startPurgeWorker(q, sw)

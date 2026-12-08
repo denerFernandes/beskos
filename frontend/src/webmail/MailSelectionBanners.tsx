@@ -3,8 +3,8 @@ import type { EmailSummary } from "../jmap/types";
 // Gmail-style "select all N" banners above the mail list, extracted from MailView.tsx (law 1.4).
 interface MailSelectionBannersProps {
   allOnPage: boolean;
-  search: string;
-  starred: boolean;
+  // The view can list all its messages as one query (selectAllFilter); false for the search box.
+  canSelectAll: boolean;
   total: number;
   emails: EmailSummary[];
   sel: Set<string>;
@@ -14,12 +14,12 @@ interface MailSelectionBannersProps {
 }
 
 export function MailSelectionBanners({
-  allOnPage, search, starred, total, emails, sel, onSelectWholeFolder, onClearSelection, t,
+  allOnPage, canSelectAll, total, emails, sel, onSelectWholeFolder, onClearSelection, t,
 }: MailSelectionBannersProps) {
   return (
     <>
       {/* Gmail-style: the whole page is selected, but there is more -- offer to select ALL. */}
-      {allOnPage && !search && !starred && total > emails.length && sel.size <= emails.length && (
+      {allOnPage && canSelectAll && total > emails.length && sel.size <= emails.length && (
         <div className="selall-banner">
           {t("webmail.pageAllSelected", { n: emails.length })}{" "}
           <button onClick={onSelectWholeFolder}>{t("webmail.selectWhole", { total })}</button>

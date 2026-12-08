@@ -41,6 +41,7 @@ export function NoteShareDrawer({ noteId, onClose }: { noteId: string; onClose: 
       <WikiGrantsEditor
         grants={(q.data?.grants ?? []) as GrantRow[]}
         roles={NOTE_ROLES}
+        loadError={q.error?.message}
         busy={add.isPending || remove.isPending}
         onAdd={(subjectType, subjectId, role) => add.mutate({ subject_type: subjectType, subject_id: subjectId, role })}
         onRemove={(grantId) => remove.mutate(grantId)}

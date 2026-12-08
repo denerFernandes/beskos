@@ -507,7 +507,14 @@
       "sharedChat": "Gedeeld in chat.",
       "shareFailed": "Delen is mislukt.",
       "shareBoard": "Bord delen",
-      "boardGrantsHint": "Wie dit bord kan bekijken en bewerken. Iedereen aan wie hier een kaart is toegewezen, krijgt automatisch bewerkingsrechten."
+      "boardGrantsHint": "Wie dit bord kan bekijken en bewerken. Iedereen aan wie hier een kaart is toegewezen, krijgt automatisch bewerkingsrechten.",
+      "deleteBoardConfirm_one": "Het bord {{name}} verwijderen, met de kolommen, {{count}} taak en eventuele gearchiveerde taken? Dit kan niet ongedaan worden gemaakt.",
+      "deleteBoardConfirm_other": "Het bord {{name}} verwijderen, met de kolommen, {{count}} taken en eventuele gearchiveerde taken? Dit kan niet ongedaan worden gemaakt.",
+      "deleteBoardConfirmEmpty": "Het bord {{name}} verwijderen, met de kolommen en eventuele gearchiveerde taken? Dit kan niet ongedaan worden gemaakt.",
+      "deleteColumnConfirm_one": "De kolom {{name}} verwijderen, met {{count}} taak en eventuele gearchiveerde taken in deze kolom? Dit kan niet ongedaan worden gemaakt.",
+      "deleteColumnConfirm_other": "De kolom {{name}} verwijderen, met {{count}} taken en eventuele gearchiveerde taken in deze kolom? Dit kan niet ongedaan worden gemaakt.",
+      "deleteColumnConfirmEmpty": "De kolom {{name}} verwijderen? Gearchiveerde taken in deze kolom worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.",
+      "deleteCardConfirm": "De taak {{key}} verwijderen, met de opmerkingen, checklist en geschiedenis? Dit kan niet ongedaan worden gemaakt."
     },
     "calendar": {
       "newEvent": "Nieuwe afspraak",
@@ -1337,7 +1344,14 @@
     "chat.too_long": "De tekst overschrijdt de maximaal toegestane lengte.",
     "chat.invalid_parent": "Het antwoord verwijst naar een bericht dat in dit kanaal niet beschikbaar is.",
     "chat.file_forbidden": "Het bestand kan niet worden gedeeld omdat de afzender er geen toegang toe heeft.",
-    "chat.name_taken": "Er bestaat al een kanaal met deze naam in de organisatie."
+    "chat.name_taken": "Er bestaat al een kanaal met deze naam in de organisatie.",
+    "users.sessions_revoke_failed": "Het wachtwoord is gewijzigd, maar de bestaande sessies konden niet worden beëindigd. Stel het wachtwoord opnieuw in.",
+    "contacts.merge_kind_mismatch": "Alleen contactpersonen van hetzelfde type kunnen worden samengevoegd.",
+    "columns.not_empty": "De kolom bevat nog taken. Bevestig het verwijderen van de kolom samen met de taken.",
+    "meet.removed": "Een organisator heeft dit account uit de vergadering verwijderd. Opnieuw deelnemen is mogelijk nadat de vergadering is afgelopen.",
+    "meet.cannot_kick_owner": "De eigenaar van de vergadering kan niet uit de vergadering worden verwijderd.",
+    "meet.recording_active": "Er loopt al een opname in deze vergadering.",
+    "notes.conflict": "De notitie is door iemand anders gewijzigd."
   },
   "members": {
     "title": "Leden",
@@ -1355,7 +1369,8 @@
     },
     "removed": "Lid verwijderd",
     "inviteSent": "Uitnodiging verzonden",
-    "inviteLinkHint": "Deel deze link met de uitgenodigde persoon:"
+    "inviteLinkHint": "Deel deze link met de uitgenodigde persoon:",
+    "removeConfirm": "{{email}} uit de organisatie verwijderen? Dit kan niet ongedaan worden gemaakt."
   },
   "mfa": {
     "title": "Tweestapsverificatie",
@@ -1569,7 +1584,10 @@
     "newPassword": "Nieuw wachtwoord",
     "firstSignInNote": "De persoon wordt bij de volgende aanmelding gevraagd een nieuw wachtwoord te kiezen.",
     "noMailbox": "Geen mailbox",
-    "billingNote": "Deze gebruiker wordt aan het abonnement toegevoegd: {{price}}/maand, naar rato berekend voor de resterende dagen van de huidige periode op de volgende factuur."
+    "billingNote": "Deze gebruiker wordt aan het abonnement toegevoegd: {{price}}/maand, naar rato berekend voor de resterende dagen van de huidige periode op de volgende factuur.",
+    "loadFailed": "De gebruikerslijst kon niet worden geladen.",
+    "loadPartial": "Een deel van de gebruikerslijst kon niet worden geladen. De lijst is mogelijk onvolledig.",
+    "groupsLoadFailed": "De groepen van deze gebruiker konden niet worden geladen."
   },
   "membersSection": {
     "desc": "Wie het paneel beheert en welke machtigingen zij hebben (RBAC).",
@@ -1630,7 +1648,10 @@
     "sharePeople": "Personen",
     "shareSaved": "Delen opgeslagen",
     "notOwner": "Alleen-lezen",
-    "notOwnerHint": "U ziet deze contactpersoon omdat een van de groepen ervan met u is gedeeld. Alleen de eigenaar kan bewerken."
+    "notOwnerHint": "U ziet deze contactpersoon omdat een van de groepen ervan met u is gedeeld. Alleen de eigenaar kan bewerken.",
+    "deleteConfirm": "{{name}} verwijderen? De contactpersoon en alle bijbehorende notities worden definitief verwijderd.",
+    "deleteGroupConfirm": "De groep {{name}} verwijderen? De contactpersonen in de groep blijven behouden; de groep en het delen ervan worden verwijderd.",
+    "sharesLoadFailed": "De huidige deelinstellingen van deze groep konden niet worden geladen. Opslaan is pas mogelijk nadat deze zijn geladen."
   },
   "files": {
     "title": "Bestanden",
@@ -2072,7 +2093,15 @@
     "booked": "Geboekt",
     "timeoff": "Afwezigheid",
     "kind_dayoff": "Vrije dag",
-    "kind_vacation": "Vakantie"
+    "kind_vacation": "Vakantie",
+    "listEmpty": "Geen afspraken in deze periode",
+    "copySuffix": "(kopie)",
+    "duplicated": "Afspraak gedupliceerd",
+    "restored": "Afspraak hersteld",
+    "editSeries": "Reeks bewerken",
+    "deleteSeries": "Reeks verwijderen",
+    "seriesNote": "Wijzigingen gelden voor alle exemplaren van deze terugkerende afspraak.",
+    "loadFailedNoSave": "De details van de afspraak konden niet worden geladen. Opslaan is uitgeschakeld totdat de pagina opnieuw is geladen."
   },
   "chat": {
     "youSuffix": " (u)",
@@ -2507,7 +2536,8 @@
     "noContact": "Geen",
     "stOfTotal": "van {{n}}",
     "searchContact": "Contactpersoon zoeken…",
-    "linkContact": "Gekoppelde contactpersoon"
+    "linkContact": "Gekoppelde contactpersoon",
+    "mergeConfirm": "{{dup}} samenvoegen met {{keep}}? {{dup}} wordt verwijderd. De e-mailadressen, telefoonnummers, tags, groepen, notities en taken gaan over naar {{keep}}; als beide een naam, functie of bedrijf hebben, blijven die van {{keep}} behouden."
   },
   "comments": {
     "title": "Opmerkingen",
@@ -2879,7 +2909,10 @@
       "notFound": "Deze wiki is niet beschikbaar.",
       "readonly": "Alleen-lezen · openbaar gedeeld",
       "pickPage": "Selecteer een pagina om te lezen.",
-      "imagesWarn": "Let op: afbeeldingen en bestanden die in pagina's zijn ingesloten, gebruiken openbare Drive-links. Iedereen met de link kan ze openen, ook als de wiki zelf privé is."
+      "imagesWarn": "Let op: afbeeldingen en bestanden die in pagina's zijn ingesloten, gebruiken openbare Drive-links. Iedereen met de link kan ze openen, ook als de wiki zelf privé is.",
+      "disable": "Uitschakelen",
+      "disableConfirm": "Na het uitschakelen van openbare toegang werkt de huidige link niet meer.",
+      "regenerateConfirm": "Een nieuwe link vervangt de huidige, die daarna niet meer werkt."
     },
     "ai": {
       "group": "AI",
@@ -2954,7 +2987,12 @@
     "updatedAt": "Bijgewerkt op {{date}}",
     "editing": "Bewerken",
     "aiWrotePage": "De assistent heeft in de wiki geschreven: {{title}}",
-    "open": "Openen"
+    "open": "Openen",
+    "unsaved": {
+      "question": "Deze pagina bevat niet-opgeslagen wijzigingen. Bij het verlaten van de pagina gaan ze verloren.",
+      "discard": "Wijzigingen verwerpen"
+    },
+    "commentDeleteConfirm": "Deze opmerking wordt definitief verwijderd."
   },
   "drivePicker": {
     "title": "Kiezen uit Drive",
@@ -3117,7 +3155,8 @@
       "org.announcements": "Interne mededelingen",
       "assistant.manage": "Agents en beheer van de assistent",
       "wiki.manage": "Startpagina van de kennisbank"
-    }
+    },
+    "loadFailed": "De machtigingen van dit lid konden niet worden geladen."
   },
   "aliases": {
     "title": "E-mailaliassen",
@@ -3257,7 +3296,8 @@
   },
   "firstPassword": {
     "title": "Stel een nieuw wachtwoord in",
-    "desc": "Het huidige wachtwoord van {{email}} is door een beheerder ingesteld. Stel een nieuw wachtwoord in om door te gaan."
+    "desc": "Het huidige wachtwoord van {{email}} is door een beheerder ingesteld. Stel een nieuw wachtwoord in om door te gaan.",
+    "current": "Tijdelijk wachtwoord"
   },
   "notes": {
     "new": "Nieuwe notitie",
@@ -3273,7 +3313,18 @@
     "delete": "Verwijderen",
     "deleteConfirm": "Deze notitie verwijderen?",
     "toChat": "Delen in chat",
-    "sentToChat": "Notitie gedeeld in chat."
+    "sentToChat": "Notitie gedeeld in chat.",
+    "loadFailed": "De notities konden niet worden geladen.",
+    "noteLoadFailed": "Deze notitie kon niet worden geladen.",
+    "notFound": "Deze notitie bestaat niet of is niet gedeeld met dit account.",
+    "readOnly": "Deze notitie is gedeeld met alleen-lezentoegang. Ze kan hier niet worden bewerkt.",
+    "unsaved": "Niet opgeslagen",
+    "retrySave": "Opnieuw opslaan",
+    "conflict": "Iemand anders heeft deze notitie gewijzigd. De laatste wijzigingen hier zijn niet opgeslagen.",
+    "loadLatest": "Nieuwste versie laden",
+    "keepMine": "Deze versie behouden",
+    "richInPanel": "Deze notitie bevat opmaak die het vergaderpaneel niet kan bewerken. Bewerken is mogelijk in Notities.",
+    "openInNotes": "Openen in Notities"
   },
   "accountBanner": {
     "domainUnpublished": "Het domein {{domain}} is nog niet in DNS gepubliceerd. Tot die tijd komt er geen e-mail binnen en is verzenden geblokkeerd.",
@@ -3391,5 +3442,17 @@
     "hint": "Wordt op dit apparaat opgeslagen. Het adres kan worden gewijzigd vanaf het aanmeldscherm.",
     "unreachable": "Op dit adres heeft geen Beskos-instantie gereageerd. Controleer het adres en of de instantie actief is.",
     "change": "Verbonden met {{server}}. Wijzigen"
+  },
+  "drive": {
+    "folderDeleteConfirm": "De map \"{{name}}\" verwijderen? De submappen worden verwijderd en de bestanden worden naar de Prullenbak verplaatst.",
+    "folderDeleteAction": "Map verwijderen",
+    "folderDeleted_one": "Map verwijderd. {{count}} bestand is naar de Prullenbak verplaatst.",
+    "folderDeleted_other": "Map verwijderd. {{count}} bestanden zijn naar de Prullenbak verplaatst.",
+    "purgeConfirm": "\"{{name}}\" definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "emptyTrashConfirm_one": "{{count}} bestand in de Prullenbak definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "emptyTrashConfirm_other": "{{count}} bestanden in de Prullenbak definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "linkExpiryCurrent": "Huidig: tot {{date}}",
+    "linkRemovePassword": "Wachtwoord verwijderen",
+    "linkPasswordWillClear": "Het wachtwoord wordt verwijderd wanneer de wijzigingen worden toegepast"
   }
 }

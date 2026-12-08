@@ -10,25 +10,13 @@ import (
 )
 
 // Multiple assignees and card dependencies. The "primary" assignee stays in assignee_id; these
-// are additional. Dependency = the card is blocked by another card in the SAME board.
-
-func (s *Server) cardInTenant(r *http.Request, mu db.MailUser) (db.Card, bool) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		return db.Card{}, false
-	}
-	c, err := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
-	if err != nil {
-		return db.Card{}, false
-	}
-	return c, true
-}
+// are additional. Dependency = the card is blocked by another card in the SAME board. Every change
+// needs an editor role on the card's board.
 
 func (s *Server) handleAddCardAssignee(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	card, ok := s.cardInTenant(r, mu)
+	card, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
-		writeErr(w, http.StatusNotFound, "cards.not_found")
 		return
 	}
 	var req struct {
@@ -53,9 +41,8 @@ func (s *Server) handleAddCardAssignee(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRemoveCardAssignee(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	card, ok := s.cardInTenant(r, mu)
+	card, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
-		writeErr(w, http.StatusNotFound, "cards.not_found")
 		return
 	}
 	uid, err := uuid.Parse(chi.URLParam(r, "userId"))
@@ -70,9 +57,8 @@ func (s *Server) handleRemoveCardAssignee(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleAddCardDep(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	card, ok := s.cardInTenant(r, mu)
+	card, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
-		writeErr(w, http.StatusNotFound, "cards.not_found")
 		return
 	}
 	var req struct {
@@ -98,9 +84,8 @@ func (s *Server) handleAddCardDep(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRemoveCardDep(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	card, ok := s.cardInTenant(r, mu)
+	card, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
-		writeErr(w, http.StatusNotFound, "cards.not_found")
 		return
 	}
 	dep, err := uuid.Parse(chi.URLParam(r, "depId"))

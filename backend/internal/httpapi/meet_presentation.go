@@ -136,12 +136,27 @@ func (s *Server) buildPresentationPDF(ctx context.Context, tenant uuid.UUID, nam
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", err
+		return "", fmt.Errorf("onlyoffice: convert result download: HTTP %d", resp.StatusCode)
 	}
 	if err := s.storage.Put(ctx, pdfKey, resp.Body, resp.ContentLength, "application/pdf"); err != nil {
 		return "", err
 	}
 	return pdfKey, nil
+}
+
+// mayPresentIn reports whether mu may start a presentation in room: the room is a meeting of mu's
+// tenant (a chat call's room also needs channel membership), mu was not removed from it, and mu is
+// a host or the meeting allows screen sharing.
+func (s *Server) mayPresentIn(ctx context.Context, mu db.MailUser, room string) bool {
+	room = strings.TrimSpace(room)
+	m, err := s.q.GetMeetingByRoom(ctx, room)
+	if err != nil || m.TenantID != mu.TenantID || m.Status == "canceled" {
+		return false
+	}
+	if !s.chatRoomMember(ctx, mu, room) || s.removedFromMeeting(ctx, m, mu.ID.String()) {
+		return false
+	}
+	return m.AllowShare || s.isHostOf(ctx, m, mu.ID)
 }
 
 // finishStart deactivates the room's previous presentations and creates the new (active) one, returning the JSON.
@@ -174,6 +189,10 @@ func (s *Server) handleStartPresentationUpload(w http.ResponseWriter, r *http.Re
 		writeErr(w, http.StatusBadRequest, "meet.room_required")
 		return
 	}
+	if !s.mayPresentIn(r.Context(), mu, room) {
+		writeErr(w, http.StatusForbidden, "meet.forbidden")
+		return
+	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "files.upload_failed")
@@ -203,8 +222,14 @@ func (s *Server) handleStartPresentationDrive(w http.ResponseWriter, r *http.Req
 		Room   string `json:"room"`
 		FileID string `json:"file_id"`
 	}
-	if json.NewDecoder(r.Body).Decode(&in) != nil || strings.TrimSpace(in.Room) == "" {
+	decErr := json.NewDecoder(r.Body).Decode(&in)
+	in.Room = strings.TrimSpace(in.Room)
+	if decErr != nil || in.Room == "" {
 		writeErr(w, http.StatusBadRequest, "meet.room_required")
+		return
+	}
+	if !s.mayPresentIn(r.Context(), mu, in.Room) {
+		writeErr(w, http.StatusForbidden, "meet.forbidden")
 		return
 	}
 	fid, err := uuid.Parse(in.FileID)
@@ -212,9 +237,10 @@ func (s *Server) handleStartPresentationDrive(w http.ResponseWriter, r *http.Req
 		writeErr(w, http.StatusBadRequest, "files.not_found")
 		return
 	}
-	// Domain scope: the file must belong to the same tenant (law §5.1).
-	f, err := s.q.GetStorageFileInTenant(r.Context(), db.GetStorageFileInTenantParams{ID: fid, TenantID: mu.TenantID})
-	if err != nil {
+	// Same rule as a Drive download: the presenter owns the file or it is shared with them. A file
+	// they may not read answers like a missing one.
+	f, ok := s.readableFile(r.Context(), mu, fid)
+	if !ok {
 		writeErr(w, http.StatusNotFound, "files.not_found")
 		return
 	}

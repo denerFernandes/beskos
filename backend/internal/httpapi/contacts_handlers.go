@@ -160,11 +160,14 @@ func (s *Server) handleEnrichContacts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int64{"linked": n})
 }
 
-// syncGroups clears and rewrites the contact's N:N association with the groups.
-func (s *Server) syncGroups(ctx context.Context, contactID uuid.UUID, groupIDs []uuid.UUID) {
+// syncGroups clears and rewrites the contact's N:N association with the groups. Only groups owned
+// by the caller in their tenant are accepted; any other id is ignored by the query.
+func (s *Server) syncGroups(ctx context.Context, mu db.MailUser, contactID uuid.UUID, groupIDs []uuid.UUID) {
 	_ = s.q.ClearContactGroups(ctx, contactID)
 	for _, g := range groupIDs {
-		_ = s.q.AddContactToGroup(ctx, db.AddContactToGroupParams{ContactID: contactID, GroupID: g})
+		_ = s.q.AddContactToOwnGroup(ctx, db.AddContactToOwnGroupParams{
+			ContactID: contactID, GroupID: g, OwnerUserID: mu.ID, TenantID: mu.TenantID,
+		})
 	}
 }
 
@@ -191,7 +194,7 @@ func (s *Server) handleCreateContact(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "contacts.create_failed")
 		return
 	}
-	s.syncGroups(r.Context(), c.ID, req.GroupIDs)
+	s.syncGroups(r.Context(), mu, c.ID, req.GroupIDs)
 	writeJSON(w, http.StatusCreated, c)
 }
 
@@ -221,7 +224,7 @@ func (s *Server) handleUpdateContact(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "contacts.not_owner")
 		return
 	}
-	s.syncGroups(r.Context(), c.ID, req.GroupIDs)
+	s.syncGroups(r.Context(), mu, c.ID, req.GroupIDs)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -342,205 +345,6 @@ func (s *Server) handleListContactTasks(w http.ResponseWriter, r *http.Request) 
 		ContactID: pgtype.UUID{Bytes: c.ID, Valid: true}, TenantID: mu.TenantID,
 	})
 	writeJSON(w, http.StatusOK, orEmpty(cards))
-}
-
-// ---- Contact groups and their sharing with TEAMS ----
-
-// sharedRef is a sharing target (team or person) in the {id,name} format the picker consumes.
-type sharedRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// handleSetGroupShares changes WHO the group is shared with — teams AND/OR people. Only the
-// group's OWNER decides (otherwise anyone could open someone else's address book for themselves or
-// their team).
-func (s *Server) handleSetGroupShares(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
-		return
-	}
-	var req struct {
-		UserGroupIDs []string `json:"user_group_ids"` // teams
-		UserIDs      []string `json:"user_ids"`       // people
-	}
-	if !decode(w, r, &req) {
-		return
-	}
-	g, err := s.q.GetContactGroupOwned(r.Context(), db.GetContactGroupOwnedParams{ID: id, OwnerUserID: mu.ID})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "contacts.not_owner")
-		return
-	}
-	// Teams: replaces the set with the one sent (only the tenant's own).
-	_ = s.q.ClearGroupShares(r.Context(), g.ID)
-	for _, raw := range req.UserGroupIDs {
-		ugid, err := uuid.Parse(raw)
-		if err != nil {
-			continue
-		}
-		if _, err := s.q.GetUserGroup(r.Context(), db.GetUserGroupParams{ID: ugid, TenantID: mu.TenantID}); err != nil {
-			continue
-		}
-		_ = s.q.SetGroupShare(r.Context(), db.SetGroupShareParams{GroupID: g.ID, UserGroupID: ugid})
-	}
-	// People: same idea (only colleagues in the tenant; ignores sharing with oneself).
-	_ = s.q.ClearGroupUserShares(r.Context(), g.ID)
-	for _, raw := range req.UserIDs {
-		uid, err := uuid.Parse(raw)
-		if err != nil || uid == mu.ID {
-			continue
-		}
-		if _, err := s.q.GetMailUserInTenant(r.Context(), db.GetMailUserInTenantParams{ID: uid, TenantID: mu.TenantID}); err != nil {
-			continue
-		}
-		_ = s.q.SetGroupUserShare(r.Context(), db.SetGroupUserShareParams{GroupID: g.ID, UserID: uid})
-	}
-	s.writeGroupShares(w, r, g.ID)
-}
-
-func (s *Server) handleListGroupShares(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
-		return
-	}
-	// Checks group ownership before listing (without this, an id from another tenant would return
-	// the sharing targets — audit M).
-	if _, err := s.q.GetContactGroupOwned(r.Context(), db.GetContactGroupOwnedParams{ID: id, OwnerUserID: mu.ID}); err != nil {
-		writeErr(w, http.StatusNotFound, "contacts.not_owner")
-		return
-	}
-	s.writeGroupShares(w, r, id)
-}
-
-// writeGroupShares returns who the group is shared with: { teams: [...], users: [...] }.
-func (s *Server) writeGroupShares(w http.ResponseWriter, r *http.Request, groupID uuid.UUID) {
-	teams, _ := s.q.ListGroupShares(r.Context(), groupID)
-	users, _ := s.q.ListGroupUserShares(r.Context(), groupID)
-	tOut := make([]sharedRef, 0, len(teams))
-	for _, t := range teams {
-		tOut = append(tOut, sharedRef{ID: t.UserGroupID.String(), Name: t.Name})
-	}
-	uOut := make([]sharedRef, 0, len(users))
-	for _, u := range users {
-		uOut = append(uOut, sharedRef{ID: u.UserID.String(), Name: u.Name})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"teams": tOut, "users": uOut})
-}
-
-// handleShareTeams lists the tenant's teams (id+name) for the sharing PICKER. It does NOT require
-// admin permission (unlike /groups): choosing who I share my own group with is mine to decide.
-func (s *Server) handleShareTeams(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	rows, _ := s.q.ListTeamsForShare(r.Context(), mu.TenantID)
-	out := make([]sharedRef, 0, len(rows))
-	for _, t := range rows {
-		out = append(out, sharedRef{ID: t.ID.String(), Name: t.Name})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) handleListContactGroups(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	groups, err := s.q.ListContactGroups(r.Context(), mu.ID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "contacts.failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, orEmpty(groups))
-}
-
-// handleContactGroupEmails returns the emails of the group's contacts (distribution list). Checks
-// group ownership first; the query already limits results to the owner's contacts.
-func (s *Server) handleContactGroupEmails(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
-		return
-	}
-	if _, err := s.q.GetContactGroupOwned(r.Context(), db.GetContactGroupOwnedParams{ID: id, OwnerUserID: mu.ID}); err != nil {
-		writeErr(w, http.StatusNotFound, "contacts.group_not_found")
-		return
-	}
-	rows, err := s.q.ListContactGroupEmails(r.Context(), db.ListContactGroupEmailsParams{GroupID: id, OwnerUserID: mu.ID})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "contacts.failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, orEmpty(rows))
-}
-
-type groupReq struct {
-	Name  string `json:"name"`
-	Color string `json:"color"`
-}
-
-func (s *Server) handleCreateContactGroup(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	var req groupReq
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "contacts.group_name_required")
-		return
-	}
-	if req.Color == "" {
-		req.Color = "#116466"
-	}
-	g, err := s.q.CreateContactGroup(r.Context(), db.CreateContactGroupParams{
-		TenantID: mu.TenantID, OwnerUserID: mu.ID, Name: req.Name, Color: req.Color,
-	})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "contacts.group_failed")
-		return
-	}
-	writeJSON(w, http.StatusCreated, g)
-}
-
-func (s *Server) handleUpdateContactGroup(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
-		return
-	}
-	var req groupReq
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "contacts.group_name_required")
-		return
-	}
-	if req.Color == "" {
-		req.Color = "#116466"
-	}
-	g, err := s.q.UpdateContactGroup(r.Context(), db.UpdateContactGroupParams{ID: id, OwnerUserID: mu.ID, Name: req.Name, Color: req.Color})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "contacts.not_found")
-		return
-	}
-	writeJSON(w, http.StatusOK, g)
-}
-
-func (s *Server) handleDeleteContactGroup(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
-		return
-	}
-	if err := s.q.DeleteContactGroup(r.Context(), db.DeleteContactGroupParams{ID: id, OwnerUserID: mu.ID}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "contacts.group_failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 // handleListColleagues returns the tenant's colleagues for the assignee selectors. Open to any

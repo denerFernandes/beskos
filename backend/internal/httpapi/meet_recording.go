@@ -92,6 +92,11 @@ func (s *Server) handleStartRecording(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "meet.host_only")
 		return
 	}
+	// One recording at a time per room: a second start would capture the same tracks twice.
+	if _, err := s.q.GetLiveRecordingForRoom(r.Context(), db.GetLiveRecordingForRoomParams{TenantID: mu.TenantID, RoomName: req.Room}); err == nil {
+		writeErr(w, http.StatusConflict, "meet.recording_active")
+		return
+	}
 	// Recording per plan: the entry plan doesn't record; "offline"/"offline_priority" use the
 	// TRACKS PIPELINE (default — cheap live, MP4 assembled offline by the worker); any
 	// other value falls back to the legacy RoomComposite.

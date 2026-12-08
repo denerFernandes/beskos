@@ -7,11 +7,13 @@ import { api, hasPerm } from "../api";
 import { toast } from "./toast";
 import { WikiEditor } from "./WikiEditor";
 import { IcPencil } from "../panel/icons";
+import { wikiBodyClick } from "./wikiLinks";
 
 // WikiHome (B5): the Wiki app's home screen is an organization "page", editable by whoever
 // holds wiki.manage with the same BlockNote editor as the pages. With no content, it shows the default text.
 
-export function WikiHome() {
+// A page link on the home opens that page in its own space (the link carries only the page id).
+export function WikiHome({ onOpenPage }: { onOpenPage: (spaceId: string, pageId: string) => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -26,6 +28,12 @@ export function WikiHome() {
     onSuccess: () => { setEditing(false); qc.invalidateQueries({ queryKey: ["wiki-home"] }); toast(t("wiki.saved")); },
     onError: (e) => toast((e as Error).message),
   });
+
+  const openPage = (id: string) => {
+    qc.fetchQuery({ queryKey: ["wiki-page", id], queryFn: () => wikiApi.getPage(id), retry: false })
+      .then((r) => onOpenPage(r.page.space_id, id))
+      .catch((e: Error) => toast(e.message));
+  };
 
   if (home.isLoading) return <div className="wiki-empty">…</div>;
   const h = home.data;
@@ -56,7 +64,7 @@ export function WikiHome() {
         </div>
       )}
       {h?.body_html ? (
-        <div className="wiki-body" dangerouslySetInnerHTML={{ __html: h.body_html }} />
+        <div className="wiki-body" onClick={(e) => wikiBodyClick(e, openPage)} dangerouslySetInnerHTML={{ __html: h.body_html }} />
       ) : (
         <div className="wiki-empty">{t("wiki.selectSpace")}</div>
       )}

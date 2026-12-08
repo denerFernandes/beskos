@@ -1,11 +1,9 @@
 package httpapi
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -13,7 +11,16 @@ import (
 )
 
 // Contact import/export in vCard 3.0 and CSV — the universal address-book formats (Google, Apple,
-// and Outlook export/import both). Works on top of the current model (one email/phone per contact).
+// and Outlook export/import both). Export writes every e-mail, phone and tag, and import reads them
+// back, so an export followed by an import keeps them.
+
+// listSep joins multi-value cells (secondary e-mails/phones, tags) in the CSV export.
+const listSep = "; "
+
+var utf8BOM = []byte("\xef\xbb\xbf")
+
+// csvHeader is the column set written by the CSV export and recognized by the import.
+var csvHeader = []string{"name", "email", "phone", "mobile", "company", "title", "notes", "extra_emails", "extra_phones", "tags"}
 
 // handleExportContacts returns all of the owner's contacts as vCard (default) or CSV.
 func (s *Server) handleExportContacts(w http.ResponseWriter, r *http.Request) {
@@ -24,19 +31,23 @@ func (s *Server) handleExportContacts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only the owner's own (don't export contacts seen through someone else's sharing).
-	own := rows[:0]
+	own := make([]vcardFields, 0, len(rows))
 	for _, c := range rows {
 		if c.OwnerUserID == mu.ID {
-			own = append(own, c)
+			own = append(own, vcardFields{
+				Name: c.Name, Email: c.Email, Phone: c.Phone, Mobile: c.Mobile, Company: c.Company,
+				Title: c.Title, Notes: c.Notes, ExtraEmails: c.ExtraEmails, ExtraPhones: c.ExtraPhones, Tags: c.Tags,
+			})
 		}
 	}
 	if r.URL.Query().Get("format") == "csv" {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"name", "email", "phone", "company", "title", "notes"})
+		_ = cw.Write(csvHeader)
 		for _, c := range own {
-			_ = cw.Write([]string{c.Name, c.Email, c.Phone, c.Company, c.Title, c.Notes})
+			_ = cw.Write([]string{c.Name, c.Email, c.Phone, c.Mobile, c.Company, c.Title, c.Notes,
+				strings.Join(c.ExtraEmails, listSep), strings.Join(c.ExtraPhones, listSep), strings.Join(c.Tags, listSep)})
 		}
 		cw.Flush()
 		return
@@ -45,53 +56,69 @@ func (s *Server) handleExportContacts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="contacts.vcf"`)
 	var b bytes.Buffer
 	for _, c := range own {
-		writeVCard(&b, vcardOf(c.Name, c.Email, c.Phone, c.Mobile, c.Company, c.Title, c.Notes))
+		writeVCard(&b, c)
 	}
 	_, _ = w.Write(b.Bytes())
 }
 
-// vcardFields are the fields we know how to serialize into vCard, independent of the row type
-// (list, get…). vcardOf builds one from loose fields.
-type vcardFields struct{ Name, Email, Phone, Mobile, Company, Title, Notes string }
-
-func vcardOf(name, email, phone, mobile, company, title, notes string) vcardFields {
-	return vcardFields{Name: name, Email: email, Phone: phone, Mobile: mobile, Company: company, Title: title, Notes: notes}
-}
-
-// writeVCard serializes a contact as vCard 3.0. Escapes comma/semicolon/line-break per the RFC.
-func writeVCard(b *bytes.Buffer, c vcardFields) {
-	esc := func(s string) string {
-		s = strings.ReplaceAll(s, "\\", "\\\\")
-		s = strings.ReplaceAll(s, "\n", "\\n")
-		s = strings.ReplaceAll(s, ",", "\\,")
-		s = strings.ReplaceAll(s, ";", "\\;")
-		return s
-	}
-	b.WriteString("BEGIN:VCARD\r\nVERSION:3.0\r\n")
-	fmt.Fprintf(b, "FN:%s\r\n", esc(c.Name))
-	if c.Email != "" {
-		fmt.Fprintf(b, "EMAIL;TYPE=INTERNET:%s\r\n", esc(c.Email))
-	}
-	if c.Phone != "" {
-		fmt.Fprintf(b, "TEL:%s\r\n", esc(c.Phone))
-	}
-	if c.Mobile != "" {
-		fmt.Fprintf(b, "TEL;TYPE=CELL:%s\r\n", esc(c.Mobile))
-	}
-	if c.Company != "" {
-		fmt.Fprintf(b, "ORG:%s\r\n", esc(c.Company))
-	}
-	if c.Title != "" {
-		fmt.Fprintf(b, "TITLE:%s\r\n", esc(c.Title))
-	}
-	if c.Notes != "" {
-		fmt.Fprintf(b, "NOTE:%s\r\n", esc(c.Notes))
-	}
-	b.WriteString("END:VCARD\r\n")
-}
-
+// importedContact is one parsed entry of an imported file.
 type importedContact struct {
-	Name, Email, Phone, Company, Title, Notes string
+	Name, Email, Phone, Mobile, Company, Title, Notes string
+	ExtraEmails, ExtraPhones, Tags                    []string
+	structuredName                                    string // vCard N, used when FN is missing
+}
+
+// addEmail sets the primary e-mail, or adds a secondary one, skipping blanks and repeats.
+func (c *importedContact) addEmail(v string) {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "" || strings.EqualFold(v, c.Email):
+	case c.Email == "":
+		c.Email = v
+	default:
+		c.ExtraEmails = appendUnique(c.ExtraEmails, v)
+	}
+}
+
+// addPhone sets the primary phone, or adds a secondary one, skipping blanks and repeats.
+func (c *importedContact) addPhone(v string) {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "" || v == c.Phone || v == c.Mobile:
+	case c.Phone == "":
+		c.Phone = v
+	default:
+		c.ExtraPhones = appendUnique(c.ExtraPhones, v)
+	}
+}
+
+// finish fills the name from the structured name when the display name is missing.
+func (c *importedContact) finish() {
+	if strings.TrimSpace(c.Name) == "" {
+		c.Name = c.structuredName
+	}
+}
+
+// appendUnique appends v unless it is blank or already present (case-insensitive).
+func appendUnique(list []string, v string) []string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return list
+	}
+	for _, x := range list {
+		if strings.EqualFold(x, v) {
+			return list
+		}
+	}
+	return append(list, v)
+}
+
+// orEmptyList turns nil into an empty list (the database columns are NOT NULL arrays).
+func orEmptyList(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 // handleImportContacts receives a file (multipart "file") in vCard or CSV and creates the contacts.
@@ -165,11 +192,15 @@ func (s *Server) handleImportContacts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"imported": imported, "skipped": skipped})
 }
 
-// parseCSVContacts reads a CSV with a header and maps known columns (name/email/phone/company/
-// title/notes) by name — column order doesn't matter.
+// parseCSVContacts reads a CSV with a header and maps known columns (see csvHeader) by name —
+// column order doesn't matter. A UTF-8 BOM is ignored and the delimiter (comma, semicolon or tab)
+// is taken from the header line, so spreadsheet exports in any locale keep their columns apart.
 func parseCSVContacts(data []byte) ([]importedContact, error) {
+	data = bytes.TrimPrefix(data, utf8BOM)
 	cr := csv.NewReader(bytes.NewReader(data))
+	cr.Comma = csvDelimiter(data)
 	cr.FieldsPerRecord = -1 // rows with a variable number of fields don't break
+	cr.LazyQuotes = true
 	records, err := cr.ReadAll()
 	if err != nil {
 		return nil, err
@@ -187,96 +218,37 @@ func parseCSVContacts(data []byte) ([]importedContact, error) {
 		}
 		return ""
 	}
+	list := func(rec []string, key string) []string {
+		var out []string
+		for _, v := range strings.Split(at(rec, key), ";") {
+			out = appendUnique(out, v)
+		}
+		return out
+	}
 	out := make([]importedContact, 0, len(records)-1)
 	for _, rec := range records[1:] {
 		out = append(out, importedContact{
-			Name: at(rec, "name"), Email: at(rec, "email"), Phone: at(rec, "phone"),
+			Name: at(rec, "name"), Email: at(rec, "email"), Phone: at(rec, "phone"), Mobile: at(rec, "mobile"),
 			Company: at(rec, "company"), Title: at(rec, "title"), Notes: at(rec, "notes"),
+			ExtraEmails: list(rec, "extra_emails"), ExtraPhones: list(rec, "extra_phones"), Tags: list(rec, "tags"),
 		})
 	}
 	return out, nil
 }
 
-// parseVCards reads one or several VCARDs and extracts the fields our model supports. Unfolds
-// lines (continuation starts with a space/tab) and handles the basic vCard unescaping.
-func parseVCards(data []byte) []importedContact {
-	var out []importedContact
-	var cur *importedContact
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	var logical string
-	flush := func(line string) {
-		if line == "" {
-			return
-		}
-		up := strings.ToUpper(line)
-		switch {
-		case up == "BEGIN:VCARD":
-			cur = &importedContact{}
-		case up == "END:VCARD":
-			if cur != nil {
-				out = append(out, *cur)
-				cur = nil
-			}
-		case cur != nil:
-			applyVCardLine(cur, line)
+// csvDelimiter picks the separator that occurs most often in the header line (comma by default).
+func csvDelimiter(data []byte) rune {
+	line := data
+	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		line = data[:i]
+	}
+	best, n := ',', bytes.Count(line, []byte{','})
+	for _, d := range []rune{';', '\t'} {
+		if c := bytes.Count(line, []byte{byte(d)}); c > n {
+			best, n = d, c
 		}
 	}
-	for sc.Scan() {
-		raw := strings.TrimRight(sc.Text(), "\r")
-		if len(raw) > 0 && (raw[0] == ' ' || raw[0] == '\t') { // continuation of the previous line
-			logical += raw[1:]
-			continue
-		}
-		flush(logical)
-		logical = raw
-	}
-	flush(logical)
-	return out
-}
-
-func applyVCardLine(c *importedContact, line string) {
-	colon := strings.IndexByte(line, ':')
-	if colon < 0 {
-		return
-	}
-	name, value := line[:colon], unescapeVCard(line[colon+1:])
-	prop := strings.ToUpper(name)
-	if i := strings.IndexByte(prop, ';'); i >= 0 {
-		prop = prop[:i] // discards the parameters (TYPE=...)
-	}
-	switch prop {
-	case "FN":
-		c.Name = value
-	case "EMAIL":
-		if c.Email == "" {
-			c.Email = value
-		}
-	case "TEL":
-		c.Phone = firstNonEmpty(c.Phone, value)
-	case "ORG":
-		c.Company = strings.TrimRight(value, ";") // ORG can come as "Company;Department"
-	case "TITLE":
-		c.Title = value
-	case "NOTE":
-		c.Notes = value
-	}
-}
-
-func unescapeVCard(s string) string {
-	s = strings.ReplaceAll(s, "\\n", "\n")
-	s = strings.ReplaceAll(s, "\\N", "\n")
-	s = strings.ReplaceAll(s, "\\,", ",")
-	s = strings.ReplaceAll(s, "\\;", ";")
-	s = strings.ReplaceAll(s, "\\\\", "\\")
-	return s
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	return best
 }
 
 // handleContactVCard returns ONE contact as vCard 3.0 — the webmail uses this to attach the card
@@ -287,7 +259,10 @@ func (s *Server) handleContactVCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b bytes.Buffer
-	writeVCard(&b, vcardOf(c.Name, c.Email, c.Phone, c.Mobile, c.Company, c.Title, c.Notes))
+	writeVCard(&b, vcardFields{
+		Name: c.Name, Email: c.Email, Phone: c.Phone, Mobile: c.Mobile, Company: c.Company, Title: c.Title,
+		Notes: c.Notes, ExtraEmails: c.ExtraEmails, ExtraPhones: c.ExtraPhones, Tags: c.Tags,
+	})
 	w.Header().Set("Content-Type", "text/vcard; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+vcardFilename(c.Name)+`"`)
 	_, _ = w.Write(b.Bytes())

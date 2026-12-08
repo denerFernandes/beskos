@@ -13,6 +13,7 @@ import (
 
 // Board automations: when a card enters a trigger column, apply the action (assign / label /
 // archive). Evaluated on move and on reorder (drag), only for cards that ENTERED the column.
+// Anyone who can view the board can list the rules; creating and deleting them needs a manager.
 
 var automationActions = map[string]bool{"assign": true, "label": true, "archive": true}
 
@@ -37,14 +38,12 @@ func (s *Server) applyAutomations(ctx context.Context, tenantID, colID, cardID u
 }
 
 func (s *Server) handleListAutomations(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
 	boardID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
 		return
 	}
-	if _, err := s.q.GetBoard(r.Context(), db.GetBoardParams{ID: boardID, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusNotFound, "boards.not_found")
+	if !s.requireBoardRole(w, r, boardID, boardRoleViewer) {
 		return
 	}
 	rules, err := s.q.ListAutomations(r.Context(), boardID)
@@ -65,8 +64,7 @@ func (s *Server) handleCreateAutomation(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
 		return
 	}
-	if _, err := s.q.GetBoard(r.Context(), db.GetBoardParams{ID: boardID, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusNotFound, "boards.not_found")
+	if !s.requireBoardRole(w, r, boardID, boardRoleManager) {
 		return
 	}
 	var req struct {
@@ -104,7 +102,15 @@ func (s *Server) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
 		return
 	}
-	if err := s.q.DeleteAutomation(r.Context(), db.DeleteAutomationParams{ID: id, TenantID: mu.TenantID}); err != nil {
+	a, err := s.q.GetAutomation(r.Context(), db.GetAutomationParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "boards.not_found")
+		return
+	}
+	if !s.requireBoardRole(w, r, a.BoardID, boardRoleManager) {
+		return
+	}
+	if err := s.q.DeleteAutomation(r.Context(), db.DeleteAutomationParams{ID: a.ID, TenantID: mu.TenantID}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "boards.failed")
 		return
 	}

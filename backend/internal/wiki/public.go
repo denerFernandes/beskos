@@ -19,16 +19,14 @@ import (
 
 // SetPublicAccess turns anonymous read-only access on/off for a space (role >= manager). Enabling
 // mints a fresh, hard-to-enumerate slug; regenerate mints a new one (invalidating the old link);
-// disabling clears the slug and reverts visibility to restricted.
+// disabling clears the slug and restores the visibility the space had before the link was turned on.
 func (s *Service) SetPublicAccess(ctx context.Context, tenantID, userID, spaceID uuid.UUID, enabled, regenerate bool) (db.WikiSpace, error) {
 	sp, _, err := s.requireSpaceManager(ctx, tenantID, userID, spaceID)
 	if err != nil {
 		return db.WikiSpace{}, err
 	}
 	if !enabled {
-		return s.q.SetWikiSpacePublic(ctx, db.SetWikiSpacePublicParams{
-			Visibility: "restricted", PublicSlug: nil, ID: spaceID, TenantID: tenantID,
-		})
+		return s.q.DisableWikiSpacePublic(ctx, db.DisableWikiSpacePublicParams{ID: spaceID, TenantID: tenantID})
 	}
 	slug := ""
 	if sp.PublicSlug != nil && !regenerate {
@@ -36,8 +34,8 @@ func (s *Service) SetPublicAccess(ctx context.Context, tenantID, userID, spaceID
 	} else {
 		slug = publicSlug(sp.Key)
 	}
-	return s.q.SetWikiSpacePublic(ctx, db.SetWikiSpacePublicParams{
-		Visibility: "public", PublicSlug: &slug, ID: spaceID, TenantID: tenantID,
+	return s.q.EnableWikiSpacePublic(ctx, db.EnableWikiSpacePublicParams{
+		PublicSlug: slug, ID: spaceID, TenantID: tenantID,
 	})
 }
 

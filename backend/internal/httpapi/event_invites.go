@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -10,7 +12,6 @@ import (
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 	"github.com/beskosorg/beskos/backend/internal/notify"
-	"strings"
 )
 
 // Invitees / RSVP. The owner invites colleagues (event_invites); the event enters their calendar
@@ -31,33 +32,90 @@ type eventAttendee struct {
 	Status string `json:"status,omitempty"` // invited | accepted | declined | maybe
 }
 
-// syncInvites rewrites the event's invitees (only valid colleagues from the tenant) and notifies
-// the new ones.
+// syncInvites makes the event's internal invitees match inviteeIDs (only valid colleagues from the
+// tenant). A nil list leaves the invitees untouched, so a partial update (for example a drag that
+// only moves the time) keeps them. Invitees who stay keep their RSVP; only new ones are notified.
 func (s *Server) syncInvites(ctx context.Context, ev db.Event, actor db.MailUser, inviteeIDs []string) {
-	prev := map[uuid.UUID]bool{}
-	if cur, err := s.q.ListEventInvites(ctx, ev.ID); err == nil {
-		for _, i := range cur {
-			prev[i.UserID] = true
+	if inviteeIDs == nil {
+		return
+	}
+	cur, err := s.q.ListEventInvites(ctx, ev.ID)
+	if err != nil {
+		log.Printf("events: listing invitees of %s: %v", ev.ID, err)
+		return
+	}
+	prev := make([]uuid.UUID, 0, len(cur))
+	for _, i := range cur {
+		prev = append(prev, i.UserID)
+	}
+	add, remove := diffInvites(prev, parseInviteeIDs(inviteeIDs, actor.ID))
+	for _, uid := range remove {
+		if err := s.q.DeleteEventInvite(ctx, db.DeleteEventInviteParams{EventID: ev.ID, TenantID: ev.TenantID, UserID: uid}); err != nil {
+			log.Printf("events: removing invitee %s from %s: %v", uid, ev.ID, err)
 		}
 	}
-	_ = s.q.ClearEventInvites(ctx, ev.ID)
-	for _, raw := range inviteeIDs {
-		uid, err := uuid.Parse(raw)
-		if err != nil || uid == actor.ID {
-			continue
-		}
+	for _, uid := range add {
 		if _, err := s.q.GetMailUserInTenant(ctx, db.GetMailUserInTenantParams{ID: uid, TenantID: actor.TenantID}); err != nil {
-			continue // not from the tenant → never invite blindly
+			continue // not from the tenant: never invite blindly
 		}
 		if err := s.q.AddEventInvite(ctx, db.AddEventInviteParams{EventID: ev.ID, TenantID: actor.TenantID, UserID: uid}); err != nil {
+			log.Printf("events: adding invitee %s to %s: %v", uid, ev.ID, err)
 			continue
 		}
-		if !prev[uid] { // notify only new ones (don't re-notify on every edit)
-			s.notifyUser(ctx, actor.TenantID, uid, "event_invite",
-				"Invitation: "+ev.Title, actor.Name+" invited you — "+ev.StartsAt.UTC().Format(time.RFC3339), eventLink(ev.ID, ev.StartsAt), uuid.Nil,
-				map[string]string{"actor": actor.Name, "title": ev.Title, "when": ev.StartsAt.UTC().Format(time.RFC3339)})
+		s.notifyUser(ctx, actor.TenantID, uid, "event_invite",
+			"Invitation: "+ev.Title, actor.Name+" invited you — "+ev.StartsAt.UTC().Format(time.RFC3339), eventLink(ev.ID, ev.StartsAt), uuid.Nil,
+			map[string]string{"actor": actor.Name, "title": ev.Title, "when": ev.StartsAt.UTC().Format(time.RFC3339)})
+	}
+}
+
+// parseInviteeIDs turns the requested ids into unique UUIDs, dropping invalid ones and the actor.
+func parseInviteeIDs(raw []string, actor uuid.UUID) []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(raw))
+	seen := map[uuid.UUID]bool{}
+	for _, r := range raw {
+		uid, err := uuid.Parse(r)
+		if err != nil || uid == actor || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		out = append(out, uid)
+	}
+	return out
+}
+
+// diffInvites returns the ids to add (wanted, not present) and to remove (present, not wanted).
+func diffInvites(prev, want []uuid.UUID) (add, remove []uuid.UUID) {
+	had := make(map[uuid.UUID]bool, len(prev))
+	for _, id := range prev {
+		had[id] = true
+	}
+	keep := make(map[uuid.UUID]bool, len(want))
+	for _, id := range want {
+		keep[id] = true
+		if !had[id] {
+			add = append(add, id)
 		}
 	}
+	for _, id := range prev {
+		if !keep[id] {
+			remove = append(remove, id)
+		}
+	}
+	return add, remove
+}
+
+// canViewEventGuests reports whether the user may see the event's guest list: the event must be in
+// the user's tenant and the user must be its owner or one of its invitees.
+func (s *Server) canViewEventGuests(ctx context.Context, mu db.MailUser, id uuid.UUID) bool {
+	ev, err := s.q.GetEventInTenant(ctx, db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		return false
+	}
+	if ev.OwnerUserID.Valid && uuid.UUID(ev.OwnerUserID.Bytes) == mu.ID {
+		return true
+	}
+	invited, err := s.q.IsEventInvitee(ctx, db.IsEventInviteeParams{EventID: id, TenantID: mu.TenantID, UserID: mu.ID})
+	return err == nil && invited
 }
 
 // handleRSVP: the invitee responds to the event (accepted|declined|maybe|pending). Notifies the owner.
@@ -104,8 +162,15 @@ func (s *Server) handleEventInvites(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "events.invalid_id")
 		return
 	}
-	rows, _ := s.q.ListEventInvites(r.Context(), id)
-	_ = mu
+	if !s.canViewEventGuests(r.Context(), mu, id) {
+		writeErr(w, http.StatusNotFound, "events.not_found")
+		return
+	}
+	rows, err := s.q.ListEventInvites(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "events.failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(rows))
 }
 
@@ -143,11 +208,14 @@ func (s *Server) syncExternals(ctx context.Context, ev db.Event, actor db.MailUs
 	if emails == nil {
 		return // request without the field: leave it alone (compatibility with old callers)
 	}
+	cur, err := s.q.ListEventExternals(ctx, ev.ID)
+	if err != nil {
+		log.Printf("events: listing external guests of %s: %v", ev.ID, err)
+		return
+	}
 	prev := map[string]bool{}
-	if cur, err := s.q.ListEventExternals(ctx, ev.ID); err == nil {
-		for _, e := range cur {
-			prev[e] = true
-		}
+	for _, e := range cur {
+		prev[e] = true
 	}
 	_ = s.q.DeleteEventExternals(ctx, ev.ID)
 	seen := map[string]bool{}
@@ -188,8 +256,7 @@ func (s *Server) handleEventExternals(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "events.invalid_id")
 		return
 	}
-	// Ownership: the event must belong to the tenant (owner OR internal invitee can view).
-	if _, gerr := s.q.GetEventInTenant(r.Context(), db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID}); gerr != nil {
+	if !s.canViewEventGuests(r.Context(), mu, id) {
 		writeErr(w, http.StatusNotFound, "events.not_found")
 		return
 	}

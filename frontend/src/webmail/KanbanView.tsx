@@ -10,7 +10,10 @@ import { TaskModal, TASK_COLORS } from "./TaskModal";
 import { toast, toastAction } from "./toast";
 import { initials, hueFor } from "./util";
 import { Avatar } from "./Avatar";
+import { InlineConfirm } from "./InlineConfirm";
+import { dropOrder } from "./kanbanEdits";
 import { IcPlus, IcTrash, IcPencil, IcChat, IcArchive , IcShare } from "../panel/icons";
+import "./kanban.css";
 
 type Modal = { card?: Card | null; columnId?: string } | null;
 
@@ -100,22 +103,22 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   const filtering = !!who || !!term;
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["board", boardId] });
+  // After every drop the board is read back from the server, success or failure: the server only
+  // repositions the column's current cards plus the dragged one, so the reread shows the real order.
   const reorder = useMutation({
-    mutationFn: ({ columnId, ids }: { columnId: string; ids: string[] }) => backend.reorderColumn(columnId, ids),
-    onSuccess: refresh,
-    onError: (e) => { toast((e as Error).message); refresh(); }, // e.g.: WIP limit → reverts the view
+    mutationFn: ({ columnId, ids, movedId }: { columnId: string; ids: string[]; movedId?: string }) => backend.reorderColumn(columnId, ids, movedId),
+    onError: (e) => toast((e as Error).message), // e.g.: WIP limit
+    onSettled: refresh,
   });
-  // dropCard builds the target column's new order (removing the dragged card from where it was
+  // dropInto builds the target column's new order (removing the dragged card from where it was
   // and inserting it before beforeCardId, or at the end if null) and persists it — uses the FULL
-  // list (not the filtered one) so the position matches the server.
+  // list (not the filtered one) so the position matches the server. A card coming from another
+  // column is named as moved_id; it is the only card the server moves into the column.
   const dropInto = (columnId: string, beforeCardId: string | null) => {
     if (!dragCard) return;
     const col = boardQ.data?.columns.find((c) => c.column.id === columnId);
     if (!col) return;
-    const ids = (col.cards ?? []).map((c) => c.id).filter((id) => id !== dragCard);
-    const at = beforeCardId ? ids.indexOf(beforeCardId) : -1;
-    if (at >= 0) ids.splice(at, 0, dragCard); else ids.push(dragCard);
-    reorder.mutate({ columnId, ids });
+    reorder.mutate({ columnId, ...dropOrder((col.cards ?? []).map((c) => c.id), dragCard, beforeCardId) });
     setDragCard(null);
   };
   // Reordering the columns themselves (drag by the header). Builds the new order by inserting the
@@ -159,8 +162,10 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
     },
     onError: (e) => toast((e as Error).message),
   });
+  const [confirmDelBoard, setConfirmDelBoard] = useState(false);
   const delBoard = useMutation({
     mutationFn: (id: string) => backend.deleteBoard(id),
+    onSettled: () => setConfirmDelBoard(false),
     onSuccess: (_r, deletedId) => {
       refreshBoards();
       // The URL pointed to the board that just disappeared → go to the first one left.
@@ -221,11 +226,18 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
               <IcArchive size={14} />
             </button>
           )}
-          {boards.length > 1 && boardId && (
-            <button className="ib ktab-del" title={t("webmail.kanban.deleteBoard")} onClick={() => delBoard.mutate(boardId)}>
+          {boards.length > 1 && boardId && boardRole >= 4 && (confirmDelBoard ? (
+            <InlineConfirm
+              question={cards.length > 0
+                ? t("webmail.kanban.deleteBoardConfirm", { count: cards.length, name: boards.find((b) => b.id === boardId)?.name ?? "" })
+                : t("webmail.kanban.deleteBoardConfirmEmpty", { name: boards.find((b) => b.id === boardId)?.name ?? "" })}
+              actionLabel={t("common.delete")} busy={delBoard.isPending}
+              onConfirm={() => delBoard.mutate(boardId)} onCancel={() => setConfirmDelBoard(false)} />
+          ) : (
+            <button className="ib ktab-del" title={t("webmail.kanban.deleteBoard")} onClick={() => setConfirmDelBoard(true)}>
               <IcTrash size={14} />
             </button>
-          )}
+          ))}
         </div>
 
         <div className="ktools">
@@ -281,7 +293,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
                 if (dragCol) dropColBefore(column.id); // dropped onto another column → reorders columns
                 else dropInto(column.id, null); // dropped on the column (outside a card) → goes to the end
               }}>
-              <ColumnHeader column={column} count={list.length} onChanged={refresh}
+              <ColumnHeader column={column} count={list.length} total={(cards ?? []).length} boardRole={boardRole} onChanged={refresh}
                 onDragStart={() => setDragCol(column.id)} onDragEnd={() => setDragCol(null)} />
               <div className="kcards">
                 {list.map((c) => (
@@ -325,7 +337,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
 
       {/* The URL's task wins over local state: whoever arrives via the link must see that task. */}
       {(urlCard || modal) && boardId && (
-        <TaskModal boardId={boardId} columns={columns}
+        <TaskModal key={(urlCard ?? modal?.card)?.id ?? "new"} boardId={boardId} columns={columns}
           card={urlCard ?? modal?.card} columnId={modal?.columnId}
           boardCards={cards} assignees={boardQ.data.assignees ?? []} deps={boardQ.data.deps ?? []}
           onChanged={refresh}
@@ -336,14 +348,19 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   );
 }
 
-// Column header: inline rename (double-click), change color, and delete via menu.
-function ColumnHeader({ column, count, onChanged, onDragStart, onDragEnd }: {
-  column: Column; count: number; onChanged: () => void; onDragStart: () => void; onDragEnd: () => void;
+// Column header: inline rename (double-click), change color, and delete via menu. Deleting asks for
+// an inline confirmation that names the column and the number of tasks deleted with it. An editor
+// may delete an empty column; a column with tasks needs a board manager.
+function ColumnHeader({ column, count, total, boardRole, onChanged, onDragStart, onDragEnd }: {
+  column: Column; count: number; total: number; boardRole: number; onChanged: () => void; onDragStart: () => void; onDragEnd: () => void;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(column.name);
   const [menu, setMenu] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [wip, setWip] = useState(String(column.wip_limit ?? 0));
+  const canDelete = boardRole >= 4 || (boardRole >= 3 && total === 0);
 
   const update = useMutation({
     // Preserves untouched fields (otherwise renaming would zero out the WIP limit and vice versa).
@@ -352,13 +369,20 @@ function ColumnHeader({ column, count, onChanged, onDragStart, onDragEnd }: {
     onSuccess: () => { onChanged(); setEditing(false); setMenu(false); },
     onError: (e) => toast((e as Error).message),
   });
+  // The WIP field saves on Enter, on blur and when the menu closes by leaving it; 0 means no limit.
+  const saveWip = () => {
+    const n = Math.max(0, parseInt(wip, 10) || 0);
+    if (n !== (column.wip_limit ?? 0)) update.mutate({ wip_limit: n });
+  };
   const del = useMutation({
-    mutationFn: () => backend.deleteColumn(column.id),
+    mutationFn: () => backend.deleteColumn(column.id, true),
     onSuccess: () => { onChanged(); setMenu(false); },
     onError: (e) => toast((e as Error).message),
+    onSettled: () => setConfirmDel(false),
   });
 
   return (
+    <>
     <div className="kcol-h" title={t("webmail.kanban.dragColumn")}
       draggable={!editing}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
@@ -375,19 +399,34 @@ function ColumnHeader({ column, count, onChanged, onDragStart, onDragEnd }: {
       )}
       <span className={"k" + (column.wip_limit ? (count > column.wip_limit ? " wip-over" : " wip") : "")}>{count}{column.wip_limit ? ` / ${column.wip_limit}` : ""}</span>
       <div className="kcol-menuwrap">
-        <button className="kcol-menu" onClick={() => setMenu((v) => !v)}>⋯</button>
+        <button className="kcol-menu" onClick={() => { setWip(String(column.wip_limit ?? 0)); setMenu((v) => !v); }}>⋯</button>
         {menu && (
-          <div className="move-menu" onMouseLeave={() => setMenu(false)}>
+          <div className="move-menu" onMouseLeave={() => { saveWip(); setMenu(false); }}>
             <button onClick={() => { setEditing(true); setMenu(false); }}>{t("webmail.kanban.rename")}</button>
-            <button onClick={() => { const v = prompt(t("webmail.kanban.wipPrompt"), String(column.wip_limit ?? 0)); if (v !== null) update.mutate({ wip_limit: Math.max(0, parseInt(v, 10) || 0) }); }}>{t("webmail.kanban.setWip")}</button>
+            <label className="kcol-wip">
+              <span>{t("webmail.kanban.wipPrompt")}</span>
+              <input type="number" min={0} value={wip} aria-label={t("webmail.kanban.setWip")}
+                onChange={(e) => setWip(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") saveWip(); if (e.key === "Escape") { setWip(String(column.wip_limit ?? 0)); setMenu(false); } }}
+                onBlur={saveWip} />
+            </label>
             <div className="kcol-colors">
               {TASK_COLORS.map((c) => <button key={c} className="ev-color" style={{ background: c }} onClick={() => update.mutate({ color: c })} />)}
             </div>
-            <button className="danger-item" onClick={() => del.mutate()}><IcTrash size={13} /> {t("webmail.kanban.deleteColumn")}</button>
+            {canDelete && <button className="danger-item" onClick={() => { setMenu(false); setConfirmDel(true); }}><IcTrash size={13} /> {t("webmail.kanban.deleteColumn")}</button>}
           </div>
         )}
       </div>
     </div>
+    {confirmDel && (
+      <InlineConfirm
+        question={total > 0
+          ? t("webmail.kanban.deleteColumnConfirm", { count: total, name: column.name })
+          : t("webmail.kanban.deleteColumnConfirmEmpty", { name: column.name })}
+        actionLabel={t("common.delete")} busy={del.isPending}
+        onConfirm={() => del.mutate()} onCancel={() => setConfirmDel(false)} />
+    )}
+    </>
   );
 }
 

@@ -806,6 +806,14 @@ type MeetingParticipant struct {
 	LeftAt     pgtype.Timestamptz `json:"left_at"`
 }
 
+type MeetingRemovedParticipant struct {
+	MeetingID uuid.UUID   `json:"meeting_id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	Identity  string      `json:"identity"`
+	RemovedBy pgtype.UUID `json:"removed_by"`
+	RemovedAt time.Time   `json:"removed_at"`
+}
+
 type MemberPermission struct {
 	TenantID   uuid.UUID   `json:"tenant_id"`
 	UserID     uuid.UUID   `json:"user_id"`
@@ -894,6 +902,13 @@ type NoteGrant struct {
 	SubjectID   pgtype.UUID `json:"subject_id"`
 	Role        string      `json:"role"`
 	CreatedAt   time.Time   `json:"created_at"`
+}
+
+type NoteGrantRevocation struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	NoteID    uuid.UUID `json:"note_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type NotePin struct {
@@ -1001,6 +1016,7 @@ type Recording struct {
 	AssemblyStatus    string             `json:"assembly_status"`
 	Priority          int32              `json:"priority"`
 	AssemblyClaimedAt pgtype.Timestamptz `json:"assembly_claimed_at"`
+	StoppedAt         pgtype.Timestamptz `json:"stopped_at"`
 }
 
 type RecordingTrack struct {
@@ -1288,18 +1304,19 @@ type WikiPageVersion struct {
 }
 
 type WikiSpace struct {
-	ID          uuid.UUID `json:"id"`
-	TenantID    uuid.UUID `json:"tenant_id"`
-	Key         string    `json:"key"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Icon        string    `json:"icon"`
-	OwnerUserID uuid.UUID `json:"owner_user_id"`
-	Visibility  string    `json:"visibility"`
-	PublicSlug  *string   `json:"public_slug"`
-	AiIndexed   bool      `json:"ai_indexed"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                     uuid.UUID `json:"id"`
+	TenantID               uuid.UUID `json:"tenant_id"`
+	Key                    string    `json:"key"`
+	Name                   string    `json:"name"`
+	Description            string    `json:"description"`
+	Icon                   string    `json:"icon"`
+	OwnerUserID            uuid.UUID `json:"owner_user_id"`
+	Visibility             string    `json:"visibility"`
+	PublicSlug             *string   `json:"public_slug"`
+	AiIndexed              bool      `json:"ai_indexed"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
+	VisibilityBeforePublic *string   `json:"visibility_before_public"`
 }
 
 type WikiSpaceGrant struct {

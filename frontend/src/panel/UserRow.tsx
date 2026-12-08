@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Mailbox } from "../api";
 import { IcKey, IcTrash, IcColumns, IcShield } from "./icons";
 import { MailboxActions, MailboxStatusPill } from "./MailboxLifecycle";
 import type { UserRowControls } from "./userAccess";
+import { Modal } from "./ui";
 
 // A user of the Users section: panel account (with a role), mailbox, or both. `role` is undefined
 // when the member list was not readable; `mailboxesKnown` is false when the mailbox list was not.
@@ -13,6 +15,7 @@ export function UserRow({ u, can, roles, mailboxesKnown, onRole, onGroups, onPer
   onRole: (role: string) => void; onGroups: () => void; onPerms: () => void; onPassword: () => void; onRemove: () => void;
 }) {
   const { t } = useTranslation();
+  const [removing, setRemoving] = useState(false);
   return (
     <div className="pnl-row">
       <div className="pnl-avatar" style={{ width: 32, height: 32, fontSize: 12 }}>{u.email.slice(0, 2).toUpperCase()}</div>
@@ -31,7 +34,16 @@ export function UserRow({ u, can, roles, mailboxesKnown, onRole, onGroups, onPer
       {can.perms && <button className="pnl-icon-btn" title={t("perms.title")} onClick={onPerms}><IcShield size={16} /></button>}
       {can.password && <button className="pnl-icon-btn" title={t("mailboxes.changePassword")} onClick={onPassword}><IcKey size={16} /></button>}
       {u.mailbox && <MailboxActions mb={u.mailbox} canSuspend={can.suspend} canDelete={can.delete} />}
-      {can.remove && <button className="pnl-icon-btn" title={t("members.remove")} onClick={onRemove}><IcTrash size={16} /></button>}
+      {can.remove && <button className="pnl-icon-btn" title={t("members.remove")} onClick={() => setRemoving(true)}><IcTrash size={16} /></button>}
+      {removing && (
+        <Modal title={t("members.remove")} onClose={() => setRemoving(false)}
+          footer={<>
+            <button className="pnl-btn ghost" onClick={() => setRemoving(false)}>{t("common.cancel")}</button>
+            <button className="pnl-btn danger" onClick={() => { setRemoving(false); onRemove(); }}>{t("members.remove")}</button>
+          </>}>
+          <p className="desc">{t("members.removeConfirm", { email: u.email })}</p>
+        </Modal>
+      )}
     </div>
   );
 }

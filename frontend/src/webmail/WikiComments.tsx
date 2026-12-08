@@ -8,6 +8,8 @@ import { useCreateBlockNote } from "@blocknote/react";
 import { wikiApi, backend } from "./backend";
 import { toast } from "./toast";
 import { IcTrash } from "../panel/icons";
+import { InlineConfirm } from "./InlineConfirm";
+import "./wiki.css";
 
 const AV_COLORS = ["#e07a5f", "#3d84a8", "#81b29a", "#f2a154", "#9b5de5", "#00afb9", "#ef476f", "#118ab2"];
 function avColor(name: string): string {
@@ -17,12 +19,13 @@ function avColor(name: string): string {
 }
 
 // WikiComments: comments on a page. Reading = viewer; commenting = commenter (role >= 2); deleting
-// your own comment (or anyone's if manager). No native dialogs — delete is a direct button.
+// your own comment (or anyone's if manager). No native dialogs — delete asks inline first.
 
 export function WikiComments({ pageId, canComment, canManage }: { pageId: string; canComment: boolean; canManage: boolean }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [editorKey, setEditorKey] = useState(0); // recreates the editor after posting (clears the field)
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const me = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), retry: false, staleTime: 60_000 });
   const comments = useQuery({ queryKey: ["wiki-comments", pageId], queryFn: () => wikiApi.comments(pageId), retry: false });
@@ -35,7 +38,7 @@ export function WikiComments({ pageId, canComment, canManage }: { pageId: string
   });
   const del = useMutation({
     mutationFn: (id: string) => wikiApi.deleteComment(id),
-    onSuccess: refresh,
+    onSuccess: () => { setDeleting(null); refresh(); },
     onError: (e) => toast((e as Error).message),
   });
 
@@ -45,6 +48,7 @@ export function WikiComments({ pageId, canComment, canManage }: { pageId: string
   return (
     <section className="wiki-comments">
       <h3 className="wiki-comments-title">{t("wiki.comments")}</h3>
+      {comments.isError && <div className="wiki-load-error">{comments.error.message}</div>}
       {comments.data && comments.data.length === 0 && <div className="wiki-muted">{t("wiki.noComments")}</div>}
       <ul className="wiki-comment-list">
         {comments.data?.map((c) => (
@@ -54,10 +58,14 @@ export function WikiComments({ pageId, canComment, canManage }: { pageId: string
             <div className="wiki-comment-head">
               <b>{c.author_name}</b>
               <span className="wiki-comment-when">{fmtWhen(c.created_at)}</span>
-              {(canManage || c.author_user_id === myId) && (
-                <button className="ib danger sm" title={t("wiki.remove")} onClick={() => del.mutate(c.id)}><IcTrash size={13} /></button>
+              {(canManage || c.author_user_id === myId) && deleting !== c.id && (
+                <button className="ib danger sm" title={t("wiki.remove")} onClick={() => setDeleting(c.id)}><IcTrash size={13} /></button>
               )}
             </div>
+            {deleting === c.id && (
+              <InlineConfirm question={t("wiki.commentDeleteConfirm")} actionLabel={t("wiki.delete")} busy={del.isPending}
+                onCancel={() => setDeleting(null)} onConfirm={() => del.mutate(c.id)} />
+            )}
             {c.body_html ? (
               <div className="wiki-comment-body" dangerouslySetInnerHTML={{ __html: c.body_html }} />
             ) : (

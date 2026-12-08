@@ -143,16 +143,47 @@ func (s *Server) handleTrackPublished(ctx context.Context, room, participant str
 
 // stopTracksRecording stops all active egresses and puts the recording in the assembly queue.
 func (s *Server) stopTracksRecording(w http.ResponseWriter, r *http.Request, rec db.Recording) {
-	tracks, err := s.q.ListActiveRecordingTracks(r.Context(), rec.ID)
-	if err != nil {
+	if err := s.finalizeTracksRecording(r.Context(), rec); err != nil {
+		log.Printf("meet: stop tracks recording %s: %v", rec.ID, err)
 		writeErr(w, http.StatusInternalServerError, "meet.record_stop_failed")
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "assembling"})
+}
+
+// finishRoomRecordings stops and queues for assembly every tracks recording of a room that is
+// still capturing. Called when the room closes, so a recording nobody stopped is still produced
+// and does not take the tracks of the next meeting held in the same room.
+func (s *Server) finishRoomRecordings(ctx context.Context, room string) {
+	recs, err := s.q.ListOpenTracksRecordingsForRoom(ctx, room)
+	if err != nil {
+		log.Printf("meet: room %s closed: list open recordings: %v", room, err)
+		return
+	}
+	for _, rec := range recs {
+		if err := s.finalizeTracksRecording(ctx, rec); err != nil {
+			log.Printf("meet: room %s closed: finalize recording %s: %v", room, rec.ID, err)
+		}
+	}
+}
+
+// finalizeTracksRecording stops the recording's live track egresses (best effort: an egress that
+// already ended answers with an error) and queues the recording for assembly.
+func (s *Server) finalizeTracksRecording(ctx context.Context, rec db.Recording) error {
+	tracks, err := s.q.ListActiveRecordingTracks(ctx, rec.ID)
+	if err != nil {
+		return fmt.Errorf("list tracks: %w", err)
+	}
 	for _, t := range tracks {
-		if _, err := s.meet.twirp(r.Context(), "StopEgress", map[string]any{"egressId": t.EgressID}); err != nil {
+		if !s.meet.recordingEnabled() {
+			break
+		}
+		if _, err := s.meet.twirp(ctx, "StopEgress", map[string]any{"egressId": t.EgressID}); err != nil {
 			log.Printf("meet: stop track egress %s: %v", t.EgressID, err)
 		}
 	}
-	_ = s.q.MarkRecordingAssemblyPending(r.Context(), rec.ID)
-	writeJSON(w, http.StatusOK, map[string]string{"status": "assembling"})
+	if _, err := s.q.MarkRecordingAssemblyPending(ctx, rec.ID); err != nil {
+		return fmt.Errorf("queue assembly: %w", err)
+	}
+	return nil
 }

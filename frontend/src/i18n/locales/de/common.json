@@ -507,7 +507,14 @@
       "sharedChat": "Im Chat geteilt.",
       "shareFailed": "Teilen nicht möglich.",
       "shareBoard": "Board teilen",
-      "boardGrantsHint": "Personen, die dieses Board sehen und bearbeiten können. Wer einer Karte auf diesem Board zugewiesen ist, erhält automatisch Bearbeitungszugriff."
+      "boardGrantsHint": "Personen, die dieses Board sehen und bearbeiten können. Wer einer Karte auf diesem Board zugewiesen ist, erhält automatisch Bearbeitungszugriff.",
+      "deleteBoardConfirm_one": "Das Board {{name}} mit seinen Spalten, {{count}} Aufgabe und allen archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteBoardConfirm_other": "Das Board {{name}} mit seinen Spalten, {{count}} Aufgaben und allen archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteBoardConfirmEmpty": "Das Board {{name}} mit seinen Spalten und allen archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteColumnConfirm_one": "Die Spalte {{name}} mit {{count}} Aufgabe und allen darin archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteColumnConfirm_other": "Die Spalte {{name}} mit {{count}} Aufgaben und allen darin archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteColumnConfirmEmpty": "Die Spalte {{name}} löschen? Archivierte Aufgaben in dieser Spalte werden ebenfalls gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "deleteCardConfirm": "Die Aufgabe {{key}} mit ihren Kommentaren, ihrer Checkliste und ihrem Verlauf löschen? Dieser Vorgang kann nicht rückgängig gemacht werden."
     },
     "calendar": {
       "newEvent": "Neuer Termin",
@@ -1337,7 +1344,14 @@
     "chat.too_long": "Der Text überschreitet die maximal zulässige Länge.",
     "chat.invalid_parent": "Die Antwort bezieht sich auf eine Nachricht, die in diesem Kanal nicht verfügbar ist.",
     "chat.file_forbidden": "Die Datei kann nicht geteilt werden, da der Absender keinen Zugriff darauf hat.",
-    "chat.name_taken": "In der Organisation existiert bereits ein Kanal mit diesem Namen."
+    "chat.name_taken": "In der Organisation existiert bereits ein Kanal mit diesem Namen.",
+    "users.sessions_revoke_failed": "Das Passwort wurde geändert, die bestehenden Sitzungen konnten jedoch nicht beendet werden. Setzen Sie das Passwort erneut zurück.",
+    "contacts.merge_kind_mismatch": "Nur Kontakte desselben Typs können zusammengeführt werden.",
+    "columns.not_empty": "Die Spalte enthält noch Aufgaben. Bestätigen Sie das Löschen der Spalte zusammen mit ihren Aufgaben.",
+    "meet.removed": "Ein Gastgeber hat dieses Konto aus der Besprechung entfernt. Ein erneuter Beitritt ist nach dem Ende der Besprechung möglich.",
+    "meet.cannot_kick_owner": "Der Inhaber der Besprechung kann nicht aus der Besprechung entfernt werden.",
+    "meet.recording_active": "In dieser Besprechung läuft bereits eine Aufzeichnung.",
+    "notes.conflict": "Die Notiz wurde von einer anderen Person geändert."
   },
   "members": {
     "title": "Mitglieder",
@@ -1355,7 +1369,8 @@
     },
     "removed": "Mitglied entfernt",
     "inviteSent": "Einladung gesendet",
-    "inviteLinkHint": "Teilen Sie diesen Link mit der eingeladenen Person:"
+    "inviteLinkHint": "Teilen Sie diesen Link mit der eingeladenen Person:",
+    "removeConfirm": "{{email}} aus der Organisation entfernen? Dieser Vorgang kann nicht rückgängig gemacht werden."
   },
   "mfa": {
     "title": "Zwei-Faktor-Authentifizierung",
@@ -1569,7 +1584,10 @@
     "newPassword": "Neues Passwort",
     "firstSignInNote": "Die Person wird bei der nächsten Anmeldung aufgefordert, ein neues Passwort zu wählen.",
     "noMailbox": "Kein Postfach",
-    "billingNote": "Dieser Benutzer wird dem Abonnement hinzugefügt: {{price}}/Monat, anteilig für die verbleibenden Tage des aktuellen Zeitraums auf der nächsten Rechnung."
+    "billingNote": "Dieser Benutzer wird dem Abonnement hinzugefügt: {{price}}/Monat, anteilig für die verbleibenden Tage des aktuellen Zeitraums auf der nächsten Rechnung.",
+    "loadFailed": "Die Benutzerliste konnte nicht geladen werden.",
+    "loadPartial": "Ein Teil der Benutzerliste konnte nicht geladen werden. Die Liste ist möglicherweise unvollständig.",
+    "groupsLoadFailed": "Die Gruppen dieses Benutzers konnten nicht geladen werden."
   },
   "membersSection": {
     "desc": "Personen, die die Konsole verwalten, und ihre Berechtigungen (RBAC).",
@@ -1630,7 +1648,10 @@
     "sharePeople": "Personen",
     "shareSaved": "Freigabe gespeichert",
     "notOwner": "Schreibgeschützt",
-    "notOwnerHint": "Sie sehen diesen Kontakt, weil eine seiner Gruppen mit Ihnen geteilt wurde. Nur der Inhaber kann ihn bearbeiten."
+    "notOwnerHint": "Sie sehen diesen Kontakt, weil eine seiner Gruppen mit Ihnen geteilt wurde. Nur der Inhaber kann ihn bearbeiten.",
+    "deleteConfirm": "{{name}} löschen? Der Kontakt und alle zugehörigen Notizen werden endgültig entfernt.",
+    "deleteGroupConfirm": "Die Gruppe {{name}} löschen? Die enthaltenen Kontakte bleiben erhalten; die Gruppe und ihre Freigaben werden entfernt.",
+    "sharesLoadFailed": "Die aktuellen Freigaben dieser Gruppe konnten nicht geladen werden. Speichern ist erst nach dem Laden möglich."
   },
   "files": {
     "title": "Dateien",
@@ -2072,7 +2093,15 @@
     "booked": "Gebucht",
     "timeoff": "Abwesenheit",
     "kind_dayoff": "Freier Tag",
-    "kind_vacation": "Urlaub"
+    "kind_vacation": "Urlaub",
+    "listEmpty": "Keine Termine in diesem Zeitraum",
+    "copySuffix": "(Kopie)",
+    "duplicated": "Termin dupliziert",
+    "restored": "Termin wiederhergestellt",
+    "editSeries": "Serie bearbeiten",
+    "deleteSeries": "Serie löschen",
+    "seriesNote": "Änderungen gelten für alle Vorkommen dieses Serientermins.",
+    "loadFailedNoSave": "Die Termindetails konnten nicht geladen werden. Das Speichern ist deaktiviert, bis die Seite neu geladen wird."
   },
   "chat": {
     "youSuffix": " (Sie)",
@@ -2507,7 +2536,8 @@
     "noContact": "Keiner",
     "stOfTotal": "von {{n}}",
     "searchContact": "Kontakt suchen…",
-    "linkContact": "Verknüpfter Kontakt"
+    "linkContact": "Verknüpfter Kontakt",
+    "mergeConfirm": "{{dup}} mit {{keep}} zusammenführen? {{dup}} wird gelöscht. Die E-Mail-Adressen, Telefonnummern, Tags, Gruppen, Notizen und Aufgaben von {{dup}} werden zu {{keep}} übertragen; wenn beide einen Namen, eine Position oder ein Unternehmen haben, bleiben die Angaben von {{keep}} erhalten."
   },
   "comments": {
     "title": "Kommentare",
@@ -2879,7 +2909,10 @@
       "notFound": "Dieses Wiki ist nicht verfügbar.",
       "readonly": "Nur Lesezugriff · öffentlich geteilt",
       "pickPage": "Wählen Sie eine Seite zum Lesen aus.",
-      "imagesWarn": "Hinweis: In Seiten eingebettete Bilder und Dateien verwenden öffentliche Drive-Links. Jeder mit dem Link kann sie öffnen, auch wenn das Wiki selbst privat ist."
+      "imagesWarn": "Hinweis: In Seiten eingebettete Bilder und Dateien verwenden öffentliche Drive-Links. Jeder mit dem Link kann sie öffnen, auch wenn das Wiki selbst privat ist.",
+      "disable": "Deaktivieren",
+      "disableConfirm": "Wenn der öffentliche Zugriff deaktiviert wird, funktioniert der aktuelle Link nicht mehr.",
+      "regenerateConfirm": "Ein neuer Link ersetzt den aktuellen, der danach nicht mehr funktioniert."
     },
     "ai": {
       "group": "KI",
@@ -2954,7 +2987,12 @@
     "updatedAt": "Aktualisiert am {{date}}",
     "editing": "Bearbeitung",
     "aiWrotePage": "Der Assistent hat im Wiki geschrieben: {{title}}",
-    "open": "Öffnen"
+    "open": "Öffnen",
+    "unsaved": {
+      "question": "Diese Seite enthält nicht gespeicherte Änderungen. Beim Verlassen werden sie verworfen.",
+      "discard": "Änderungen verwerfen"
+    },
+    "commentDeleteConfirm": "Dieser Kommentar wird endgültig gelöscht."
   },
   "drivePicker": {
     "title": "Aus Drive auswählen",
@@ -3117,7 +3155,8 @@
       "org.announcements": "Interne Ankündigungen",
       "assistant.manage": "Assistenten-Agenten und Governance",
       "wiki.manage": "Startseite der Wissensdatenbank"
-    }
+    },
+    "loadFailed": "Die Berechtigungen dieses Mitglieds konnten nicht geladen werden."
   },
   "aliases": {
     "title": "E-Mail-Aliasse",
@@ -3257,7 +3296,8 @@
   },
   "firstPassword": {
     "title": "Neues Passwort festlegen",
-    "desc": "Das aktuelle Passwort für {{email}} wurde von einem Administrator festgelegt. Bitte legen Sie ein neues Passwort fest, um fortzufahren."
+    "desc": "Das aktuelle Passwort für {{email}} wurde von einem Administrator festgelegt. Bitte legen Sie ein neues Passwort fest, um fortzufahren.",
+    "current": "Temporäres Passwort"
   },
   "notes": {
     "new": "Neue Notiz",
@@ -3273,7 +3313,18 @@
     "delete": "Löschen",
     "deleteConfirm": "Diese Notiz löschen?",
     "toChat": "Im Chat teilen",
-    "sentToChat": "Notiz im Chat geteilt."
+    "sentToChat": "Notiz im Chat geteilt.",
+    "loadFailed": "Die Notizen konnten nicht geladen werden.",
+    "noteLoadFailed": "Diese Notiz konnte nicht geladen werden.",
+    "notFound": "Diese Notiz existiert nicht oder ist nicht für dieses Konto freigegeben.",
+    "readOnly": "Diese Notiz ist schreibgeschützt freigegeben. Sie kann hier nicht bearbeitet werden.",
+    "unsaved": "Nicht gespeichert",
+    "retrySave": "Erneut speichern",
+    "conflict": "Eine andere Person hat diese Notiz geändert. Die letzten Änderungen hier sind nicht gespeichert.",
+    "loadLatest": "Neueste Version laden",
+    "keepMine": "Diese Version behalten",
+    "richInPanel": "Diese Notiz enthält Formatierungen, die im Besprechungsbereich nicht bearbeitet werden können. Die Bearbeitung ist in Notizen möglich.",
+    "openInNotes": "In Notizen öffnen"
   },
   "accountBanner": {
     "domainUnpublished": "Die Domain {{domain}} ist noch nicht im DNS veröffentlicht. Bis dahin werden keine E-Mails empfangen, und der Versand ist gesperrt.",
@@ -3391,5 +3442,17 @@
     "hint": "Wird auf diesem Gerät gespeichert. Die Adresse kann auf dem Anmeldebildschirm geändert werden.",
     "unreachable": "Unter dieser Adresse hat keine Beskos-Instanz geantwortet. Überprüfen Sie die Adresse und ob die Instanz ausgeführt wird.",
     "change": "Verbunden mit {{server}} – ändern"
+  },
+  "drive": {
+    "folderDeleteConfirm": "Den Ordner „{{name}}“ löschen? Die Unterordner werden entfernt und die Dateien in den Papierkorb verschoben.",
+    "folderDeleteAction": "Ordner löschen",
+    "folderDeleted_one": "Ordner gelöscht. {{count}} Datei wurde in den Papierkorb verschoben.",
+    "folderDeleted_other": "Ordner gelöscht. {{count}} Dateien wurden in den Papierkorb verschoben.",
+    "purgeConfirm": "„{{name}}“ endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    "emptyTrashConfirm_one": "{{count}} Datei im Papierkorb endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    "emptyTrashConfirm_other": "{{count}} Dateien im Papierkorb endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    "linkExpiryCurrent": "Aktuell: bis {{date}}",
+    "linkRemovePassword": "Passwort entfernen",
+    "linkPasswordWillClear": "Das Passwort wird beim Übernehmen der Änderungen entfernt"
   }
 }

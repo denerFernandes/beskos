@@ -157,6 +157,8 @@ func bnRenderBlock(blk *bnBlock, b *strings.Builder) {
 		if src != "" {
 			b.WriteString(`<img src="` + escapeAttr(src) + `" alt="` + escapeAttr(attrStr(blk.Props, "caption")) + `">`)
 		}
+	case "file", "video", "audio":
+		bnRenderMedia(blk, b)
 	case "table":
 		var tc bnTableContent
 		if json.Unmarshal(blk.Content, &tc) == nil {
@@ -173,7 +175,7 @@ func bnRenderBlock(blk *bnBlock, b *strings.Builder) {
 			b.WriteString("</tbody></table>")
 		}
 	default:
-		// Unknown type (file/video/…): degrades to the inline text, never emits an unknown tag.
+		// Unknown type: degrades to the inline text, never emits an unknown tag.
 		b.WriteString("<p>")
 		bnRenderInlines(bnInlines(blk.Content), b)
 		b.WriteString("</p>")
@@ -196,13 +198,47 @@ func bnRenderInlines(inlines []bnInline, b *strings.Builder) {
 				bnRenderInlines(in.Content, b)
 				continue
 			}
-			b.WriteString(`<a href="` + escapeAttr(href) + `" rel="noopener nofollow">`)
+			b.WriteString(`<a href="` + escapeAttr(href) + `"` + linkTarget(href) + `>`)
 			bnRenderInlines(in.Content, b)
 			b.WriteString("</a>")
 		default: // "text" and similar
 			bnRenderStyledText(in, b)
 		}
 	}
+}
+
+// bnRenderMedia renders file, video and audio blocks. Video and audio get a native player; every
+// kind also gets a download link named after the file. A block without a safe URL renders nothing.
+func bnRenderMedia(blk *bnBlock, b *strings.Builder) {
+	src := safeURL(attrStr(blk.Props, "url"), false)
+	if src == "" {
+		return
+	}
+	name := attrStr(blk.Props, "name")
+	if name == "" {
+		name = src
+	}
+	switch blk.Type {
+	case "video":
+		b.WriteString(`<video controls preload="metadata" src="` + escapeAttr(src) + `"></video>`)
+	case "audio":
+		b.WriteString(`<audio controls preload="metadata" src="` + escapeAttr(src) + `"></audio>`)
+	}
+	b.WriteString(`<p><a href="` + escapeAttr(src) + `"` + linkTarget(src) + `>` +
+		escapeText(name) + `</a></p>`)
+	if caption := attrStr(blk.Props, "caption"); caption != "" {
+		b.WriteString(`<p><em>` + escapeText(caption) + `</em></p>`)
+	}
+}
+
+// linkTarget returns the attributes for a link: absolute http(s) links open in a new tab without
+// handing the opener to the target; in-app and mailto links stay in place.
+func linkTarget(href string) string {
+	low := strings.ToLower(href)
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		return ` target="_blank" rel="noopener noreferrer nofollow"`
+	}
+	return ` rel="noopener nofollow"`
 }
 
 // bnRenderStyledText wraps the escaped text in the whitelisted style marks.

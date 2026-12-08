@@ -13,25 +13,9 @@ import (
 
 // Comments on a task + the notifications they trigger (see tasks_notify.go for the rules).
 
-// cardOr404 loads the card from the authenticated user's tenant.
-func (s *Server) cardOr404(w http.ResponseWriter, r *http.Request) (db.Card, bool) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "cards.invalid_id")
-		return db.Card{}, false
-	}
-	c, err := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "cards.not_found")
-		return db.Card{}, false
-	}
-	return c, true
-}
-
 func (s *Server) handleListCardComments(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleViewer)
 	if !ok {
 		return
 	}
@@ -41,7 +25,7 @@ func (s *Server) handleListCardComments(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleCreateCardComment(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	card, ok := s.cardOr404(w, r)
+	card, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
 		return
 	}
@@ -102,13 +86,19 @@ func (s *Server) handleCreateCardComment(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleDeleteCardComment(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
+	card, ok := s.cardForRole(w, r, boardRoleViewer)
+	if !ok {
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "cid"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "comments.invalid_id")
 		return
 	}
 	// Only the author can delete their own comment.
-	if err := s.q.DeleteCardComment(r.Context(), db.DeleteCardCommentParams{ID: id, AuthorID: mu.ID}); err != nil {
+	if err := s.q.DeleteCardComment(r.Context(), db.DeleteCardCommentParams{
+		ID: id, AuthorID: mu.ID, CardID: card.ID, TenantID: mu.TenantID,
+	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "comments.failed")
 		return
 	}

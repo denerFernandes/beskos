@@ -1,26 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { notesApi, type Note } from "./notesApi";
-import { WikiEditor } from "./WikiEditor";
+import { NoteEditor, mergeNoteCache } from "./NoteEditor";
 import { NoteShareDrawer } from "./NoteShareDrawer";
 import { ExtractTasksModal } from "./ExtractTasksModal";
 import { Spinner } from "./Spinner";
 import { toast } from "./toast";
 import { shortTime } from "./util";
-import { IcPlus, IcPin, IcUsers, IcSparkle, IcTrash, IcVideo, IcChat } from "../panel/icons";
+import { IcPlus, IcPin, IcVideo } from "../panel/icons";
 import { ForwardModal } from "./ChatModals";
-import { backend } from "./backend";
+import { ApiError, backend } from "./backend";
+import { useChatSocket } from "./useChatSocket";
 import { publicUrl } from "../apiBase";
+import "./notes.css";
 
 // Notes: personal by default, shared on purpose. A meeting note is the same object with a meeting
 // attached, which is why there is one list and not two.
 //
 // Layout follows the wiki and the mail: list on the left, the thing itself on the right. The editor
 // IS the wiki's, so a note and a page feel the same to write.
-
-const SAVE_DEBOUNCE = 900; // ms of quiet before saving; typing should not be a request per keystroke
 
 export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (id: string) => void }) {
   const { t, i18n } = useTranslation();
@@ -31,7 +31,23 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
 
   const listQ = useQuery({ queryKey: ["notes"], queryFn: () => notesApi.list(), retry: false });
   const notes = listQ.data?.notes ?? [];
-  const current = notes.find((n) => n.id === noteParam) ?? null;
+  // The open note is fetched on its own, so a link to a note outside the list still opens and a
+  // note the user cannot read says so.
+  const noteQ = useQuery({
+    queryKey: ["note", noteParam], queryFn: () => notesApi.get(noteParam as string),
+    enabled: !!noteParam, retry: false,
+  });
+  const current = noteParam ? noteQ.data ?? null : null;
+
+  // A meeting note saved by someone else arrives over the socket.
+  useChatSocket((ev) => {
+    if (ev.type !== "notes" || typeof ev.payload.note_id !== "string") return;
+    const p = ev.payload;
+    mergeNoteCache(qc, {
+      id: p.note_id as string, title: String(p.title ?? ""), body_json: p.body_json,
+      body_text: String(p.body ?? ""), updated_at: String(p.updated_at ?? ""),
+    });
+  });
 
   const create = useMutation({
     mutationFn: () => notesApi.create({ title: "", body_json: [] }),
@@ -40,7 +56,7 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
   });
   const pin = useMutation({
     mutationFn: ({ id, on }: { id: string; on: boolean }) => notesApi.pin(id, on),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["notes"] }),
+    onSuccess: (r, v) => { mergeNoteCache(qc, { id: v.id, pinned: r.pinned }); void qc.invalidateQueries({ queryKey: ["notes"] }); },
     onError: (e) => toast((e as Error).message),
   });
   // Sharing to chat posts the LINK, never the content. Whoever reads the channel and already has
@@ -58,7 +74,7 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
 
   const del = useMutation({
     mutationFn: (id: string) => notesApi.remove(id),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["notes"] }); onNote(""); },
+    onSuccess: (_r, id) => { qc.removeQueries({ queryKey: ["note", id] }); void qc.invalidateQueries({ queryKey: ["notes"] }); onNote(""); },
     onError: (e) => toast((e as Error).message),
   });
 
@@ -73,7 +89,8 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
           </button>
         </header>
         {listQ.isLoading && <div className="notes-empty"><Spinner size={16} /></div>}
-        {!listQ.isLoading && notes.length === 0 && <div className="notes-empty">{t("notes.none")}</div>}
+        {listQ.isError && <div className="notes-error">{t("notes.loadFailed")}</div>}
+        {listQ.isSuccess && notes.length === 0 && <div className="notes-empty">{t("notes.none")}</div>}
         {notes.map((n) => (
           <button key={n.id} className={"notes-item" + (n.id === noteParam ? " on" : "")} onClick={() => onNote(n.id)}>
             <div className="ni-top">
@@ -87,7 +104,13 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
       </aside>
 
       <section className="notes-main">
-        {!current && <div className="notes-empty">{t("notes.pick")}</div>}
+        {!noteParam && <div className="notes-empty">{t("notes.pick")}</div>}
+        {noteParam && noteQ.isLoading && <div className="notes-empty"><Spinner size={16} /></div>}
+        {noteParam && noteQ.isError && (
+          <div className="notes-error">
+            {noteQ.error instanceof ApiError && noteQ.error.status === 404 ? t("notes.notFound") : t("notes.noteLoadFailed")}
+          </div>
+        )}
         {current && (
           <NoteEditor key={current.id} note={current}
             onPin={() => pin.mutate({ id: current.id, on: !current.pinned })}
@@ -116,62 +139,4 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
 // written into the database in one language -- see migration 00133.
 function noteTitle(n: Note, t: (k: string) => string): string {
   return n.title || n.meeting_title || t("notes.untitled");
-}
-
-function NoteEditor({ note, onPin, onShare, onExtract, onToChat, onDelete }: {
-  note: Note; onPin: () => void; onShare: () => void; onExtract: () => void; onToChat: () => void;
-  onDelete: () => void;
-}) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [title, setTitle] = useState(note.title);
-  const [confirmDel, setConfirmDel] = useState(false);
-  const body = useRef<unknown>(note.body_json);
-  const [saving, setSaving] = useState(false);
-
-  const save = useMutation({
-    mutationFn: () => notesApi.update(note.id, { title, body_json: body.current }),
-    onSuccess: () => { setSaving(false); void qc.invalidateQueries({ queryKey: ["notes"] }); },
-    onError: (e) => { setSaving(false); toast((e as Error).message); },
-  });
-
-  // Saves after a pause, not on every keystroke. The ref holds the newest body so the timer always
-  // sends what is on screen, not what was there when it was armed.
-  const timer = useRef<number | undefined>(undefined);
-  const queueSave = () => {
-    setSaving(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => save.mutate(), SAVE_DEBOUNCE);
-  };
-  // Leaving with an unsaved change would lose it: the timer dies with the component.
-  useEffect(() => () => { window.clearTimeout(timer.current); }, []);
-
-  return (
-    <>
-      <header className="notes-h">
-        <input className="notes-title" value={title} placeholder={t("notes.titlePh")}
-          onChange={(e) => { setTitle(e.target.value); queueSave(); }} />
-        {saving && <Spinner size={13} />}
-        <div className="grow" />
-        <button className={"ib" + (note.pinned ? " on" : "")} title={t(note.pinned ? "notes.unpin" : "notes.pin")}
-          onClick={onPin}><IcPin size={15} /></button>
-        <button className="ib" title={t("notes.extractTasks")} onClick={onExtract}><IcSparkle size={15} /></button>
-        <button className="ib" title={t("notes.share")} onClick={onShare}><IcUsers size={15} /></button>
-        <button className="ib" title={t("notes.toChat")} onClick={onToChat}><IcChat size={15} /></button>
-        <button className="ib" title={t("notes.delete")} onClick={() => setConfirmDel(true)}><IcTrash size={15} /></button>
-      </header>
-      {/* Inline confirmation, never a native dialog (project convention). */}
-      {confirmDel && (
-        <div className="notes-confirm">
-          <span>{t("notes.deleteConfirm")}</span>
-          <button className="chipbtn danger" onClick={onDelete}>{t("notes.delete")}</button>
-          <button className="chipbtn" onClick={() => setConfirmDel(false)}>{t("common.cancel")}</button>
-        </div>
-      )}
-      <div className="notes-body">
-        <WikiEditor value={note.body_json} bodyText={note.body_text}
-          onChange={(json) => { body.current = json; queueSave(); }} />
-      </div>
-    </>
-  );
 }

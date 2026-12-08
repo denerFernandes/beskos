@@ -8,6 +8,7 @@ import { hueFor } from "./util";
 import { Avatar } from "./Avatar";
 import { IcTrash, IcLink, IcSearch } from "../panel/icons";
 import { publicUrl } from "../apiBase";
+import { linkOptions } from "./filesApi";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -80,7 +81,7 @@ type Scope = "restricted" | "org" | "public";
 
 // Google Drive-style sharing: add people with a role + link access.
 export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const meQ = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), retry: false });
   const sharesQ = useQuery({ queryKey: ["shares", file.id], queryFn: () => backend.shares(file.id), retry: false });
@@ -121,7 +122,7 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
     },
     onError: (e) => toast((e as Error).message),
   });
-  const remove = useMutation({ mutationFn: (s: Share) => backend.removeShare(file.id, s.id), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (s: Share) => backend.removeShare(file.id, s.id), onSuccess: refresh, onError: (e) => toast((e as Error).message) });
 
   // PUBLIC link state (no login): opens in OnlyOffice, with permission + password + expiry + download.
   const pubLinkQ = useQuery({ queryKey: ["file-link", file.id], queryFn: () => backend.getFileLink(file.id), retry: false });
@@ -129,19 +130,26 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
   const refreshPub = () => qc.invalidateQueries({ queryKey: ["file-link", file.id] });
   const refreshAll = () => { refresh(); refreshPub(); };
   const settings = useUserSettings(); // link's default expiry (settings.files.linkExpiryDays)
-  const [expDays, setExpDays] = useState(settings.files?.linkExpiryDays ?? 30);
+  // Expiry and password are only sent when the owner changes them: the server keeps the current
+  // value of every field the request omits. null = expiry untouched.
+  const [expDays, setExpDays] = useState<number | null>(null);
   const [pw, setPw] = useState("");
+  const [pwClear, setPwClear] = useState(false);
   const [linkPerm, setLinkPerm] = useState<"view" | "edit">("view");
   const [allowDl, setAllowDl] = useState(true);
   // dirty = there are changes to the link controls still unsaved (only take effect on clicking Apply).
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     const d = pubLinkQ.data;
-    if (d?.token) { setLinkPerm(d.permission ?? "view"); setAllowDl(d.allow_download ?? true); setDirty(false); }
+    if (d?.token) { setLinkPerm(d.permission ?? "view"); setAllowDl(d.allow_download ?? true); setExpDays(null); setPwClear(false); setDirty(false); }
   }, [pubLinkQ.data]);
-  const applyPub = (opts?: { expires_days?: number; password?: string; permission?: "view" | "edit"; allow_download?: boolean }) =>
-    backend.fileLink(file.id, { expires_days: expDays, password: pw, permission: linkPerm, allow_download: allowDl, ...opts });
-  const createPub = useMutation({ mutationFn: () => applyPub(), onSuccess: () => { refreshPub(); setPw(""); setDirty(false); toast(t("files.linkSaved")); }, onError: (e) => toast((e as Error).message) });
+  const curExpiry = pubLinkQ.data?.expires_at;
+  const expSelect = expDays !== null ? String(expDays) : curExpiry ? "current" : "0";
+  const applyPub = () => backend.fileLink(file.id, linkOptions({
+    exists: !!pubToken, expDays, defaultDays: settings.files?.linkExpiryDays ?? 30,
+    pw, pwClear, permission: linkPerm, allowDownload: allowDl,
+  }));
+  const createPub = useMutation({ mutationFn: () => applyPub(), onSuccess: () => { refreshPub(); setPw(""); setPwClear(false); setExpDays(null); setDirty(false); toast(t("files.linkSaved")); }, onError: (e) => toast((e as Error).message) });
 
   // "General access" scope: one at a time (Google style). Picking one clears the others.
   const scope: Scope = pubToken ? "public" : orgShare ? "org" : "restricted";
@@ -255,7 +263,8 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
                 </label>
                 <label className="field-sm">
                   <span>{t("files.linkExpiry")}</span>
-                  <select value={expDays} onChange={(e) => { setExpDays(Number(e.target.value)); setDirty(true); }}>
+                  <select value={expSelect} onChange={(e) => { setExpDays(e.target.value === "current" ? null : Number(e.target.value)); setDirty(true); }}>
+                    {curExpiry && <option value="current">{t("drive.linkExpiryCurrent", { date: new Date(curExpiry).toLocaleDateString(i18n.language, { dateStyle: "medium" }) })}</option>}
                     <option value={0}>{t("files.linkNoExpiry")}</option>
                     <option value={1}>{t("files.link1d")}</option>
                     <option value={7}>{t("files.link7d")}</option>
@@ -265,7 +274,10 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
                 </label>
                 <label className="field-sm">
                   <span>{t("files.linkPasswordLabel")}</span>
-                  <input type="password" placeholder={pubLinkQ.data?.has_password ? t("files.linkPasswordSet") : t("files.linkPassword")} value={pw} onChange={(e) => { setPw(e.target.value); setDirty(true); }} />
+                  <input type="password" placeholder={pwClear ? t("drive.linkPasswordWillClear") : pubLinkQ.data?.has_password ? t("files.linkPasswordSet") : t("files.linkPassword")} value={pw} onChange={(e) => { setPw(e.target.value); setPwClear(false); setDirty(true); }} />
+                  {pubLinkQ.data?.has_password && !pwClear && !pw && (
+                    <button type="button" className="chipbtn" onClick={() => { setPwClear(true); setDirty(true); }}>{t("drive.linkRemovePassword")}</button>
+                  )}
                 </label>
               </div>
               <label className="share-dl">

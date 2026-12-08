@@ -21,6 +21,7 @@ import { RenameModal } from "./FilesRenameModal";
 import { FilesTrashPanel } from "./FilesTrashPanel";
 import { FilesGridView } from "./FilesGridView";
 import { FilesListView } from "./FilesListView";
+import { InlineConfirm } from "./InlineConfirm";
 
 type TypeF = "" | "doc" | "pdf" | "sheet" | "image" | "video" | "audio" | "code" | "archive";
 type PeopleF = "" | "me" | "shared" | "with-me";
@@ -124,9 +125,9 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
     if (ok > 0) toast(ok === 1 ? t("files.uploaded") : t("files.uploadedN", { count: ok }));
   }
   const mkFolder = useMutation({ mutationFn: () => backend.createFolder(folderName, folderId ?? undefined), onSuccess: () => { setNewFolder(false); setFolderName(""); invalidate(); toast(t("files.folderCreated")); }, onError: (e) => toast((e as Error).message) });
-  const move = useMutation({ mutationFn: ({ id, to }: { id: string; to: string | null }) => backend.moveFile(id, to), onSuccess: () => { invalidate(); toast(t("files.moved")); } });
+  const move = useMutation({ mutationFn: ({ id, to }: { id: string; to: string | null }) => backend.moveFile(id, to), onSuccess: () => { invalidate(); toast(t("files.moved")); }, onError: (e) => toast((e as Error).message) });
   const moveFolder = useMutation({ mutationFn: ({ id, to }: { id: string; to: string | null }) => backend.moveFolder(id, to), onSuccess: () => { invalidate(); toast(t("files.moved")); }, onError: (e) => toast((e as Error).message) });
-  const del = useMutation({ mutationFn: (id: string) => backend.deleteFile(id), onSuccess: () => { invalidate(); toast(t("files.movedToTrash")); } });
+  const del = useMutation({ mutationFn: (id: string) => backend.deleteFile(id), onSuccess: () => { invalidate(); toast(t("files.movedToTrash")); }, onError: (e) => toast((e as Error).message) });
   // Duplicate: inserts "(copy)" before the extension (the backend reuses the blob — no re-copying bytes).
   const copyName = (name: string) => { const dot = name.lastIndexOf("."); const suf = " " + t("files.copySuffix"); return dot > 0 ? name.slice(0, dot) + suf + name.slice(dot) : name + suf; };
   const dup = useMutation({ mutationFn: (f: StorageFile) => backend.copyFile(f.id, copyName(f.name)), onSuccess: () => { invalidate(); toast(t("files.duplicated")); }, onError: (e) => toast((e as Error).message) });
@@ -141,7 +142,13 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
     onSuccess: (r, ids) => { invalidate(); const arr = [...ids]; setSelected(new Set()); toastAction(t("files.batchTrashed", { count: r.done }), t("common.undo"), () => backend.batchFiles(arr, "restore").then(() => invalidate())); },
     onError: (e) => toast((e as Error).message),
   });
-  const delFolder = useMutation({ mutationFn: (id: string) => backend.deleteFolder(id), onSuccess: () => invalidate() });
+  // Folder delete asks first (inline): the subfolders go away and the files go to the trash.
+  const [confirmFolder, setConfirmFolder] = useState<Folder | null>(null);
+  const delFolder = useMutation({
+    mutationFn: (id: string) => backend.deleteFolder(id),
+    onSuccess: (r) => { setConfirmFolder(null); invalidate(); qc.invalidateQueries({ queryKey: ["files-trash"] }); toast(t("drive.folderDeleted", { count: r.trashed_files })); },
+    onError: (e) => toast((e as Error).message),
+  });
   // Trash: restorable soft delete. The view opens in its own panel (setTrashOpen).
   const trash = useQuery({ queryKey: ["files-trash"], queryFn: () => backend.trashFiles(), enabled: trashOpen, retry: false });
   const invalidateTrash = () => { qc.invalidateQueries({ queryKey: ["files-trash"] }); qc.invalidateQueries({ queryKey: ["files"] }); };
@@ -247,7 +254,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
     <span className="row-acts">
       <a title={t("files.downloadZip")} href={backend.folderZipUrl(f.id)} onClick={(e) => e.stopPropagation()}><button><IcDownload size={15} /></button></a>
       <button title={t("contacts.rename")} onClick={(e) => { e.stopPropagation(); setRename({ kind: "folder", id: f.id, name: f.name }); }}><IcPencil size={15} /></button>
-      <button title={t("files.delete")} onClick={(e) => { e.stopPropagation(); delFolder.mutate(f.id); }}><IcTrash size={15} /></button>
+      <button title={t("files.delete")} onClick={(e) => { e.stopPropagation(); setConfirmFolder(f); }}><IcTrash size={15} /></button>
     </span>
   );
   const fileActions = (f: StorageFile) => (
@@ -374,6 +381,12 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
             <span className="bb-count">{t("files.selected", { count: selected.size })}</span>
             <button className="chipbtn danger" onClick={() => batchTrash.mutate([...selected])} disabled={batchTrash.isPending}><IcTrash size={14} /> {t("files.delete")}</button>
             <button className="chipbtn" onClick={() => setSelected(new Set())}>{t("files.clearSel")}</button>
+          </div>
+        )}
+        {confirmFolder && (
+          <div className="batch-bar">
+            <InlineConfirm question={t("drive.folderDeleteConfirm", { name: confirmFolder.name })} actionLabel={t("drive.folderDeleteAction")}
+              busy={delFolder.isPending} onConfirm={() => delFolder.mutate(confirmFolder.id)} onCancel={() => setConfirmFolder(null)} />
           </div>
         )}
         {listing.isLoading ? <div className="loading">…</div> : (

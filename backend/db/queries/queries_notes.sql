@@ -26,11 +26,22 @@ SELECT COALESCE(MAX(rank), 0)::int AS role_rank FROM (
 
 -- name: ListNotes :many
 -- Everything this person may see: their own, plus whatever was shared with them, directly or
--- through a group or the whole organisation. Pinned first, then most recently touched.
+-- through a group or the whole organisation. Pinned first, then most recently touched. role_rank
+-- is the caller's rank on each note (same ranks as NoteRole).
 SELECT n.*,
        (p.user_id IS NOT NULL) AS pinned,
        u.name AS owner_name,
-       m.title AS meeting_title
+       m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = @user_id THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+           )), 0) END)::int AS role_rank
 FROM notes n
 LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = @user_id
 LEFT JOIN mail_users u ON u.id = n.owner_user_id
@@ -52,7 +63,19 @@ ORDER BY (p.user_id IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, n.updated_at
 LIMIT @lim;
 
 -- name: GetNote :one
-SELECT n.*, (p.user_id IS NOT NULL) AS pinned, u.name AS owner_name, m.title AS meeting_title
+-- role_rank is the caller's rank, computed as in NoteRole, so the client can render a read-only
+-- editor for a viewer.
+SELECT n.*, (p.user_id IS NOT NULL) AS pinned, u.name AS owner_name, m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = @user_id THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+           )), 0) END)::int AS role_rank
 FROM notes n
 LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = @user_id
 LEFT JOIN mail_users u ON u.id = n.owner_user_id
@@ -69,6 +92,26 @@ UPDATE notes SET title = @title, body_json = @body_json, body_text = @body_text,
                  updated_at = now(), updated_by = @updated_by
 WHERE id = @note_id AND tenant_id = @tenant_id
 RETURNING *;
+
+-- name: UpdateNoteIfCurrent :one
+-- Saves only when the note still carries the updated_at the editor loaded. No row means someone
+-- else saved in between; the handler answers 409 with the current note.
+UPDATE notes SET title = @title, body_json = @body_json, body_text = @body_text,
+                 updated_at = now(), updated_by = @updated_by
+WHERE id = @note_id AND tenant_id = @tenant_id AND updated_at = @expected_updated_at
+RETURNING *;
+
+-- name: ListMeetingNoteRecipients :many
+-- Accounts of this organisation that belong to the note's meeting: its owner and every participant
+-- with an account. Receives the live update of a meeting note.
+SELECT m.owner_user_id AS user_id
+FROM notes n JOIN meetings m ON m.id = n.meeting_id
+WHERE n.id = @note_id AND n.tenant_id = @tenant_id
+UNION
+SELECT p.user_id::uuid
+FROM notes n JOIN meeting_participants p ON p.meeting_id = n.meeting_id
+JOIN mail_users u ON u.id = p.user_id AND u.tenant_id = n.tenant_id
+WHERE n.id = @note_id AND n.tenant_id = @tenant_id AND p.user_id IS NOT NULL;
 
 -- name: DeleteNote :exec
 DELETE FROM notes WHERE id = @note_id AND tenant_id = @tenant_id;
@@ -101,8 +144,24 @@ ON CONFLICT (note_id, subject_type, COALESCE(subject_id, '00000000-0000-0000-000
 DO UPDATE SET role = EXCLUDED.role
 RETURNING *;
 
--- name: DeleteNoteGrant :exec
-DELETE FROM note_grants WHERE id = @id AND tenant_id = @tenant_id;
+-- name: DeleteNoteGrant :one
+-- Removes one grant of this note. Removing a person also records the revocation, so the automatic
+-- sharing of a meeting note does not add them back.
+WITH d AS (
+    DELETE FROM note_grants g
+    WHERE g.id = @id AND g.note_id = @note_id AND g.tenant_id = @tenant_id
+    RETURNING g.tenant_id, g.note_id, g.subject_type, g.subject_id
+), r AS (
+    INSERT INTO note_grant_revocations (tenant_id, note_id, user_id)
+    SELECT d.tenant_id, d.note_id, d.subject_id FROM d WHERE d.subject_type = 'user'
+    ON CONFLICT (note_id, user_id) DO NOTHING
+)
+SELECT count(*)::int AS deleted FROM d;
+
+-- name: ClearNoteGrantRevocation :exec
+-- Sharing a note with a person by hand lifts an earlier revocation.
+DELETE FROM note_grant_revocations
+WHERE note_id = @note_id AND user_id = @user_id AND tenant_id = @tenant_id;
 
 -- name: GetOrCreateMeetingNote :one
 -- The meeting's note, created on first use. Owned by the meeting's owner, not by whoever happened to
@@ -117,13 +176,16 @@ RETURNING *;
 -- Shares the meeting's note with everyone in meeting_participants who belongs to this organisation
 -- -- invited or simply present, since the webhook now records both.
 --
--- DO NOTHING on conflict, deliberately: if the owner later changed someone to viewer, or removed
--- them, re-running this must not quietly hand the access back. It adds people; it never re-decides.
+-- DO NOTHING on conflict keeps a role the owner changed. A person the owner removed is listed in
+-- note_grant_revocations and skipped, so re-running this never hands the access back.
 INSERT INTO note_grants (tenant_id, note_id, subject_type, subject_id, role)
 SELECT n.tenant_id, n.id, 'user', p.user_id, 'editor'
 FROM notes n
 JOIN meeting_participants p ON p.meeting_id = n.meeting_id
 WHERE n.id = @note_id AND n.tenant_id = @tenant_id
   AND p.user_id IS NOT NULL AND p.user_id <> n.owner_user_id
+  AND NOT EXISTS (
+      SELECT 1 FROM note_grant_revocations rv
+      WHERE rv.note_id = n.id AND rv.user_id = p.user_id)
 ON CONFLICT (note_id, subject_type, COALESCE(subject_id, '00000000-0000-0000-0000-000000000000'::uuid))
 DO NOTHING;

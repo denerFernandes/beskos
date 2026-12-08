@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/auth"
@@ -58,42 +60,40 @@ func (s *Server) handleCreateFileLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req struct {
-		ExpiresDays   *int   `json:"expires_days"`   // nil=30d · 0=no expiration · N=N days
-		Password      string `json:"password"`       // ""=no password
-		Permission    string `json:"permission"`     // "view" (default) | "edit"
-		AllowDownload *bool  `json:"allow_download"` // nil=true (default) · the download toggle
-	}
+	var req linkReq
 	_ = json.NewDecoder(r.Body).Decode(&req) // optional body: no body keeps the defaults
-	expires := linkExpiry(req.ExpiresDays)
-	pwHash := ""
-	if req.Password != "" {
-		h, herr := auth.HashPassword(req.Password)
-		if herr != nil {
+	// Already exists? Reconfigure it while keeping the same token. Fields absent from the request
+	// keep their current value.
+	existing, err := s.q.GetFileLinkByFile(r.Context(), f.ID)
+	if err == nil {
+		st, serr := resolveLinkSettings(req, &existing)
+		if serr != nil {
 			writeErr(w, http.StatusInternalServerError, "storage.link_failed")
 			return
 		}
-		pwHash = h
-	}
-	perm := "view"
-	if req.Permission == "edit" {
-		perm = "edit"
-	}
-	allowDl := true
-	if req.AllowDownload != nil {
-		allowDl = *req.AllowDownload
-	}
-	// Already exists? Reconfigure it (expiration/password/permission/download) while keeping the
-	// same token.
-	if existing, err := s.q.GetFileLinkByFile(r.Context(), f.ID); err == nil {
 		if _, uerr := s.q.UpdateFileLink(r.Context(), db.UpdateFileLinkParams{
-			FileID: f.ID, ExpiresAt: expires, PasswordHash: pwHash, TenantID: f.TenantID,
-			Permission: perm, AllowDownload: allowDl,
+			FileID: f.ID, ExpiresAt: st.expires, PasswordHash: st.pwHash, TenantID: f.TenantID,
+			Permission: st.perm, AllowDownload: st.allowDl,
 		}); uerr != nil {
 			writeErr(w, http.StatusInternalServerError, "storage.link_failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, linkDTO(existing.Token, expires, pwHash != "", perm, allowDl))
+		writeJSON(w, http.StatusOK, linkDTO(existing.Token, st.expires, st.pwHash != "", st.perm, st.allowDl))
+		return
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusInternalServerError, "storage.link_failed")
+		return
+	}
+	st, err := resolveLinkSettings(req, nil)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.link_failed")
+		return
+	}
+	// No valid link, but an expired row may remain and would collide with the unique file_id.
+	// Only expired rows are left at this point, so removing them revokes nothing in use.
+	if err := s.q.DeleteFileLinkByFile(r.Context(), db.DeleteFileLinkByFileParams{FileID: f.ID, TenantID: f.TenantID}); err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.link_failed")
 		return
 	}
 	mu := mailUserFrom(r.Context())
@@ -104,13 +104,58 @@ func (s *Server) handleCreateFileLink(w http.ResponseWriter, r *http.Request) {
 	}
 	link, err := s.q.CreateFileLink(r.Context(), db.CreateFileLinkParams{
 		TenantID: f.TenantID, FileID: f.ID, Token: token, CreatedBy: mu.ID,
-		ExpiresAt: expires, PasswordHash: pwHash, Permission: perm, AllowDownload: allowDl,
+		ExpiresAt: st.expires, PasswordHash: st.pwHash, Permission: st.perm, AllowDownload: st.allowDl,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.link_failed")
 		return
 	}
-	writeJSON(w, http.StatusCreated, linkDTO(link.Token, expires, pwHash != "", perm, allowDl))
+	writeJSON(w, http.StatusCreated, linkDTO(link.Token, st.expires, st.pwHash != "", st.perm, st.allowDl))
+}
+
+// linkReq configures a public link. Every field is optional. On an existing link an absent field
+// keeps its current value; on a new link it takes the default.
+type linkReq struct {
+	ExpiresDays   *int    `json:"expires_days"`   // nil=keep (new: 30d) · 0=no expiration · N=N days
+	Password      *string `json:"password"`       // nil=keep (new: none) · ""=remove · text=set
+	Permission    string  `json:"permission"`     // ""=keep (new: "view") · "view" | "edit"
+	AllowDownload *bool   `json:"allow_download"` // nil=keep (new: true)
+}
+
+type linkSettings struct {
+	expires pgtype.Timestamptz
+	pwHash  string
+	perm    string
+	allowDl bool
+}
+
+// resolveLinkSettings merges the request into the current link (nil = no link yet).
+func resolveLinkSettings(req linkReq, cur *db.FileLink) (linkSettings, error) {
+	st := linkSettings{expires: linkExpiry(nil), perm: "view", allowDl: true}
+	if cur != nil {
+		st = linkSettings{expires: cur.ExpiresAt, pwHash: cur.PasswordHash, perm: cur.Permission, allowDl: cur.AllowDownload}
+	}
+	if req.ExpiresDays != nil {
+		st.expires = linkExpiry(req.ExpiresDays)
+	}
+	if req.Password != nil {
+		st.pwHash = ""
+		if *req.Password != "" {
+			h, err := auth.HashPassword(*req.Password)
+			if err != nil {
+				return linkSettings{}, fmt.Errorf("hash link password: %w", err)
+			}
+			st.pwHash = h
+		}
+	}
+	switch req.Permission {
+	case "view", "edit":
+		st.perm = req.Permission
+	}
+	if req.AllowDownload != nil {
+		st.allowDl = *req.AllowDownload
+	}
+	return st, nil
 }
 
 // linkDTO builds the link response (token + expiration + password + permission + download).

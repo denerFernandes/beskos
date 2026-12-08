@@ -19,7 +19,7 @@ func (s *Server) logCard(ctx context.Context, tenantID, cardID, actorID uuid.UUI
 
 func (s *Server) handleListCardActivity(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleViewer)
 	if !ok {
 		return
 	}

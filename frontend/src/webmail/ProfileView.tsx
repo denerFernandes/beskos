@@ -146,7 +146,7 @@ function PasswordSection() {
   const [pwErr, setPwErr] = useState("");
   // The meter decides whether the password passes: the mail server rejects weak ones, and it's
   // better to say so right at the field than after submitting.
-  const pwOk = useRef(false);
+  const [pwOk, setPwOk] = useState(false);
   const meQ = useQuery({ queryKey: ["me-profile"], queryFn: () => backend.me(), retry: false });
   const email = meQ.data?.email ?? "";
   const changePw = useMutation({
@@ -166,11 +166,11 @@ function PasswordSection() {
             <div className="pnl-field"><label>{t("profile.currentPassword")}</label>
               <input className="pnl-input" type="password" autoComplete="current-password" value={curPw} onChange={(e) => setCurPw(e.target.value)} /></div>
             <PasswordField label={t("profile.newPassword")} value={newPw} userInputs={[email]}
-              onChange={setNewPw} onStrength={(s) => { pwOk.current = s.ok; }} />
+              onChange={setNewPw} onStrength={(s) => setPwOk(s.ok)} />
           </div>
           {pwErr && <p className="pnl-err">{pwErr}</p>}
           <div className="profile-actions">
-            <button className="pnl-btn primary" disabled={!curPw || !pwOk.current || changePw.isPending}
+            <button className="pnl-btn primary" disabled={!curPw || !pwOk || changePw.isPending}
               onClick={() => changePw.mutate()}>{t("profile.changePassword")}</button>
           </div>
         </div></div>

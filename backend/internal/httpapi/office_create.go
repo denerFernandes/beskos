@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
@@ -62,11 +61,10 @@ func (s *Server) handleCreateOfficeFile(w http.ResponseWriter, r *http.Request) 
 	}
 	mu := mailUserFrom(r.Context())
 
-	var folderID pgtype.UUID
-	if req.FolderID != "" {
-		if id, err := uuid.Parse(req.FolderID); err == nil {
-			folderID = pgtype.UUID{Bytes: id, Valid: true}
-		}
+	folderID, ok := s.ownedFolder(r.Context(), mu, req.FolderID)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "storage.not_found")
+		return
 	}
 	rec, code := s.storeUserFile(r.Context(), mu, name, data, folderID)
 	if code != "" {
@@ -96,7 +94,7 @@ func (s *Server) storeUserFile(ctx context.Context, mu db.MailUser, name string,
 	}
 	if !exists {
 		plan := s.tenantPlanByID(ctx, mu.TenantID)
-		if used, _ := s.q.SumStorageBytes(ctx, mu.TenantID); used+int64(len(data)) > plan.MaxStorageBytes {
+		if used, _ := s.q.SumStorageBytes(ctx, mu.TenantID); plan.StorageExceeded(used, int64(len(data))) {
 			return db.StorageFile{}, "quota.storage"
 		}
 		if err := s.storage.Put(ctx, blobKey, bytes.NewReader(data), int64(len(data)), "application/octet-stream"); err != nil {

@@ -1,0 +1,6 @@
+/* Notes app and meeting notes panel: save state, conflict bar, read-only and error states. */
+.wm .notes-unsaved{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--danger);white-space:nowrap;}
+.wm .notes-conflict{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--accent-tint);border-bottom:1px solid var(--border);font-size:13px;}
+.wm .notes-conflict span{flex:1;min-width:180px;}
+.wm .notes-readonly{padding:8px 14px;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--muted);}
+.wm .notes-error{padding:24px;color:var(--danger);font-size:13px;text-align:center;}

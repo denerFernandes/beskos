@@ -244,6 +244,7 @@ func (s *Server) Router() http.Handler {
 			r.Get("/events/{id}/invites", s.handleEventInvites)     // invitees + RSVP
 			r.Get("/events/{id}/externals", s.handleEventExternals) // external invitees (email)
 			r.Post("/events/{id}/rsvp", s.handleEventRSVP)          // reply to the invite
+			r.Get("/events/{id}", s.handleGetEvent)
 			r.Patch("/events/{id}", s.handleUpdateEvent)
 			r.Delete("/events/{id}", s.handleDeleteEvent)
 			r.Post("/events/{id}/duplicate", s.handleDuplicateEvent) // independent copy

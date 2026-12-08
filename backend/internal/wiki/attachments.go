@@ -36,12 +36,14 @@ func (s *Service) AttachFile(ctx context.Context, tenantID, userID, pageID, file
 	})
 }
 
-// DetachAttachment removes an attachment link (role >= editor).
+// DetachAttachment removes an attachment link of this page (role >= editor). An attachment id that
+// belongs to another page is not found.
 func (s *Service) DetachAttachment(ctx context.Context, tenantID, userID, pageID, attID uuid.UUID) error {
 	if err := s.requirePageRole(ctx, tenantID, userID, pageID, RoleEditor); err != nil {
 		return err
 	}
-	return s.q.DetachWikiAttachment(ctx, db.DetachWikiAttachmentParams{ID: attID, TenantID: tenantID})
+	n, err := s.q.DetachWikiAttachment(ctx, db.DetachWikiAttachmentParams{ID: attID, PageID: pageID, TenantID: tenantID})
+	return rowsOrNotFound(n, err)
 }
 
 // AttachmentBlob resolves an attachment to its stored file after checking the caller can view the

@@ -67,6 +67,30 @@ func (q *Queries) AddParticipant(ctx context.Context, arg AddParticipantParams) 
 	return i, err
 }
 
+const addRemovedParticipant = `-- name: AddRemovedParticipant :exec
+INSERT INTO meeting_removed_participants (meeting_id, tenant_id, identity, removed_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (meeting_id, identity) DO UPDATE SET removed_at = now(), removed_by = EXCLUDED.removed_by
+`
+
+type AddRemovedParticipantParams struct {
+	MeetingID uuid.UUID   `json:"meeting_id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	Identity  string      `json:"identity"`
+	RemovedBy pgtype.UUID `json:"removed_by"`
+}
+
+// ===== Removed participants (kept out until the room closes) =====
+func (q *Queries) AddRemovedParticipant(ctx context.Context, arg AddRemovedParticipantParams) error {
+	_, err := q.db.Exec(ctx, addRemovedParticipant,
+		arg.MeetingID,
+		arg.TenantID,
+		arg.Identity,
+		arg.RemovedBy,
+	)
+	return err
+}
+
 const assignBreakout = `-- name: AssignBreakout :exec
 INSERT INTO breakout_assignments (meeting_id, user_id, breakout_id)
 VALUES ($1, $2, $3)
@@ -96,6 +120,16 @@ type CancelMeetingParams struct {
 
 func (q *Queries) CancelMeeting(ctx context.Context, arg CancelMeetingParams) error {
 	_, err := q.db.Exec(ctx, cancelMeeting, arg.ID, arg.TenantID, arg.OwnerUserID)
+	return err
+}
+
+const clearRemovedParticipantsForRoom = `-- name: ClearRemovedParticipantsForRoom :exec
+DELETE FROM meeting_removed_participants
+WHERE meeting_id IN (SELECT id FROM meetings WHERE room_name = $1)
+`
+
+func (q *Queries) ClearRemovedParticipantsForRoom(ctx context.Context, roomName string) error {
+	_, err := q.db.Exec(ctx, clearRemovedParticipantsForRoom, roomName)
 	return err
 }
 
@@ -198,6 +232,23 @@ DELETE FROM meeting_breakouts WHERE meeting_id = $1
 
 func (q *Queries) DeleteBreakouts(ctx context.Context, meetingID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteBreakouts, meetingID)
+	return err
+}
+
+const denyKnocksForIdentity = `-- name: DenyKnocksForIdentity :exec
+UPDATE meeting_lobby SET status = 'denied'
+WHERE meeting_id = $1 AND tenant_id = $2 AND identity = $3
+`
+
+type DenyKnocksForIdentityParams struct {
+	MeetingID uuid.UUID `json:"meeting_id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Identity  string    `json:"identity"`
+}
+
+// A removed guest's admitted knock stops issuing tokens to the lobby poll.
+func (q *Queries) DenyKnocksForIdentity(ctx context.Context, arg DenyKnocksForIdentityParams) error {
+	_, err := q.db.Exec(ctx, denyKnocksForIdentity, arg.MeetingID, arg.TenantID, arg.Identity)
 	return err
 }
 
@@ -320,28 +371,6 @@ func (q *Queries) GetMeetingInTenant(ctx context.Context, arg GetMeetingInTenant
 	return i, err
 }
 
-const getMeetingNotes = `-- name: GetMeetingNotes :one
-SELECT meeting_id, tenant_id, body, updated_by, updated_at FROM meeting_notes WHERE meeting_id = $1 AND tenant_id = $2
-`
-
-type GetMeetingNotesParams struct {
-	MeetingID uuid.UUID `json:"meeting_id"`
-	TenantID  uuid.UUID `json:"tenant_id"`
-}
-
-func (q *Queries) GetMeetingNotes(ctx context.Context, arg GetMeetingNotesParams) (MeetingNote, error) {
-	row := q.db.QueryRow(ctx, getMeetingNotes, arg.MeetingID, arg.TenantID)
-	var i MeetingNote
-	err := row.Scan(
-		&i.MeetingID,
-		&i.TenantID,
-		&i.Body,
-		&i.UpdatedBy,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getMeetingOwned = `-- name: GetMeetingOwned :one
 SELECT id, tenant_id, owner_user_id, title, room_name, scheduled_start, scheduled_end, actual_start, actual_end, status, event_id, created_at, access, allow_mic, allow_cam, allow_share, allow_chat, lock_until_host, locked FROM meetings WHERE id = $1 AND owner_user_id = $2
 `
@@ -429,6 +458,41 @@ type IsCohostParams struct {
 
 func (q *Queries) IsCohost(ctx context.Context, arg IsCohostParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isCohost, arg.MeetingID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isParticipantRemoved = `-- name: IsParticipantRemoved :one
+SELECT EXISTS(SELECT 1 FROM meeting_removed_participants
+              WHERE meeting_id = $1 AND identity = $2)
+`
+
+type IsParticipantRemovedParams struct {
+	MeetingID uuid.UUID `json:"meeting_id"`
+	Identity  string    `json:"identity"`
+}
+
+func (q *Queries) IsParticipantRemoved(ctx context.Context, arg IsParticipantRemovedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isParticipantRemoved, arg.MeetingID, arg.Identity)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isRemovedFromRoom = `-- name: IsRemovedFromRoom :one
+SELECT EXISTS(SELECT 1 FROM meeting_removed_participants rp
+              JOIN meetings m ON m.id = rp.meeting_id
+              WHERE m.room_name = $1 AND rp.identity = $2)
+`
+
+type IsRemovedFromRoomParams struct {
+	RoomName string `json:"room_name"`
+	Identity string `json:"identity"`
+}
+
+func (q *Queries) IsRemovedFromRoom(ctx context.Context, arg IsRemovedFromRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isRemovedFromRoom, arg.RoomName, arg.Identity)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -983,39 +1047,6 @@ func (q *Queries) UpdateMeetingControls(ctx context.Context, arg UpdateMeetingCo
 		&i.AllowChat,
 		&i.LockUntilHost,
 		&i.Locked,
-	)
-	return i, err
-}
-
-const upsertMeetingNotes = `-- name: UpsertMeetingNotes :one
-INSERT INTO meeting_notes (meeting_id, tenant_id, body, updated_by)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (meeting_id) DO UPDATE
-  SET body = EXCLUDED.body, updated_by = EXCLUDED.updated_by, updated_at = now()
-RETURNING meeting_id, tenant_id, body, updated_by, updated_at
-`
-
-type UpsertMeetingNotesParams struct {
-	MeetingID uuid.UUID   `json:"meeting_id"`
-	TenantID  uuid.UUID   `json:"tenant_id"`
-	Body      string      `json:"body"`
-	UpdatedBy pgtype.UUID `json:"updated_by"`
-}
-
-func (q *Queries) UpsertMeetingNotes(ctx context.Context, arg UpsertMeetingNotesParams) (MeetingNote, error) {
-	row := q.db.QueryRow(ctx, upsertMeetingNotes,
-		arg.MeetingID,
-		arg.TenantID,
-		arg.Body,
-		arg.UpdatedBy,
-	)
-	var i MeetingNote
-	err := row.Scan(
-		&i.MeetingID,
-		&i.TenantID,
-		&i.Body,
-		&i.UpdatedBy,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

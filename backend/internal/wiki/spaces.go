@@ -29,7 +29,9 @@ func (s *Service) ListSpaces(ctx context.Context, tenantID, userID uuid.UUID) ([
 	return s.q.ListVisibleWikiSpaces(ctx, db.ListVisibleWikiSpacesParams{TenantID: tenantID, UserID: userID})
 }
 
-// CreateSpace creates a new wiki. The caller becomes the owner (effective manager).
+// CreateSpace creates a new wiki. The caller becomes the owner (effective manager). A space starts
+// restricted or org-visible; public access is turned on afterwards with SetPublicAccess, which
+// mints the link and is plan-gated.
 func (s *Service) CreateSpace(ctx context.Context, tenantID, userID uuid.UUID, in SpaceInput) (db.WikiSpace, error) {
 	key := strings.TrimSpace(in.Key)
 	name := strings.TrimSpace(in.Name)
@@ -40,7 +42,7 @@ func (s *Service) CreateSpace(ctx context.Context, tenantID, userID uuid.UUID, i
 	if vis == "" {
 		vis = "restricted"
 	}
-	if !validVisibility[vis] {
+	if !validVisibility[vis] || vis == "public" {
 		return db.WikiSpace{}, ErrInvalid
 	}
 	return s.q.CreateWikiSpace(ctx, db.CreateWikiSpaceParams{
@@ -70,13 +72,19 @@ func (s *Service) GetSpace(ctx context.Context, tenantID, userID, spaceID uuid.U
 	return sp, role, nil
 }
 
-// UpdateSpace updates space settings; requires manager.
+// UpdateSpace updates space settings; requires manager. Visibility 'public' is accepted only when
+// the space is already public (SetPublicAccess turns it on); moving a public space to another
+// visibility retires its public link.
 func (s *Service) UpdateSpace(ctx context.Context, tenantID, userID, spaceID uuid.UUID, in SpaceInput) (db.WikiSpace, error) {
-	if err := s.requireSpaceRole(ctx, tenantID, userID, spaceID, RoleManager); err != nil {
+	sp, _, err := s.requireSpaceManager(ctx, tenantID, userID, spaceID)
+	if err != nil {
 		return db.WikiSpace{}, err
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" || !validVisibility[in.Visibility] {
+		return db.WikiSpace{}, ErrInvalid
+	}
+	if in.Visibility == "public" && sp.Visibility != "public" {
 		return db.WikiSpace{}, ErrInvalid
 	}
 	return s.q.UpdateWikiSpace(ctx, db.UpdateWikiSpaceParams{
@@ -141,12 +149,25 @@ func (s *Service) SetSpaceGrant(ctx context.Context, tenantID, userID, spaceID u
 	})
 }
 
-// RemoveSpaceGrant deletes a grant by id; requires manager.
+// RemoveSpaceGrant deletes a grant of this space by id; requires manager. A grant id that belongs
+// to another space is not found.
 func (s *Service) RemoveSpaceGrant(ctx context.Context, tenantID, userID, spaceID, grantID uuid.UUID) error {
 	if err := s.requireSpaceRole(ctx, tenantID, userID, spaceID, RoleManager); err != nil {
 		return err
 	}
-	return s.q.DeleteWikiSpaceGrant(ctx, db.DeleteWikiSpaceGrantParams{ID: grantID, TenantID: tenantID})
+	n, err := s.q.DeleteWikiSpaceGrant(ctx, db.DeleteWikiSpaceGrantParams{ID: grantID, SpaceID: spaceID, TenantID: tenantID})
+	return rowsOrNotFound(n, err)
+}
+
+// rowsOrNotFound turns a delete that matched no row into ErrNotFound.
+func rowsOrNotFound(n int64, err error) error {
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Service) requireSpaceRole(ctx context.Context, tenantID, userID, spaceID uuid.UUID, need int) error {

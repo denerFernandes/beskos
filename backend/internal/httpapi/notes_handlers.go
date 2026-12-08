@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
@@ -128,27 +131,48 @@ func (s *Server) handleCreateNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, n)
 }
 
+// noteUpdate is the PATCH body. expected_updated_at is the updated_at of the copy the editor
+// loaded; when present, the save is refused with 409 notes.conflict if the note changed since.
+type noteUpdate struct {
+	noteBody
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+}
+
 func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.requireNote(w, r, noteRoleEditor)
 	if !ok {
 		return
 	}
 	mu := mailUserFrom(r.Context())
-	var req noteBody
+	var req noteUpdate
 	if !decode(w, r, &req) {
 		return
 	}
-	n, err := s.q.UpdateNote(r.Context(), db.UpdateNoteParams{
-		NoteID: id, TenantID: mu.TenantID,
-		Title:     strings.TrimSpace(req.Title),
-		BodyJson:  blocksOrEmpty(req.BodyJSON),
-		BodyText:  noteText(blocksOrEmpty(req.BodyJSON)),
-		UpdatedBy: pgtype.UUID{Bytes: mu.ID, Valid: true},
-	})
+	body := blocksOrEmpty(req.BodyJSON)
+	var n db.Note
+	var err error
+	if req.ExpectedUpdatedAt == nil {
+		n, err = s.q.UpdateNote(r.Context(), db.UpdateNoteParams{
+			NoteID: id, TenantID: mu.TenantID,
+			Title: strings.TrimSpace(req.Title), BodyJson: body, BodyText: noteText(body),
+			UpdatedBy: pgtype.UUID{Bytes: mu.ID, Valid: true},
+		})
+	} else {
+		n, err = s.q.UpdateNoteIfCurrent(r.Context(), db.UpdateNoteIfCurrentParams{
+			NoteID: id, TenantID: mu.TenantID, ExpectedUpdatedAt: *req.ExpectedUpdatedAt,
+			Title: strings.TrimSpace(req.Title), BodyJson: body, BodyText: noteText(body),
+			UpdatedBy: pgtype.UUID{Bytes: mu.ID, Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusConflict, "notes.conflict")
+			return
+		}
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "notes.save_failed")
 		return
 	}
+	s.publishMeetingNote(r.Context(), n, mu.ID)
 	writeJSON(w, http.StatusOK, n)
 }
 

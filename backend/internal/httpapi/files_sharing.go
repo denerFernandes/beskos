@@ -78,14 +78,19 @@ func (s *Server) handleListShares(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, orEmpty(shares))
 }
 
+// handleDeleteShare removes one share of a file. Owner only, and the share must belong to the
+// file in the URL.
 func (s *Server) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "shareId"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "storage.invalid_id")
 		return
 	}
-	if err := s.q.DeleteShare(r.Context(), db.DeleteShareParams{ID: id, TenantID: mu.TenantID}); err != nil {
+	f, ok := s.fileOwned(w, r)
+	if !ok {
+		return
+	}
+	if err := s.q.DeleteShare(r.Context(), db.DeleteShareParams{ID: id, FileID: f.ID, TenantID: f.TenantID}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.share_failed")
 		return
 	}

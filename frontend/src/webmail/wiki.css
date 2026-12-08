@@ -1,0 +1,6 @@
+/* Wiki app: unsaved-changes bar, load errors, rendered media blocks. */
+.wm .wiki-unsaved-bar{padding:10px 16px;background:var(--accent-tint);border-bottom:1px solid var(--border);}
+.wm .wiki-load-error{color:var(--danger);font-size:13px;padding:4px 6px;}
+.wm .wiki-empty.wiki-load-error{font-size:15px;padding:0;}
+.wm .wiki-body video{max-width:100%;border-radius:8px;}
+.wm .wiki-body audio{width:100%;max-width:480px;}

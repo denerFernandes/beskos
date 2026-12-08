@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend, ConflictError, type CalEvent, type EventInput, type Slot } from "./backend";
@@ -59,16 +59,38 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const invited = !!initial?.invited; // I'm an invitee (not the owner) → RSVP view, not editing
 
-  // Guests (only the owner edits): internal + external already-invited (with status).
+  // A recurring event is opened from one of its occurrences, which carries shifted dates. Editing
+  // applies to the whole series, so the form is filled from the master's own dates.
+  const isSeries = !!initial?.recur && !invited;
+  const masterQ = useQuery({ queryKey: ["event", initial?.id], queryFn: () => backend.getEvent(initial!.id), enabled: isSeries, retry: false });
+  const masterApplied = useRef(false);
+  useEffect(() => {
+    const m = masterQ.data;
+    if (!m || masterApplied.current) return;
+    masterApplied.current = true;
+    setDate(toDate(m.starts_at)); setEndDate(toDate(m.ends_at));
+    setStart(toTime(m.starts_at)); setEnd(toTime(m.ends_at));
+  }, [masterQ.data]);
+
+  // Guests (only the owner edits): internal + external already-invited (with status). The list is
+  // filled once, after BOTH lists arrived; until then the picker is not shown and saving is
+  // disabled, so a save can never send a partial or empty guest list.
   const existingInvites = useQuery({ queryKey: ["event-invites", initial?.id], queryFn: () => backend.eventInvites(initial!.id), enabled: !!initial && !invited, retry: false });
   const [guests, setGuests] = useState<Invitee[]>([]);
   const existingExternals = useQuery({ queryKey: ["event-externals", initial?.id], queryFn: () => backend.eventExternals(initial!.id), enabled: !!initial && !invited, retry: false });
+  const guestsApplied = useRef(false);
   useEffect(() => {
-    if (!existingInvites.data && !existingExternals.data) return;
-    const internal: Invitee[] = (existingInvites.data ?? []).map((i) => ({ email: i.email, name: i.name, userId: i.user_id, status: i.status }));
-    const external: Invitee[] = (existingExternals.data ?? []).map((e) => ({ email: e }));
+    if (guestsApplied.current || !existingInvites.data || !existingExternals.data) return;
+    guestsApplied.current = true;
+    const internal: Invitee[] = existingInvites.data.map((i) => ({ email: i.email, name: i.name, userId: i.user_id, status: i.status }));
+    const external: Invitee[] = existingExternals.data.map((e) => ({ email: e }));
     setGuests([...internal, ...external]);
   }, [existingInvites.data, existingExternals.data]);
+  const guestsFailed = existingInvites.isError || existingExternals.isError;
+  const guestsReady = !initial || (existingInvites.isSuccess && existingExternals.isSuccess);
+  const seriesReady = !isSeries || masterQ.isSuccess;
+  const loadFailed = guestsFailed || masterQ.isError;
+  const canSave = guestsReady && seriesReady;
   const [myRsvp, setMyRsvp] = useState(initial?.my_rsvp ?? "");
   const rsvp = useMutation({
     mutationFn: (status: string) => backend.rsvpEvent(initial!.id, status),
@@ -160,10 +182,10 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
     return (
       <Drawer title={initial.title} onClose={onClose}
         footer={<>
-          <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={14} /> {t("cal.delete")}</button>
+          <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={14} /> {t(isSeries ? "cal.deleteSeries" : "cal.delete")}</button>
           <button className="chipbtn" disabled={duplicate.isPending} onClick={() => duplicate.mutate()}><IcCopy size={14} /> {t("cal.duplicate")}</button>
           <div className="grow" />
-          <button className="add" onClick={() => setEditing(true)}><IcPencil size={14} /> {t("cal.editEvent")}</button>
+          <button className="add" onClick={() => setEditing(true)}><IcPencil size={14} /> {t(isSeries ? "cal.editSeries" : "cal.editEvent")}</button>
         </>}>
         <div className="tk-read">
           <div className="ev-when"><span className="ev-dot" style={{ background: initial.color }} /> {when}</div>
@@ -201,15 +223,17 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
   }
 
   return (
-    <Drawer title={initial ? t("cal.editEvent") : t("cal.newEvent")} onClose={onClose}
+    <Drawer title={initial ? t(isSeries ? "cal.editSeries" : "cal.editEvent") : t("cal.newEvent")} onClose={onClose}
       footer={<>
-        {initial && <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={14} /> {t("cal.delete")}</button>}
+        {initial && <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={14} /> {t(isSeries ? "cal.deleteSeries" : "cal.delete")}</button>}
         {initial && <button className="chipbtn" disabled={duplicate.isPending} onClick={() => duplicate.mutate()}><IcCopy size={14} /> {t("cal.duplicate")}</button>}
         <div className="grow" />
         <button className="chipbtn" onClick={() => (initial ? setEditing(false) : onClose())}>{t("common.cancel")}</button>
-        <button className="add" disabled={!title.trim() || save.isPending} onClick={() => save.mutate(false)}>{t("contacts.save")}</button>
+        <button className="add" disabled={!title.trim() || save.isPending || !canSave} onClick={() => save.mutate(false)}>{t("contacts.save")}</button>
       </>}>
       <div className="meet-form">
+          {isSeries && <p className="ev-note">{t("cal.seriesNote")}</p>}
+          {loadFailed && <p className="ev-note err" role="alert">{t("cal.loadFailedNoSave")}</p>}
           {!initial && (
             <div className="ai-nl">
               <IcSparkle size={15} />
@@ -271,7 +295,7 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
             {recur && <label>{t("cal.repeatUntil")}<input type="date" value={recurUntil} min={date} onChange={(e) => setRecurUntil(e.target.value)} /></label>}
           </div>
           <label>{t("cal.invitees")}</label>
-          <InviteePicker value={guests} onChange={setGuests} />
+          {guestsReady ? <InviteePicker value={guests} onChange={setGuests} /> : !guestsFailed && <Spinner size={14} />}
           <label>{t("cal.location")}<input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("cal.locationPh")} /></label>
           <label>{t("cal.notes")}<textarea className="ev-notes" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
           <div className="ev-colors">{COLORS.map((c) => <button key={c} type="button" className={"ev-color" + (color === c ? " on" : "")} style={{ background: c }} onClick={() => setColor(c)} />)}</div>
@@ -299,7 +323,7 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
               <div className="ev-conflict-act">
                 <button className="chipbtn" onClick={() => setConflicts(null)}>{t("common.cancel")}</button>
                 <button className="chipbtn" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{suggest.isPending ? <Spinner size={13} /> : <IcSparkle size={13} />} {t("cal.suggestAlt")}</button>
-                <button className="add" onClick={() => { setConflicts(null); save.mutate(true); }}>{t("cal.continueAnyway")}</button>
+                <button className="add" disabled={!canSave} onClick={() => { setConflicts(null); save.mutate(true); }}>{t("cal.continueAnyway")}</button>
               </div>
             </div>
           )}

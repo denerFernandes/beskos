@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -11,12 +11,15 @@ import { WikiShareDrawer } from "./WikiShareDrawer";
 import { WikiPageShareDrawer } from "./WikiPageShareDrawer";
 import { WikiSettingsDrawer } from "./WikiSettingsDrawer";
 import { WikiHome } from "./WikiHome";
+import { wikiBodyClick } from "./wikiLinks";
 import { WikiNewPageDrawer } from "./WikiNewPageDrawer";
 import { WikiHistoryDrawer } from "./WikiHistoryDrawer";
 import { WikiComments } from "./WikiComments";
 import { WikiAttachments } from "./WikiAttachments";
 import { IcBook, IcPlus, IcTrash, IcPencil, IcShare, IcClock, IcGear, IcPrinter } from "../panel/icons";
 import { useChatSocket } from "./useChatSocket";
+import { InlineConfirm } from "./InlineConfirm";
+import "./wiki.css";
 
 // WikiView is the knowledge base app (Confluence-style): the list of wikis (spaces) on the left
 // and the page tree; the page reader and the rich editor on the right. Selection lives in the URL
@@ -37,6 +40,15 @@ export function WikiView({ sub, sub2, onNav }: {
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newPageOpen, setNewPageOpen] = useState(false);
+  // The open page registers how to tell whether it holds unsaved edits; navigation inside the wiki
+  // asks before discarding them.
+  const dirtyCheck = useRef<() => boolean>(() => false);
+  const registerDirty = useCallback((fn: () => boolean) => { dirtyCheck.current = fn; }, []);
+  const [pendingNav, setPendingNav] = useState<{ space: string | null; page?: string | null } | null>(null);
+  const nav = (space: string | null, page?: string | null) => {
+    if (dirtyCheck.current()) { setPendingNav({ space, page }); return; }
+    onNav(space, page);
+  };
 
   // B6: when the ASSISTANT creates/edits a page, the backend publishes "wiki_page" on the hub for this
   // user — on create we navigate to the page; on edit we refresh the one that's open (see it happen).
@@ -46,7 +58,7 @@ export function WikiView({ sub, sub2, onNav }: {
     if (!p.space_id || !p.page_id) return;
     qc.invalidateQueries({ queryKey: ["wiki-tree", p.space_id] });
     qc.invalidateQueries({ queryKey: ["wiki-page", p.page_id] });
-    if (p.action === "created") onNav(p.space_id, p.page_id);
+    if (p.action === "created" && !dirtyCheck.current()) onNav(p.space_id, p.page_id);
   });
 
   const spaces = useQuery({ queryKey: ["wiki-spaces"], queryFn: () => wikiApi.listSpaces(), retry: false });
@@ -63,11 +75,12 @@ export function WikiView({ sub, sub2, onNav }: {
           <button className="ib" title={t("wiki.newSpace")} onClick={() => setNewSpaceOpen(true)}><IcPlus size={16} /></button>
         </div>
         {spaces.isLoading && <div className="wiki-muted">…</div>}
+        {spaces.isError && <div className="wiki-load-error">{spaces.error.message}</div>}
         {spaces.data && spaces.data.length === 0 && <div className="wiki-muted">{t("wiki.noSpaces")}</div>}
         <ul className="wiki-spaces">
           {spaces.data?.map((s) => (
             <li key={s.id}>
-              <button className={"wiki-space" + (s.id === spaceId ? " on" : "")} onClick={() => onNav(s.id)}>
+              <button className={"wiki-space" + (s.id === spaceId ? " on" : "")} onClick={() => nav(s.id)}>
                 <span>{s.icon || "📘"} {s.name}</span>
               </button>
             </li>
@@ -83,22 +96,31 @@ export function WikiView({ sub, sub2, onNav }: {
                 {spaceRole >= 3 && <button className="ib" title={t("wiki.newPage")} onClick={() => setNewPageOpen(true)}><IcPlus size={16} /></button>}
               </span>
             </div>
+            {tree.isError && <div className="wiki-load-error">{tree.error.message}</div>}
             {tree.data && tree.data.length === 0 && <div className="wiki-muted">{t("wiki.noPages")}</div>}
-            <WikiTree nodes={tree.data ?? []} activeId={pageId} onSelect={(id) => onNav(spaceId, id)} />
+            <WikiTree nodes={tree.data ?? []} activeId={pageId} onSelect={(id) => nav(spaceId, id)} />
           </div>
         )}
       </aside>
       <section className="wiki-main">
+        {pendingNav && (
+          <div className="wiki-unsaved-bar">
+            <InlineConfirm question={t("wiki.unsaved.question")} actionLabel={t("wiki.unsaved.discard")}
+              onCancel={() => setPendingNav(null)}
+              onConfirm={() => { const n = pendingNav; setPendingNav(null); dirtyCheck.current = () => false; onNav(n.space, n.page); }} />
+          </div>
+        )}
         {pageId ? (
-          <WikiPagePane key={pageId} pageId={pageId} spaceId={spaceId!} pages={flattenTree(tree.data ?? [])} onDeleted={() => onNav(spaceId)} />
+          <WikiPagePane key={pageId} pageId={pageId} spaceId={spaceId!} pages={flattenTree(tree.data ?? [])}
+            registerDirty={registerDirty} onOpenPage={(id) => nav(spaceId, id)} onDeleted={() => onNav(spaceId)} />
         ) : spaceId ? (
           <div className="wiki-empty">{t("wiki.selectPage")}</div>
         ) : (
-          <WikiHome />
+          <WikiHome onOpenPage={nav} />
         )}
       </section>
-      {newPageOpen && spaceId && <WikiNewPageDrawer spaceId={spaceId} onClose={() => setNewPageOpen(false)} onCreated={(id) => onNav(spaceId, id)} />}
-      {newSpaceOpen && <NewSpaceDrawer onClose={() => setNewSpaceOpen(false)} onCreated={(id) => { onNav(id); qc.invalidateQueries({ queryKey: ["wiki-spaces"] }); }} />}
+      {newPageOpen && spaceId && <WikiNewPageDrawer spaceId={spaceId} onClose={() => setNewPageOpen(false)} onCreated={(id) => nav(spaceId, id)} />}
+      {newSpaceOpen && <NewSpaceDrawer onClose={() => setNewSpaceOpen(false)} onCreated={(id) => { nav(id); qc.invalidateQueries({ queryKey: ["wiki-spaces"] }); }} />}
       {shareOpen && spaceId && <WikiShareDrawer spaceId={spaceId} onClose={() => setShareOpen(false)} />}
       {settingsOpen && spaceId && <WikiSettingsDrawer spaceId={spaceId} onClose={() => setSettingsOpen(false)} onDeleted={() => onNav(null)} />}
     </div>
@@ -168,7 +190,6 @@ function NewSpaceDrawer({ onClose, onCreated }: { onClose: () => void; onCreated
         <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
           <option value="restricted">{t("wiki.vis.restricted")}</option>
           <option value="org">{t("wiki.vis.org")}</option>
-          <option value="public">{t("wiki.vis.public")}</option>
         </select></label>
     </Drawer>
   );
@@ -182,10 +203,34 @@ function flattenTree(nodes: WikiTreeNode[]): { id: string; label: string }[] {
   return out;
 }
 
-function WikiPagePane({ pageId, spaceId, pages, onDeleted }: { pageId: string; spaceId: string; pages: { id: string; label: string }[]; onDeleted: () => void }) {
+// Edits made in the first moments after the editor opens are the editor seeding or syncing the
+// document, not the user typing.
+const EDIT_SETTLE_MS = 800;
+
+function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDeleted }: {
+  pageId: string; spaceId: string; pages: { id: string; label: string }[];
+  registerDirty: (fn: () => boolean) => void; onOpenPage: (pageId: string) => void; onDeleted: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const edit = useRef({ active: false, startedAt: 0, origTitle: "", title: "", docTouched: false });
+  const isDirty = useCallback(() => {
+    const e = edit.current;
+    return e.active && (e.title !== e.origTitle || e.docTouched);
+  }, []);
+  useEffect(() => {
+    registerDirty(isDirty);
+    return () => registerDirty(() => false);
+  }, [registerDirty, isDirty]);
+  useEffect(() => {
+    if (!editing) return;
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => { if (isDirty()) ev.preventDefault(); };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [editing, isDirty]);
+  const stopEditing = () => { edit.current.active = false; setConfirmCancel(false); setEditing(false); };
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pageShareOpen, setPageShareOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -196,7 +241,7 @@ function WikiPagePane({ pageId, spaceId, pages, onDeleted }: { pageId: string; s
 
   const save = useMutation({
     mutationFn: () => wikiApi.updatePage(pageId, { title, body_json: doc, status: page.data!.page.status, expected_version: page.data!.page.version }),
-    onSuccess: () => { setEditing(false); invalidate(); toast(t("wiki.saved")); },
+    onSuccess: () => { stopEditing(); invalidate(); toast(t("wiki.saved")); },
     onError: (e) => {
       if (e instanceof ApiError && e.code === "wiki.version_conflict") { toast(t("wiki.conflict")); invalidate(); }
       else toast((e as Error).message);
@@ -219,13 +264,22 @@ function WikiPagePane({ pageId, spaceId, pages, onDeleted }: { pageId: string; s
   });
 
   if (page.isLoading) return <div className="wiki-empty">…</div>;
+  if (page.isError) return <div className="wiki-empty wiki-load-error">{page.error.message}</div>;
   if (!page.data) return <div className="wiki-empty">{t("wiki.selectPage")}</div>;
   const p = page.data.page;
   const canEdit = page.data.role >= 3;
   const canManage = page.data.role >= 4;
 
-  function startEdit() { setTitle(p.title); setDoc(p.body_json ?? EMPTY_DOC); setEditing(true); }
-
+  function startEdit() {
+    edit.current = { active: true, startedAt: Date.now(), origTitle: p.title, title: p.title, docTouched: false };
+    setTitle(p.title); setDoc(p.body_json ?? EMPTY_DOC); setEditing(true);
+  }
+  const changeTitle = (v: string) => { edit.current.title = v; setTitle(v); };
+  const changeDoc = (json: unknown) => {
+    if (Date.now() - edit.current.startedAt > EDIT_SETTLE_MS) edit.current.docTouched = true;
+    setDoc(json);
+  };
+  const cancelEdit = () => { if (isDirty()) setConfirmCancel(true); else stopEditing(); };
   if (editing) {
     return (
       <article className="wiki-page wiki-page-editing">
@@ -235,11 +289,16 @@ function WikiPagePane({ pageId, spaceId, pages, onDeleted }: { pageId: string; s
             {p.status === "draft" && <span className="wiki-badge">{t("wiki.draft")}</span>}
           </span>
           <div className="grow" />
-          <button className="chipbtn" onClick={() => setEditing(false)}>{t("wiki.cancel")}</button>
+          {confirmCancel ? (
+            <InlineConfirm question={t("wiki.unsaved.question")} actionLabel={t("wiki.unsaved.discard")}
+              onCancel={() => setConfirmCancel(false)} onConfirm={stopEditing} />
+          ) : (
+            <button className="chipbtn" onClick={cancelEdit}>{t("wiki.cancel")}</button>
+          )}
           <button className="chipbtn primary" onClick={() => save.mutate()} disabled={save.isPending}>{t("wiki.save")}</button>
         </div>
-        <input className="wiki-title-input" placeholder={t("wiki.pageTitle")} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <WikiEditor value={doc} bodyText={p.body_text} onChange={setDoc} pageId={pageId} pages={pages.filter((pg) => pg.id !== pageId)} />
+        <input className="wiki-title-input" placeholder={t("wiki.pageTitle")} value={title} onChange={(e) => changeTitle(e.target.value)} />
+        <WikiEditor value={doc} bodyText={p.body_text} onChange={changeDoc} pageId={pageId} pages={pages.filter((pg) => pg.id !== pageId)} />
       </article>
     );
   }
@@ -267,13 +326,13 @@ function WikiPagePane({ pageId, spaceId, pages, onDeleted }: { pageId: string; s
       </header>
       {(
         <>
-          <div className="wiki-body" dangerouslySetInnerHTML={{ __html: p.body_html || `<p class="wiki-muted">${t("wiki.emptyBody")}</p>` }} />
+          <div className="wiki-body" onClick={(e) => wikiBodyClick(e, onOpenPage)} dangerouslySetInnerHTML={{ __html: p.body_html || `<p class="wiki-muted">${t("wiki.emptyBody")}</p>` }} />
           <WikiAttachments pageId={pageId} canEdit={canEdit} />
           <WikiComments pageId={pageId} canComment={page.data.role >= 2} canManage={canManage} />
         </>
       )}
       {pageShareOpen && <WikiPageShareDrawer pageId={pageId} onClose={() => setPageShareOpen(false)} />}
-      {historyOpen && <WikiHistoryDrawer pageId={pageId} currentVersion={p.version} currentText={p.body_text} canEdit={canEdit} onRestored={() => setEditing(false)} onClose={() => setHistoryOpen(false)} />}
+      {historyOpen && <WikiHistoryDrawer pageId={pageId} currentVersion={p.version} currentText={p.body_text} canEdit={canEdit} onRestored={stopEditing} onClose={() => setHistoryOpen(false)} />}
     </article>
   );
 }

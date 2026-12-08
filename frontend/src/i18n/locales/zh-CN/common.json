@@ -507,7 +507,12 @@
       "sharedChat": "已分享到聊天。",
       "shareFailed": "无法分享。",
       "shareBoard": "共享看板",
-      "boardGrantsHint": "可查看和编辑此看板的人员。在此看板中被分配卡片的任何人员将自动获得编辑权限。"
+      "boardGrantsHint": "可查看和编辑此看板的人员。在此看板中被分配卡片的任何人员将自动获得编辑权限。",
+      "deleteBoardConfirm_other": "是否删除看板 {{name}} 及其列、{{count}} 个任务和所有已归档任务？此操作无法撤销。",
+      "deleteBoardConfirmEmpty": "是否删除看板 {{name}} 及其列和所有已归档任务？此操作无法撤销。",
+      "deleteColumnConfirm_other": "是否删除列 {{name}}、其中的 {{count}} 个任务以及其中所有已归档任务？此操作无法撤销。",
+      "deleteColumnConfirmEmpty": "是否删除列 {{name}}？此列中的已归档任务也将被删除。此操作无法撤销。",
+      "deleteCardConfirm": "是否删除任务 {{key}} 及其评论、检查清单和历史记录？此操作无法撤销。"
     },
     "calendar": {
       "newEvent": "新建活动",
@@ -1336,7 +1341,14 @@
     "chat.too_long": "文本超出了允许的最大长度。",
     "chat.invalid_parent": "该回复所引用的消息在此频道中不可用。",
     "chat.file_forbidden": "由于发送者无权访问该文件，无法共享。",
-    "chat.name_taken": "组织中已存在同名频道。"
+    "chat.name_taken": "组织中已存在同名频道。",
+    "users.sessions_revoke_failed": "密码已更改，但无法结束现有会话。请重新重置密码。",
+    "contacts.merge_kind_mismatch": "只能合并相同类型的联系人。",
+    "columns.not_empty": "该列仍包含任务。请确认将该列连同其任务一并删除。",
+    "meet.removed": "主持人已将此账户移出会议。会议结束后可重新加入。",
+    "meet.cannot_kick_owner": "无法将会议所有者移出会议。",
+    "meet.recording_active": "此会议中已有录制正在进行。",
+    "notes.conflict": "该笔记已被其他人修改。"
   },
   "members": {
     "title": "成员",
@@ -1354,7 +1366,8 @@
     },
     "removed": "成员已移除",
     "inviteSent": "邀请已发送",
-    "inviteLinkHint": "请将此链接分享给受邀人员："
+    "inviteLinkHint": "请将此链接分享给受邀人员：",
+    "removeConfirm": "是否将 {{email}} 从组织中移除？此操作无法撤销。"
   },
   "mfa": {
     "title": "双重身份验证",
@@ -1568,7 +1581,10 @@
     "newPassword": "新密码",
     "firstSignInNote": "该用户将在下次登录时被要求设置新密码。",
     "noMailbox": "无邮箱",
-    "billingNote": "此用户将计入订阅：{{price}}/月，当前计费周期剩余天数的费用将按比例计入下一张账单。"
+    "billingNote": "此用户将计入订阅：{{price}}/月，当前计费周期剩余天数的费用将按比例计入下一张账单。",
+    "loadFailed": "无法加载用户列表。",
+    "loadPartial": "部分用户列表无法加载，列表可能不完整。",
+    "groupsLoadFailed": "无法加载此用户所属的组。"
   },
   "membersSection": {
     "desc": "管理面板的管理人员及其权限（RBAC）。",
@@ -1628,7 +1644,10 @@
     "sharePeople": "人员",
     "shareSaved": "共享设置已保存",
     "notOwner": "只读",
-    "notOwnerHint": "由于此联系人所在的某个组已与您共享，因此您可以查看该联系人。仅所有者可以编辑。"
+    "notOwnerHint": "由于此联系人所在的某个组已与您共享，因此您可以查看该联系人。仅所有者可以编辑。",
+    "deleteConfirm": "是否删除 {{name}}？该联系人及其所有备注将被永久删除。",
+    "deleteGroupConfirm": "是否删除组 {{name}}？组中的联系人将保留；组及其共享设置将被删除。",
+    "sharesLoadFailed": "无法加载此组当前的共享设置。加载完成前无法保存。"
   },
   "files": {
     "title": "文件",
@@ -2070,7 +2089,15 @@
     "booked": "已预约",
     "timeoff": "休假",
     "kind_dayoff": "休息日",
-    "kind_vacation": "假期"
+    "kind_vacation": "假期",
+    "listEmpty": "此期间没有活动",
+    "copySuffix": "（副本）",
+    "duplicated": "活动已复制",
+    "restored": "活动已恢复",
+    "editSeries": "编辑系列",
+    "deleteSeries": "删除系列",
+    "seriesNote": "更改将应用于此重复活动的所有实例。",
+    "loadFailedNoSave": "无法加载活动详情。重新加载页面之前无法保存。"
   },
   "chat": {
     "youSuffix": "（您）",
@@ -2499,7 +2526,8 @@
     "noContact": "无",
     "stOfTotal": "共 {{n}}",
     "searchContact": "搜索联系人…",
-    "linkContact": "关联的联系人"
+    "linkContact": "关联的联系人",
+    "mergeConfirm": "是否将 {{dup}} 合并到 {{keep}}？{{dup}} 将被删除。其电子邮件地址、电话号码、标签、组、备注和任务将转移到 {{keep}}；如果两者都有姓名、职位或公司，则保留 {{keep}} 的信息。"
   },
   "comments": {
     "title": "评论",
@@ -2870,7 +2898,10 @@
       "notFound": "此 Wiki 不可用。",
       "readonly": "只读 · 已公开共享",
       "pickPage": "请选择要阅读的页面。",
-      "imagesWarn": "注意：页面中嵌入的图片和文件使用公开的云盘链接。即使 Wiki 本身为私密状态，知道链接的任何人仍可打开这些内容。"
+      "imagesWarn": "注意：页面中嵌入的图片和文件使用公开的云盘链接。即使 Wiki 本身为私密状态，知道链接的任何人仍可打开这些内容。",
+      "disable": "关闭",
+      "disableConfirm": "关闭公开访问后，当前链接将失效。",
+      "regenerateConfirm": "新链接将替换当前链接，当前链接将失效。"
     },
     "ai": {
       "group": "AI",
@@ -2945,7 +2976,12 @@
     "updatedAt": "更新于 {{date}}",
     "editing": "编辑中",
     "aiWrotePage": "助手已在 Wiki 中撰写页面：{{title}}",
-    "open": "打开"
+    "open": "打开",
+    "unsaved": {
+      "question": "此页面有未保存的更改。离开后这些更改将被丢弃。",
+      "discard": "放弃更改"
+    },
+    "commentDeleteConfirm": "此评论将被永久删除。"
   },
   "drivePicker": {
     "title": "从云盘选择",
@@ -3108,7 +3144,8 @@
       "org.announcements": "内部公告",
       "assistant.manage": "助手智能体与治理",
       "wiki.manage": "知识库首页"
-    }
+    },
+    "loadFailed": "无法加载此成员的权限。"
   },
   "aliases": {
     "title": "邮件别名",
@@ -3248,7 +3285,8 @@
   },
   "firstPassword": {
     "title": "设置新密码",
-    "desc": "{{email}} 的当前密码由管理员设置。请设置新密码以继续。"
+    "desc": "{{email}} 的当前密码由管理员设置。请设置新密码以继续。",
+    "current": "临时密码"
   },
   "notes": {
     "new": "新建笔记",
@@ -3264,7 +3302,18 @@
     "delete": "删除",
     "deleteConfirm": "是否删除此笔记？",
     "toChat": "分享到聊天",
-    "sentToChat": "笔记已分享到聊天。"
+    "sentToChat": "笔记已分享到聊天。",
+    "loadFailed": "无法加载笔记。",
+    "noteLoadFailed": "无法加载此笔记。",
+    "notFound": "此笔记不存在，或未与此账户共享。",
+    "readOnly": "此笔记以只读方式共享，无法在此处编辑。",
+    "unsaved": "未保存",
+    "retrySave": "重新保存",
+    "conflict": "其他人已修改此笔记。此处的最新更改未保存。",
+    "loadLatest": "加载最新版本",
+    "keepMine": "保留此版本",
+    "richInPanel": "此笔记包含会议面板无法编辑的格式。可在“笔记”中编辑。",
+    "openInNotes": "在“笔记”中打开"
   },
   "accountBanner": {
     "domainUnpublished": "域名 {{domain}} 尚未在 DNS 中发布。发布之前，将无法接收邮件，且发送功能将被阻止。",
@@ -3380,5 +3429,15 @@
     "hint": "此地址保存在本设备上，可在登录界面中更改。",
     "unreachable": "该地址上没有 Beskos 实例响应。请检查地址，并确认该实例正在运行。",
     "change": "已连接到 {{server}} — 更改"
+  },
+  "drive": {
+    "folderDeleteConfirm": "是否删除文件夹“{{name}}”？其子文件夹将被删除，文件将移至回收站。",
+    "folderDeleteAction": "删除文件夹",
+    "folderDeleted_other": "文件夹已删除。{{count}} 个文件已移至回收站。",
+    "purgeConfirm": "是否永久删除“{{name}}”？此操作无法撤销。",
+    "emptyTrashConfirm_other": "是否永久删除回收站中的 {{count}} 个文件？此操作无法撤销。",
+    "linkExpiryCurrent": "当前：至 {{date}}",
+    "linkRemovePassword": "移除密码",
+    "linkPasswordWillClear": "应用更改后将移除密码"
   }
 }

@@ -184,15 +184,16 @@ func TestSendAttachmentRequiresReadableFile(t *testing.T) {
 		t.Error("unshared file: the message was created anyway")
 	}
 
-	// A file "owned" by my id but stored under another tenant.
+	// A file "owned" by my id but stored under another tenant: the tenant lookup finds nothing.
 	rows = base()
 	rows["GetStorageFile"] = db.StorageFile{ID: fid, TenantID: uuid.New(), Name: "a.pdf"}
 	srv, _ = newChatServer(t, rows, nil)
 	checkCode(t, "other tenant", call(srv.handleSendMessage, me, body, params), 403, "chat.file_forbidden")
 
 	// My own file (a fresh chat upload or a Drive file): attached with its real size.
+	mine := pgtype.UUID{Bytes: me.ID, Valid: true}
 	rows = base()
-	rows["GetStorageFile"] = db.StorageFile{ID: fid, TenantID: testTenant, Name: "a.pdf", Size: 42}
+	rows["GetStorageFileInTenant"] = db.StorageFile{ID: fid, TenantID: testTenant, OwnerUserID: mine, Name: "a.pdf", Size: 42}
 	srv, f = newChatServer(t, rows, nil)
 	checkCode(t, "own file", call(srv.handleSendMessage, me, body, params), 201, "")
 	if a := f.execArgs("AddMessageAttachment"); a == nil || a[1] != fid || a[3] != int64(42) {
@@ -207,6 +208,16 @@ func TestSendAttachmentRequiresReadableFile(t *testing.T) {
 	checkCode(t, "shared file", call(srv.handleSendMessage, me, body, params), 201, "")
 	if f.execArgs("AddMessageAttachment") == nil {
 		t.Error("shared file: not attached")
+	}
+
+	// A file shared with me that its owner has moved to the trash.
+	rows = base()
+	rows["GetStorageFileInTenant"] = db.StorageFile{ID: fid, TenantID: testTenant, Name: "a.pdf",
+		DeletedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}}
+	srv, f = newChatServer(t, rows, map[string][]any{"ListSharesByFile": {share}})
+	checkCode(t, "trashed shared file", call(srv.handleSendMessage, me, body, params), 403, "chat.file_forbidden")
+	if f.ran("CreateMessage") {
+		t.Error("trashed shared file: the message was created anyway")
 	}
 }
 

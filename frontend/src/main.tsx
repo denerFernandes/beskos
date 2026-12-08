@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient as qc } from "./queryClient";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./index.css";
 import { i18nReady } from "./i18n";
@@ -19,8 +20,6 @@ import { needsServer } from "./apiBase";
 import { ServerSetup } from "./webmail/ServerSetup";
 import { unlockSounds } from "./webmail/sounds";
 import { GlobalTooltip } from "./webmail/GlobalTooltip";
-
-const qc = new QueryClient();
 
 // In the native app (Tauri), reads the OS's notification permission into the cache (the UI reads
 // it synchronously). On the web it's a no-op.

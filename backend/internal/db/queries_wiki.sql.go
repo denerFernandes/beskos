@@ -145,7 +145,7 @@ const createWikiSpace = `-- name: CreateWikiSpace :one
 
 INSERT INTO wiki_spaces (tenant_id, key, name, description, icon, owner_user_id, visibility)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at
+RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public
 `
 
 type CreateWikiSpaceParams struct {
@@ -188,6 +188,7 @@ func (q *Queries) CreateWikiSpace(ctx context.Context, arg CreateWikiSpaceParams
 		&i.AiIndexed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
 	)
 	return i, err
 }
@@ -251,18 +252,22 @@ func (q *Queries) DeleteWikiPage(ctx context.Context, arg DeleteWikiPageParams) 
 	return err
 }
 
-const deleteWikiPageGrant = `-- name: DeleteWikiPageGrant :exec
-DELETE FROM wiki_page_grants WHERE id = $1 AND tenant_id = $2
+const deleteWikiPageGrant = `-- name: DeleteWikiPageGrant :execrows
+DELETE FROM wiki_page_grants WHERE id = $1 AND page_id = $2 AND tenant_id = $3
 `
 
 type DeleteWikiPageGrantParams struct {
 	ID       uuid.UUID `json:"id"`
+	PageID   uuid.UUID `json:"page_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) DeleteWikiPageGrant(ctx context.Context, arg DeleteWikiPageGrantParams) error {
-	_, err := q.db.Exec(ctx, deleteWikiPageGrant, arg.ID, arg.TenantID)
-	return err
+func (q *Queries) DeleteWikiPageGrant(ctx context.Context, arg DeleteWikiPageGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWikiPageGrant, arg.ID, arg.PageID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWikiPageGrantSubject = `-- name: DeleteWikiPageGrantSubject :exec
@@ -302,18 +307,22 @@ func (q *Queries) DeleteWikiSpace(ctx context.Context, arg DeleteWikiSpaceParams
 	return err
 }
 
-const deleteWikiSpaceGrant = `-- name: DeleteWikiSpaceGrant :exec
-DELETE FROM wiki_space_grants WHERE id = $1 AND tenant_id = $2
+const deleteWikiSpaceGrant = `-- name: DeleteWikiSpaceGrant :execrows
+DELETE FROM wiki_space_grants WHERE id = $1 AND space_id = $2 AND tenant_id = $3
 `
 
 type DeleteWikiSpaceGrantParams struct {
 	ID       uuid.UUID `json:"id"`
+	SpaceID  uuid.UUID `json:"space_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) DeleteWikiSpaceGrant(ctx context.Context, arg DeleteWikiSpaceGrantParams) error {
-	_, err := q.db.Exec(ctx, deleteWikiSpaceGrant, arg.ID, arg.TenantID)
-	return err
+func (q *Queries) DeleteWikiSpaceGrant(ctx context.Context, arg DeleteWikiSpaceGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWikiSpaceGrant, arg.ID, arg.SpaceID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWikiSpaceGrantSubject = `-- name: DeleteWikiSpaceGrantSubject :exec
@@ -339,18 +348,93 @@ func (q *Queries) DeleteWikiSpaceGrantSubject(ctx context.Context, arg DeleteWik
 	return err
 }
 
-const detachWikiAttachment = `-- name: DetachWikiAttachment :exec
-DELETE FROM wiki_attachments WHERE id = $1 AND tenant_id = $2
+const detachWikiAttachment = `-- name: DetachWikiAttachment :execrows
+DELETE FROM wiki_attachments WHERE id = $1 AND page_id = $2 AND tenant_id = $3
 `
 
 type DetachWikiAttachmentParams struct {
 	ID       uuid.UUID `json:"id"`
+	PageID   uuid.UUID `json:"page_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) DetachWikiAttachment(ctx context.Context, arg DetachWikiAttachmentParams) error {
-	_, err := q.db.Exec(ctx, detachWikiAttachment, arg.ID, arg.TenantID)
-	return err
+func (q *Queries) DetachWikiAttachment(ctx context.Context, arg DetachWikiAttachmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, detachWikiAttachment, arg.ID, arg.PageID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const disableWikiSpacePublic = `-- name: DisableWikiSpacePublic :one
+UPDATE wiki_spaces SET
+    visibility = CASE WHEN visibility = 'public' THEN COALESCE(visibility_before_public, 'restricted') ELSE visibility END,
+    visibility_before_public = NULL, public_slug = NULL, updated_at = now()
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public
+`
+
+type DisableWikiSpacePublicParams struct {
+	ID       uuid.UUID `json:"id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Turns the public link off and restores the visibility the space had before it (default restricted).
+func (q *Queries) DisableWikiSpacePublic(ctx context.Context, arg DisableWikiSpacePublicParams) (WikiSpace, error) {
+	row := q.db.QueryRow(ctx, disableWikiSpacePublic, arg.ID, arg.TenantID)
+	var i WikiSpace
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.Icon,
+		&i.OwnerUserID,
+		&i.Visibility,
+		&i.PublicSlug,
+		&i.AiIndexed,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
+	)
+	return i, err
+}
+
+const enableWikiSpacePublic = `-- name: EnableWikiSpacePublic :one
+UPDATE wiki_spaces SET
+    visibility_before_public = CASE WHEN visibility = 'public' THEN visibility_before_public ELSE visibility END,
+    visibility = 'public', public_slug = $1::text, updated_at = now()
+WHERE id = $2 AND tenant_id = $3
+RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public
+`
+
+type EnableWikiSpacePublicParams struct {
+	PublicSlug string    `json:"public_slug"`
+	ID         uuid.UUID `json:"id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+}
+
+// Turns the public link on. The visibility it replaces is kept so turning the link off restores it.
+func (q *Queries) EnableWikiSpacePublic(ctx context.Context, arg EnableWikiSpacePublicParams) (WikiSpace, error) {
+	row := q.db.QueryRow(ctx, enableWikiSpacePublic, arg.PublicSlug, arg.ID, arg.TenantID)
+	var i WikiSpace
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.Icon,
+		&i.OwnerUserID,
+		&i.Visibility,
+		&i.PublicSlug,
+		&i.AiIndexed,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
+	)
+	return i, err
 }
 
 const getWikiAttachmentBlob = `-- name: GetWikiAttachmentBlob :one
@@ -547,7 +631,7 @@ func (q *Queries) GetWikiPageVersion(ctx context.Context, arg GetWikiPageVersion
 }
 
 const getWikiSpace = `-- name: GetWikiSpace :one
-SELECT id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at FROM wiki_spaces WHERE id = $1 AND tenant_id = $2
+SELECT id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public FROM wiki_spaces WHERE id = $1 AND tenant_id = $2
 `
 
 type GetWikiSpaceParams struct {
@@ -571,12 +655,13 @@ func (q *Queries) GetWikiSpace(ctx context.Context, arg GetWikiSpaceParams) (Wik
 		&i.AiIndexed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
 	)
 	return i, err
 }
 
 const getWikiSpaceByPublicSlug = `-- name: GetWikiSpaceByPublicSlug :one
-SELECT id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at FROM wiki_spaces WHERE public_slug = $1 AND visibility = 'public'
+SELECT id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public FROM wiki_spaces WHERE public_slug = $1 AND visibility = 'public'
 `
 
 // Resolves a public space by its anonymous slug (the tenant comes from the row, never the request).
@@ -596,6 +681,7 @@ func (q *Queries) GetWikiSpaceByPublicSlug(ctx context.Context, slug *string) (W
 		&i.AiIndexed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
 	)
 	return i, err
 }
@@ -701,13 +787,23 @@ func (q *Queries) InsertWikiSpaceGrant(ctx context.Context, arg InsertWikiSpaceG
 }
 
 const listVisibleWikiSpaces = `-- name: ListVisibleWikiSpaces :many
-SELECT s.id, s.tenant_id, s.key, s.name, s.description, s.icon, s.owner_user_id, s.visibility, s.public_slug, s.ai_indexed, s.created_at, s.updated_at FROM wiki_spaces s
+SELECT s.id, s.tenant_id, s.key, s.name, s.description, s.icon, s.owner_user_id, s.visibility, s.public_slug, s.ai_indexed, s.created_at, s.updated_at, s.visibility_before_public FROM wiki_spaces s
 WHERE s.tenant_id = $1 AND (
     s.owner_user_id = $2
     OR s.visibility IN ('org', 'public')
     OR EXISTS (
         SELECT 1 FROM wiki_space_grants g
         WHERE g.space_id = s.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = $2)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = $2))
+        )
+    )
+    OR EXISTS (
+        SELECT 1 FROM wiki_page_grants g JOIN wiki_pages p ON p.id = g.page_id
+        WHERE p.space_id = s.id AND g.tenant_id = s.tenant_id AND (
             g.subject_type = 'org'
             OR (g.subject_type = 'user' AND g.subject_id = $2)
             OR (g.subject_type = 'group' AND EXISTS (
@@ -724,7 +820,8 @@ type ListVisibleWikiSpacesParams struct {
 	UserID   uuid.UUID `json:"user_id"`
 }
 
-// Spaces the user can see (role >= viewer): owner, org/public, or a grant (user/group/org).
+// Spaces the user can see: owner, org/public, a space grant (user/group/org), or a grant on at
+// least one of its pages (the tree then lists only those pages).
 func (q *Queries) ListVisibleWikiSpaces(ctx context.Context, arg ListVisibleWikiSpacesParams) ([]WikiSpace, error) {
 	rows, err := q.db.Query(ctx, listVisibleWikiSpaces, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -747,6 +844,7 @@ func (q *Queries) ListVisibleWikiSpaces(ctx context.Context, arg ListVisibleWiki
 			&i.AiIndexed,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.VisibilityBeforePublic,
 		); err != nil {
 			return nil, err
 		}
@@ -851,6 +949,52 @@ func (q *Queries) ListWikiComments(ctx context.Context, arg ListWikiCommentsPara
 			&i.AuthorName,
 			&i.AuthorEmail,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWikiPageGrantRanks = `-- name: ListWikiPageGrantRanks :many
+SELECT g.page_id,
+       MAX(CASE g.role WHEN 'manager' THEN 4 WHEN 'editor' THEN 3 WHEN 'commenter' THEN 2 ELSE 1 END)::int AS role_rank
+FROM wiki_page_grants g JOIN wiki_pages p ON p.id = g.page_id
+WHERE g.tenant_id = $1 AND p.space_id = $2 AND (
+    g.subject_type = 'org'
+    OR (g.subject_type = 'user' AND g.subject_id = $3::uuid)
+    OR (g.subject_type = 'group' AND EXISTS (
+        SELECT 1 FROM user_group_members ugm
+        WHERE ugm.group_id = g.subject_id AND ugm.user_id = $3))
+)
+GROUP BY g.page_id
+`
+
+type ListWikiPageGrantRanksParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	SpaceID  uuid.UUID `json:"space_id"`
+	UserID   uuid.UUID `json:"user_id"`
+}
+
+type ListWikiPageGrantRanksRow struct {
+	PageID   uuid.UUID `json:"page_id"`
+	RoleRank int32     `json:"role_rank"`
+}
+
+// The user's best page-grant role (rank) on each page of a space that has a grant for them.
+func (q *Queries) ListWikiPageGrantRanks(ctx context.Context, arg ListWikiPageGrantRanksParams) ([]ListWikiPageGrantRanksRow, error) {
+	rows, err := q.db.Query(ctx, listWikiPageGrantRanks, arg.TenantID, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWikiPageGrantRanksRow
+	for rows.Next() {
+		var i ListWikiPageGrantRanksRow
+		if err := rows.Scan(&i.PageID, &i.RoleRank); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1362,45 +1506,6 @@ func (q *Queries) SetWikiPageTemplate(ctx context.Context, arg SetWikiPageTempla
 	return i, err
 }
 
-const setWikiSpacePublic = `-- name: SetWikiSpacePublic :one
-UPDATE wiki_spaces SET visibility = $1, public_slug = $2, updated_at = now()
-WHERE id = $3 AND tenant_id = $4
-RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at
-`
-
-type SetWikiSpacePublicParams struct {
-	Visibility string    `json:"visibility"`
-	PublicSlug *string   `json:"public_slug"`
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-}
-
-// Turns public access on/off: sets visibility and public_slug (null turns the link off).
-func (q *Queries) SetWikiSpacePublic(ctx context.Context, arg SetWikiSpacePublicParams) (WikiSpace, error) {
-	row := q.db.QueryRow(ctx, setWikiSpacePublic,
-		arg.Visibility,
-		arg.PublicSlug,
-		arg.ID,
-		arg.TenantID,
-	)
-	var i WikiSpace
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.Key,
-		&i.Name,
-		&i.Description,
-		&i.Icon,
-		&i.OwnerUserID,
-		&i.Visibility,
-		&i.PublicSlug,
-		&i.AiIndexed,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const updateWikiPage = `-- name: UpdateWikiPage :one
 UPDATE wiki_pages SET
     title = $1, slug = $2, body_json = $3, body_text = $4,
@@ -1463,9 +1568,13 @@ func (q *Queries) UpdateWikiPage(ctx context.Context, arg UpdateWikiPageParams) 
 const updateWikiSpace = `-- name: UpdateWikiSpace :one
 UPDATE wiki_spaces SET
     name = $1, description = $2, icon = $3,
-    visibility = $4, ai_indexed = $5, updated_at = now()
+    visibility = $4, ai_indexed = $5,
+    -- Leaving 'public' here also retires the public link, so a later enable mints a fresh one.
+    public_slug = CASE WHEN $4 = 'public' THEN public_slug ELSE NULL END,
+    visibility_before_public = CASE WHEN $4 = 'public' THEN visibility_before_public ELSE NULL END,
+    updated_at = now()
 WHERE id = $6 AND tenant_id = $7
-RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at
+RETURNING id, tenant_id, key, name, description, icon, owner_user_id, visibility, public_slug, ai_indexed, created_at, updated_at, visibility_before_public
 `
 
 type UpdateWikiSpaceParams struct {
@@ -1502,6 +1611,7 @@ func (q *Queries) UpdateWikiSpace(ctx context.Context, arg UpdateWikiSpaceParams
 		&i.AiIndexed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VisibilityBeforePublic,
 	)
 	return i, err
 }

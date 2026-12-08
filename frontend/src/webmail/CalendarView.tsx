@@ -115,12 +115,14 @@ export function CalendarView({ search, eventParam }: {
     !hiddenCats.has(catOf(e) ?? "") &&
     (!term || (e.title ?? "").toLowerCase().includes(term) || (e.description ?? "").toLowerCase().includes(term)));
   const refresh = () => qc.invalidateQueries({ queryKey: ["events"] });
+  // Drag/resize changes the time only: guests and calendar are left out of the body, so the
+  // server keeps them as they are.
   const reschedule = useMutation({
     mutationFn: ({ e, start, end }: { e: CalEvent; start: Date; end: Date }) =>
       backend.updateEvent(e.id, {
         title: e.title, description: e.description, location: e.location, color: e.color, tags: e.tags,
         remind_minutes: e.remind_minutes, all_day: e.all_day, recur: e.recur, recur_until: e.recur_until ?? "",
-        invitee_ids: [], force: true, starts_at: start.toISOString(), ends_at: end.toISOString(),
+        force: true, starts_at: start.toISOString(), ends_at: end.toISOString(),
       }),
     onSuccess: () => refresh(), onError: (er) => toast((er as Error).message),
   });
@@ -138,7 +140,8 @@ export function CalendarView({ search, eventParam }: {
 
   const step = (dir: number) => setCursor((c) => view === "day" ? addDays(c, dir) : view === "week" ? addDays(c, dir * 7) : view === "list" ? addDays(c, dir * 30) : new Date(c.getFullYear(), c.getMonth() + dir, 1));
   // Title like the reference: "January 2024" — month + year in every view.
-  const label = cursor.toLocaleDateString(i18n.language, { month: "long", year: "numeric" });
+  const monthYear = cursor.toLocaleDateString(i18n.language, { month: "long", year: "numeric" });
+  const label = monthYear.charAt(0).toLocaleUpperCase(i18n.language) + monthYear.slice(1);
 
   const aiAgenda = useMutation({
     mutationFn: () => { const d = startOfDay(cursor); return backend.aiAgenda(d.toISOString(), addDays(d, 1).toISOString()); },

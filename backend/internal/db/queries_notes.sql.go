@@ -14,6 +14,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearNoteGrantRevocation = `-- name: ClearNoteGrantRevocation :exec
+DELETE FROM note_grant_revocations
+WHERE note_id = $1 AND user_id = $2 AND tenant_id = $3
+`
+
+type ClearNoteGrantRevocationParams struct {
+	NoteID   uuid.UUID `json:"note_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Sharing a note with a person by hand lifts an earlier revocation.
+func (q *Queries) ClearNoteGrantRevocation(ctx context.Context, arg ClearNoteGrantRevocationParams) error {
+	_, err := q.db.Exec(ctx, clearNoteGrantRevocation, arg.NoteID, arg.UserID, arg.TenantID)
+	return err
+}
+
 const createNote = `-- name: CreateNote :one
 INSERT INTO notes (tenant_id, owner_user_id, title, body_json, body_text, meeting_id, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $2)
@@ -68,22 +85,46 @@ func (q *Queries) DeleteNote(ctx context.Context, arg DeleteNoteParams) error {
 	return err
 }
 
-const deleteNoteGrant = `-- name: DeleteNoteGrant :exec
-DELETE FROM note_grants WHERE id = $1 AND tenant_id = $2
+const deleteNoteGrant = `-- name: DeleteNoteGrant :one
+WITH d AS (
+    DELETE FROM note_grants g
+    WHERE g.id = $1 AND g.note_id = $2 AND g.tenant_id = $3
+    RETURNING g.tenant_id, g.note_id, g.subject_type, g.subject_id
+), r AS (
+    INSERT INTO note_grant_revocations (tenant_id, note_id, user_id)
+    SELECT d.tenant_id, d.note_id, d.subject_id FROM d WHERE d.subject_type = 'user'
+    ON CONFLICT (note_id, user_id) DO NOTHING
+)
+SELECT count(*)::int AS deleted FROM d
 `
 
 type DeleteNoteGrantParams struct {
 	ID       uuid.UUID `json:"id"`
+	NoteID   uuid.UUID `json:"note_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) DeleteNoteGrant(ctx context.Context, arg DeleteNoteGrantParams) error {
-	_, err := q.db.Exec(ctx, deleteNoteGrant, arg.ID, arg.TenantID)
-	return err
+// Removes one grant of this note. Removing a person also records the revocation, so the automatic
+// sharing of a meeting note does not add them back.
+func (q *Queries) DeleteNoteGrant(ctx context.Context, arg DeleteNoteGrantParams) (int32, error) {
+	row := q.db.QueryRow(ctx, deleteNoteGrant, arg.ID, arg.NoteID, arg.TenantID)
+	var deleted int32
+	err := row.Scan(&deleted)
+	return deleted, err
 }
 
 const getNote = `-- name: GetNote :one
-SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.body_json, n.body_text, n.meeting_id, n.created_at, n.updated_at, n.updated_by, (p.user_id IS NOT NULL) AS pinned, u.name AS owner_name, m.title AS meeting_title
+SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.body_json, n.body_text, n.meeting_id, n.created_at, n.updated_at, n.updated_by, (p.user_id IS NOT NULL) AS pinned, u.name AS owner_name, m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = $1 THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = $1)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = $1))
+           )), 0) END)::int AS role_rank
 FROM notes n
 LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = $1
 LEFT JOIN mail_users u ON u.id = n.owner_user_id
@@ -111,8 +152,11 @@ type GetNoteRow struct {
 	Pinned       interface{}     `json:"pinned"`
 	OwnerName    *string         `json:"owner_name"`
 	MeetingTitle *string         `json:"meeting_title"`
+	RoleRank     int32           `json:"role_rank"`
 }
 
+// role_rank is the caller's rank, computed as in NoteRole, so the client can render a read-only
+// editor for a viewer.
 func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, error) {
 	row := q.db.QueryRow(ctx, getNote, arg.UserID, arg.NoteID, arg.TenantID)
 	var i GetNoteRow
@@ -130,6 +174,7 @@ func (q *Queries) GetNote(ctx context.Context, arg GetNoteParams) (GetNoteRow, e
 		&i.Pinned,
 		&i.OwnerName,
 		&i.MeetingTitle,
+		&i.RoleRank,
 	)
 	return i, err
 }
@@ -194,6 +239,44 @@ func (q *Queries) GetOrCreateMeetingNote(ctx context.Context, arg GetOrCreateMee
 	return i, err
 }
 
+const listMeetingNoteRecipients = `-- name: ListMeetingNoteRecipients :many
+SELECT m.owner_user_id AS user_id
+FROM notes n JOIN meetings m ON m.id = n.meeting_id
+WHERE n.id = $1 AND n.tenant_id = $2
+UNION
+SELECT p.user_id::uuid
+FROM notes n JOIN meeting_participants p ON p.meeting_id = n.meeting_id
+JOIN mail_users u ON u.id = p.user_id AND u.tenant_id = n.tenant_id
+WHERE n.id = $1 AND n.tenant_id = $2 AND p.user_id IS NOT NULL
+`
+
+type ListMeetingNoteRecipientsParams struct {
+	NoteID   uuid.UUID `json:"note_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Accounts of this organisation that belong to the note's meeting: its owner and every participant
+// with an account. Receives the live update of a meeting note.
+func (q *Queries) ListMeetingNoteRecipients(ctx context.Context, arg ListMeetingNoteRecipientsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listMeetingNoteRecipients, arg.NoteID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNoteGrants = `-- name: ListNoteGrants :many
 SELECT g.id, g.tenant_id, g.note_id, g.subject_type, g.subject_id, g.role, g.created_at, u.name AS user_name, u.email AS user_email, gr.name AS group_name
 FROM note_grants g
@@ -256,7 +339,17 @@ const listNotes = `-- name: ListNotes :many
 SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.body_json, n.body_text, n.meeting_id, n.created_at, n.updated_at, n.updated_by,
        (p.user_id IS NOT NULL) AS pinned,
        u.name AS owner_name,
-       m.title AS meeting_title
+       m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = $1 THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = $1)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = $1))
+           )), 0) END)::int AS role_rank
 FROM notes n
 LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = $1
 LEFT JOIN mail_users u ON u.id = n.owner_user_id
@@ -298,10 +391,12 @@ type ListNotesRow struct {
 	Pinned       interface{}     `json:"pinned"`
 	OwnerName    *string         `json:"owner_name"`
 	MeetingTitle *string         `json:"meeting_title"`
+	RoleRank     int32           `json:"role_rank"`
 }
 
 // Everything this person may see: their own, plus whatever was shared with them, directly or
-// through a group or the whole organisation. Pinned first, then most recently touched.
+// through a group or the whole organisation. Pinned first, then most recently touched. role_rank
+// is the caller's rank on each note (same ranks as NoteRole).
 func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNotesRow, error) {
 	rows, err := q.db.Query(ctx, listNotes, arg.UserID, arg.TenantID, arg.Lim)
 	if err != nil {
@@ -325,6 +420,7 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNot
 			&i.Pinned,
 			&i.OwnerName,
 			&i.MeetingTitle,
+			&i.RoleRank,
 		); err != nil {
 			return nil, err
 		}
@@ -400,6 +496,9 @@ FROM notes n
 JOIN meeting_participants p ON p.meeting_id = n.meeting_id
 WHERE n.id = $1 AND n.tenant_id = $2
   AND p.user_id IS NOT NULL AND p.user_id <> n.owner_user_id
+  AND NOT EXISTS (
+      SELECT 1 FROM note_grant_revocations rv
+      WHERE rv.note_id = n.id AND rv.user_id = p.user_id)
 ON CONFLICT (note_id, subject_type, COALESCE(subject_id, '00000000-0000-0000-0000-000000000000'::uuid))
 DO NOTHING
 `
@@ -412,8 +511,8 @@ type SyncMeetingNoteGrantsParams struct {
 // Shares the meeting's note with everyone in meeting_participants who belongs to this organisation
 // -- invited or simply present, since the webhook now records both.
 //
-// DO NOTHING on conflict, deliberately: if the owner later changed someone to viewer, or removed
-// them, re-running this must not quietly hand the access back. It adds people; it never re-decides.
+// DO NOTHING on conflict keeps a role the owner changed. A person the owner removed is listed in
+// note_grant_revocations and skipped, so re-running this never hands the access back.
 func (q *Queries) SyncMeetingNoteGrants(ctx context.Context, arg SyncMeetingNoteGrantsParams) error {
 	_, err := q.db.Exec(ctx, syncMeetingNoteGrants, arg.NoteID, arg.TenantID)
 	return err
@@ -457,6 +556,51 @@ func (q *Queries) UpdateNote(ctx context.Context, arg UpdateNoteParams) (Note, e
 		arg.UpdatedBy,
 		arg.NoteID,
 		arg.TenantID,
+	)
+	var i Note
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OwnerUserID,
+		&i.Title,
+		&i.BodyJson,
+		&i.BodyText,
+		&i.MeetingID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const updateNoteIfCurrent = `-- name: UpdateNoteIfCurrent :one
+UPDATE notes SET title = $1, body_json = $2, body_text = $3,
+                 updated_at = now(), updated_by = $4
+WHERE id = $5 AND tenant_id = $6 AND updated_at = $7
+RETURNING id, tenant_id, owner_user_id, title, body_json, body_text, meeting_id, created_at, updated_at, updated_by
+`
+
+type UpdateNoteIfCurrentParams struct {
+	Title             string          `json:"title"`
+	BodyJson          json.RawMessage `json:"body_json"`
+	BodyText          string          `json:"body_text"`
+	UpdatedBy         pgtype.UUID     `json:"updated_by"`
+	NoteID            uuid.UUID       `json:"note_id"`
+	TenantID          uuid.UUID       `json:"tenant_id"`
+	ExpectedUpdatedAt time.Time       `json:"expected_updated_at"`
+}
+
+// Saves only when the note still carries the updated_at the editor loaded. No row means someone
+// else saved in between; the handler answers 409 with the current note.
+func (q *Queries) UpdateNoteIfCurrent(ctx context.Context, arg UpdateNoteIfCurrentParams) (Note, error) {
+	row := q.db.QueryRow(ctx, updateNoteIfCurrent,
+		arg.Title,
+		arg.BodyJson,
+		arg.BodyText,
+		arg.UpdatedBy,
+		arg.NoteID,
+		arg.TenantID,
+		arg.ExpectedUpdatedAt,
 	)
 	var i Note
 	err := row.Scan(

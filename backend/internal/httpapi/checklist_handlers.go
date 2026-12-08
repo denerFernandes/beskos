@@ -10,11 +10,12 @@ import (
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
 
-// A card's checklist/subtasks. Access goes through cardOr404 (same tenant). Items are removed by cascade.
+// A card's checklist/subtasks. Reading needs a viewer role on the card's board, changing it an
+// editor role; items are addressed through their card. Items are removed by cascade.
 
 func (s *Server) handleListChecklist(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleViewer)
 	if !ok {
 		return
 	}
@@ -24,7 +25,7 @@ func (s *Server) handleListChecklist(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateChecklistItem(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	c, ok := s.cardOr404(w, r)
+	c, ok := s.cardForRole(w, r, boardRoleEditor)
 	if !ok {
 		return
 	}
@@ -52,7 +53,8 @@ func (s *Server) handleCreateChecklistItem(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleToggleChecklistItem(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	if _, ok := s.cardOr404(w, r); !ok { // checks card ownership (tenant) before touching the item
+	c, ok := s.cardForRole(w, r, boardRoleEditor)
+	if !ok {
 		return
 	}
 	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
@@ -66,7 +68,9 @@ func (s *Server) handleToggleChecklistItem(w http.ResponseWriter, r *http.Reques
 	if !decode(w, r, &req) {
 		return
 	}
-	item, err := s.q.SetChecklistDone(r.Context(), db.SetChecklistDoneParams{ID: itemID, TenantID: mu.TenantID, Done: req.Done})
+	item, err := s.q.SetChecklistDone(r.Context(), db.SetChecklistDoneParams{
+		ID: itemID, CardID: c.ID, TenantID: mu.TenantID, Done: req.Done,
+	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "checklist.not_found")
 		return
@@ -76,7 +80,8 @@ func (s *Server) handleToggleChecklistItem(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleDeleteChecklistItem(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	if _, ok := s.cardOr404(w, r); !ok {
+	c, ok := s.cardForRole(w, r, boardRoleEditor)
+	if !ok {
 		return
 	}
 	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
@@ -84,7 +89,7 @@ func (s *Server) handleDeleteChecklistItem(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusBadRequest, "checklist.invalid_id")
 		return
 	}
-	if err := s.q.DeleteChecklistItem(r.Context(), db.DeleteChecklistItemParams{ID: itemID, TenantID: mu.TenantID}); err != nil {
+	if err := s.q.DeleteChecklistItem(r.Context(), db.DeleteChecklistItemParams{ID: itemID, CardID: c.ID, TenantID: mu.TenantID}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "checklist.delete_failed")
 		return
 	}

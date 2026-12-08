@@ -88,13 +88,14 @@ func (s *Server) applyOwnPassword(ctx context.Context, u db.MailUser, newPw, kee
 	return 0, ""
 }
 
-// handleFirstPassword is the forced first-access change. It does not ask for the current password:
-// the person has just signed in with the temporary one, and the app does not keep it. It only works
-// while the flag is set, so it is never a way around the step-up of POST /api/me/password.
+// handleFirstPassword is the forced first-access change. It asks for the temporary password the
+// person signed in with, so a session taken over by somebody else cannot choose the new one. It
+// only works while the flag is set.
 func (s *Server) handleFirstPassword(w http.ResponseWriter, r *http.Request) {
 	u := mailUserFrom(r.Context())
 	var req struct {
-		New string `json:"new"`
+		Current string `json:"current"`
+		New     string `json:"new"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -112,8 +113,12 @@ func (s *Server) handleFirstPassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "profile.password_weak")
 		return
 	}
+	if !s.verifyUserPassword(r.Context(), fresh, req.Current) {
+		writeErr(w, http.StatusForbidden, "auth.invalid_credentials")
+		return
+	}
 	// The temporary password is known to the administrator who chose it; keeping it defeats the step.
-	if s.verifyUserPassword(r.Context(), fresh, req.New) {
+	if req.New == req.Current {
 		writeErr(w, http.StatusBadRequest, "profile.password_same")
 		return
 	}

@@ -51,12 +51,13 @@ const wikiSchema = BlockNoteSchema.create({
   inlineContentSpecs: { ...defaultInlineContentSpecs, mention: MentionSpec, pageLink: PageLinkSpec },
 });
 
-export function WikiEditor({ value, bodyText, onChange, pageId, pages }: {
+export function WikiEditor({ value, bodyText, onChange, pageId, pages, readOnly }: {
   value: unknown;                 // current body_json (BlockNote array, or legacy)
   bodyText?: string;              // plain text, to seed/migrate legacy content
   onChange: (json: unknown) => void;
   pageId?: string;                // with pageId, wires up real-time collaboration (B10)
   pages?: { id: string; label: string }[]; // space's pages for the [[page]] picker
+  readOnly?: boolean;             // shows the content without editing; text stays selectable
 }) {
   const { t, i18n } = useTranslation();
   const me = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), retry: false, staleTime: 60_000 });
@@ -185,7 +186,7 @@ export function WikiEditor({ value, bodyText, onChange, pageId, pages }: {
 
   return (
     <div className="wiki-editor">
-      <BlockNoteView editor={editor} theme={theme} slashMenu={false}
+      <BlockNoteView editor={editor} theme={theme} slashMenu={false} editable={!readOnly}
         onChange={() => onChange(editor.document)}>
         <SuggestionMenuController triggerCharacter="/"
           getItems={async (query) =>

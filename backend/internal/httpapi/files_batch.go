@@ -51,6 +51,9 @@ func (s *Server) handleCopyFile(w http.ResponseWriter, r *http.Request) {
 // handleZipFolder streams all files of a folder (recursively) as a .zip. It builds the owner's
 // folder tree in memory and does a BFS from the root, preserving relative paths.
 func (s *Server) handleZipFolder(w http.ResponseWriter, r *http.Request) {
+	if !s.storageReady(w) {
+		return
+	}
 	mu := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

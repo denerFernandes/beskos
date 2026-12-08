@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { contactsApi, colleaguesApi, type ContactGroup } from "./backend";
 import { toast } from "./toast";
 import { Avatar } from "./Avatar";
+import { InlineConfirm } from "./InlineConfirm";
 import { IcPencil, IcTrash, IcUsers, IcX } from "../panel/icons";
 
 const PALETTE = ["#B4785F", "#B44D3A", "#3B6FB0", "#8257C7", "#2E7D5B", "#C0692F"];
@@ -19,6 +20,7 @@ export function GroupsSidebar({ active, onSelect, allCount, count }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [sharing, setSharing] = useState<ContactGroup | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [color, setColor] = useState(PALETTE[0]);
   const q = useQuery({ queryKey: ["contact-groups"], queryFn: () => contactsApi.groups(), retry: false });
@@ -36,7 +38,7 @@ export function GroupsSidebar({ active, onSelect, allCount, count }: {
   });
   const del = useMutation({
     mutationFn: (id: string) => contactsApi.deleteGroup(id),
-    onSuccess: (_r, id) => { if (active === id) onSelect(null); refresh(); qc.invalidateQueries({ queryKey: ["contacts"] }); toast(t("contacts.groupDeleted")); },
+    onSuccess: (_r, id) => { setConfirmDel(null); if (active === id) onSelect(null); refresh(); qc.invalidateQueries({ queryKey: ["contacts"] }); toast(t("contacts.groupDeleted")); },
     onError: (e) => toast((e as Error).message),
   });
 
@@ -64,6 +66,9 @@ export function GroupsSidebar({ active, onSelect, allCount, count }: {
 
       {(q.data ?? []).map((g) => editing === g.id ? (
         <div key={g.id}>{editor(() => update.mutate(g.id))}</div>
+      ) : confirmDel === g.id ? (
+        <InlineConfirm key={g.id} question={t("contacts.deleteGroupConfirm", { name: g.name })} actionLabel={t("contacts.delete")}
+          busy={del.isPending} onConfirm={() => del.mutate(g.id)} onCancel={() => setConfirmDel(null)} />
       ) : (
         <div key={g.id} className={"grp-item" + (active === g.id ? " on" : "")} onClick={() => onSelect(g.id)}>
           <span className="dot" style={{ background: g.color }} />
@@ -72,7 +77,7 @@ export function GroupsSidebar({ active, onSelect, allCount, count }: {
           <span className="acts">
             <button title={t("contacts.shareGroup")} onClick={(e) => { e.stopPropagation(); setSharing(g); }}><IcUsers size={14} /></button>
             <button title={t("contacts.rename")} onClick={(e) => { e.stopPropagation(); start(g); }}><IcPencil size={14} /></button>
-            <button title={t("contacts.delete")} onClick={(e) => { e.stopPropagation(); del.mutate(g.id); }}><IcTrash size={14} /></button>
+            <button title={t("contacts.delete")} onClick={(e) => { e.stopPropagation(); setConfirmDel(g.id); }}><IcTrash size={14} /></button>
           </span>
         </div>
       ))}
@@ -100,6 +105,9 @@ function ShareModal({ group, onClose }: { group: ContactGroup; onClose: () => vo
   const toggleTeam = (id: string) => setSelTeams(chosenTeams.includes(id) ? chosenTeams.filter((x) => x !== id) : [...chosenTeams, id]);
   const toggleUser = (id: string) => setSelUsers(chosenUsers.includes(id) ? chosenUsers.filter((x) => x !== id) : [...chosenUsers, id]);
 
+  // Saving replaces the whole share list, so it is only allowed once the current list has loaded:
+  // a failed load must not be mistaken for "shared with nobody".
+  const canSave = shares.isSuccess;
   const save = useMutation({
     mutationFn: () => contactsApi.setShares(group.id, chosenTeams, chosenUsers),
     onSuccess: () => {
@@ -120,7 +128,9 @@ function ShareModal({ group, onClose }: { group: ContactGroup; onClose: () => vo
         <header><span>{t("contacts.shareGroupTitle", { name: group.name })}</span><button className="ib" title={t("common.close")} onClick={onClose}><IcX size={15} /></button></header>
         <div className="body">
           <p className="desc">{t("contacts.shareHint")}</p>
-          {loading ? <div className="loading">…</div> : (
+          {loading ? <div className="loading">…</div> : shares.isError ? (
+            <p className="err" role="alert">{t("contacts.sharesLoadFailed")}</p>
+          ) : (
             <>
               <div className="grp-sec-label">{t("contacts.shareTeams")}</div>
               {(teams.data ?? []).length === 0 ? <p className="cd-empty">{t("crm.noUserGroups")}</p>
@@ -155,7 +165,7 @@ function ShareModal({ group, onClose }: { group: ContactGroup; onClose: () => vo
             </>
           )}
           <div className="drawer-actions">
-            <button className="send" disabled={save.isPending} onClick={() => save.mutate()}>{t("contacts.save")}</button>
+            <button className="send" disabled={!canSave || save.isPending} onClick={() => save.mutate()}>{t("contacts.save")}</button>
           </div>
         </div>
       </div>

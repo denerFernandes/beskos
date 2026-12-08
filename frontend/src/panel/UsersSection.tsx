@@ -1,5 +1,5 @@
 import { hostedBilling } from "../edition";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, hasPerm, type Me } from "../api";
@@ -47,6 +47,8 @@ export function UsersSection({ me }: { me: Me | undefined }) {
     return [...byEmail.values()].sort((a, b) => a.email.localeCompare(b.email));
   }, [members.data, mailboxes.data]);
   const loading = members.isLoading || mailboxes.isLoading;
+  // A list that failed to load is not an empty list: say so instead of "no users".
+  const failed = members.isError || mailboxes.isError;
 
   const changeRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) => api.changeRole(id, role),
@@ -68,6 +70,7 @@ export function UsersSection({ me }: { me: Me | undefined }) {
         {canAdd && activeDomains.length === 0 && <p className="desc" style={{ marginBottom: 12 }}>{t("usersSection.needDomain")}</p>}
         <div className="pnl-card"><div className="pnl-card-b">
           {loading ? <div className="pnl-empty">…</div>
+            : failed && users.length === 0 ? <div className="pnl-empty pnl-err">{t("usersSection.loadFailed")}</div>
             : users.length === 0 ? <div className="pnl-empty">{t("mailboxes.empty")}</div>
             : users.map((u) => (
               <UserRow key={u.email} u={u} roles={roles} mailboxesKnown={mailboxes.isSuccess}
@@ -78,6 +81,7 @@ export function UsersSection({ me }: { me: Me | undefined }) {
                 onPassword={() => setReset(u.email)}
                 onRemove={() => remove.mutate(u.panelId!)} />
             ))}
+          {failed && users.length > 0 && <p className="pnl-err">{t("usersSection.loadPartial")}</p>}
         </div></div>
 
         {canViewDomains && <AliasesCard domains={activeDomains} canManage={hasPerm(me, "mailboxes.manage")} canViewMembers={canViewMembers} me={me} />}
@@ -97,7 +101,7 @@ function AddUserModal({ domains, roles, onClose, onDone }: { domains: { id: stri
   const [domainId, setDomainId] = useState(domains[0]?.id ?? "");
   const [login, setLogin] = useState(""), [name, setName] = useState(""), [pwd, setPwd] = useState(""), [role, setRole] = useState("member"), [err, setErr] = useState("");
   const [groups, setGroups] = useState<string[]>([]); // can join several groups at once
-  const pwOk = useRef(false); // the strength meter decides whether the password passes (Stalwart rejects weak ones)
+  const [pwOk, setPwOk] = useState(false); // the strength meter decides whether the password passes (Stalwart rejects weak ones)
   const m = useMutation({
     mutationFn: () => api.createUser(domainId, login, name, pwd, role, groups),
     onSuccess: onDone, onError: (e) => setErr((e as Error).message),
@@ -112,7 +116,7 @@ function AddUserModal({ domains, roles, onClose, onDone }: { domains: { id: stri
   return (
     <Modal title={t("usersSection.add")} onClose={onClose}
       footer={<><button className="pnl-btn ghost" onClick={onClose}>{t("common.cancel")}</button>
-        <button className="pnl-btn primary" disabled={m.isPending || !login || !pwOk.current} onClick={() => m.mutate()}>{t("usersSection.create")}</button></>}>
+        <button className="pnl-btn primary" disabled={m.isPending || !login || !pwOk} onClick={() => m.mutate()}>{t("usersSection.create")}</button></>}>
       <div className="pnl-field"><label>{t("panel.domains")}</label>
         <select className="pnl-select" value={domainId} onChange={(e) => setDomainId(e.target.value)}>{domains.map((d) => <option key={d.id} value={d.id}>{d.domain}</option>)}</select></div>
       <div className="pnl-field"><label>{t("usersSection.login")}</label>
@@ -124,7 +128,7 @@ function AddUserModal({ domains, roles, onClose, onDone }: { domains: { id: stri
       <div className="pnl-field"><label>{t("membersSection.role")}</label>
         <select className="pnl-select" value={role} onChange={(e) => setRole(e.target.value)}>{roles.map((r) => <option key={r} value={r}>{t(`members.roles.${r}`)}</option>)}</select></div>
       <PasswordField label={t("login.password")} value={pwd} userInputs={[login, dom]}
-        onChange={setPwd} onStrength={(s) => { pwOk.current = s.ok; }} />
+        onChange={setPwd} onStrength={(s) => setPwOk(s.ok)} />
       <p className="desc">{t("usersSection.firstSignInNote")}</p>
       {paid && <div className="pnl-note">{t("usersSection.billingNote", { price: unit })}</div>}
       {err && <p className="pnl-err">{err}</p>}
@@ -136,7 +140,7 @@ function AddUserModal({ domains, roles, onClose, onDone }: { domains: { id: stri
 function ResetModal({ email, self, onClose }: { email: string; self: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const [pwd, setPwd] = useState(""), [err, setErr] = useState("");
-  const pwOk = useRef(false);
+  const [pwOk, setPwOk] = useState(false);
   const m = useMutation({
     mutationFn: () => api.resetUserPassword(email, pwd),
     onSuccess: () => { onClose(); toast(t("mailboxes.passwordChanged")); }, onError: (e) => setErr((e as Error).message),
@@ -144,10 +148,10 @@ function ResetModal({ email, self, onClose }: { email: string; self: boolean; on
   return (
     <Modal title={t("mailboxes.changePassword")} onClose={onClose}
       footer={<><button className="pnl-btn ghost" onClick={onClose}>{t("common.cancel")}</button>
-        <button className="pnl-btn primary" disabled={m.isPending || !pwOk.current} onClick={() => m.mutate()}>{t("mailboxes.changePassword")}</button></>}>
+        <button className="pnl-btn primary" disabled={m.isPending || !pwOk} onClick={() => m.mutate()}>{t("mailboxes.changePassword")}</button></>}>
       <p className="desc" style={{ marginTop: 0 }}>{email}</p>
       <PasswordField label={t("usersSection.newPassword")} value={pwd} autoFocus userInputs={[email]}
-        onChange={setPwd} onStrength={(s) => { pwOk.current = s.ok; }} />
+        onChange={setPwd} onStrength={(s) => setPwOk(s.ok)} />
       {!self && <p className="desc">{t("usersSection.firstSignInNote")}</p>}
       {err && <p className="pnl-err">{err}</p>}
     </Modal>
@@ -158,7 +162,7 @@ function ResetModal({ email, self, onClose }: { email: string; self: boolean; on
 function UserGroupsModal({ userId, label, onClose }: { userId: string; label: string; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const cur = useQuery({ queryKey: ["user-groups", userId], queryFn: () => api.userGroups(userId) });
+  const cur = useQuery({ queryKey: ["user-groups", userId], queryFn: () => api.userGroups(userId), retry: false });
   const [sel, setSel] = useState<string[] | null>(null);
   const value = sel ?? (cur.data ?? []).map((g) => g.id);
   const save = useMutation({
@@ -174,9 +178,12 @@ function UserGroupsModal({ userId, label, onClose }: { userId: string; label: st
   return (
     <Modal title={t("groups.userGroupsOf", { who: label })} onClose={onClose}
       footer={<><button className="pnl-btn ghost" onClick={onClose}>{t("common.cancel")}</button>
-        <button className="pnl-btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{t("groups.save")}</button></>}>
+        <button className="pnl-btn primary" disabled={save.isPending || !cur.isSuccess} onClick={() => save.mutate()}>{t("groups.save")}</button></>}>
       <p className="desc" style={{ marginTop: 0 }}>{t("groups.multiHint")}</p>
-      <GroupPicker value={value} onChange={setSel} />
+      {/* Saving replaces the person's groups: until the current ones are known, there is nothing to save. */}
+      {cur.isError ? <p className="pnl-err">{t("usersSection.groupsLoadFailed")}</p>
+        : cur.isPending ? <div className="pnl-empty">…</div>
+        : <GroupPicker value={value} onChange={setSel} />}
     </Modal>
   );
 }
@@ -189,7 +196,7 @@ function UserGroupsModal({ userId, label, onClose }: { userId: string; label: st
 function UserPermissionsModal({ userId, label, onClose }: { userId: string; label: string; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["member-perms", userId], queryFn: () => api.memberPermissions(userId) });
+  const q = useQuery({ queryKey: ["member-perms", userId], queryFn: () => api.memberPermissions(userId), retry: false });
   const [draft, setDraft] = useState<Record<string, boolean> | null>(null);
 
   const d = q.data;
@@ -215,7 +222,7 @@ function UserPermissionsModal({ userId, label, onClose }: { userId: string; labe
     <Modal title={t("perms.of", { who: label })} onClose={onClose}
       footer={<><button className="pnl-btn ghost" onClick={onClose}>{t("common.cancel")}</button>
         <button className="pnl-btn primary" disabled={!d || save.isPending} onClick={() => save.mutate()}>{t("groups.save")}</button></>}>
-      {!d ? <div className="pnl-empty">…</div> : (
+      {q.isError ? <p className="pnl-err">{t("perms.loadFailed")}</p> : !d ? <div className="pnl-empty">…</div> : (
         <>
           <p className="desc" style={{ marginTop: 0 }}>
             {t("perms.hint", { role: t(`members.roles.${d.role}`, { defaultValue: d.role }) })}

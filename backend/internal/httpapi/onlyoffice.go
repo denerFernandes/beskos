@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +28,8 @@ type onlyoffice struct {
 	tokenSecret  []byte // internal secret that signs the download/callback URLs
 	sourceURL    string // source of the modified Document Server, shown in "About" (AGPL §13)
 	brandURL     string // site the header logo links to
+
+	saveFailures atomic.Int64 // consecutive failed saves (see noteSaveResult)
 }
 
 // SetOfficeBranding sets the addresses that go along with the Beskos brand in the editor: the
@@ -126,6 +130,32 @@ type docClaims struct {
 	TenantID uuid.UUID
 	CanWrite bool
 	Exp      time.Time
+}
+
+// mintDocTokens signs the document URL token (short validity) and the callback URL token (long
+// validity) for one editor session.
+func (o *onlyoffice) mintDocTokens(cl docClaims) (download, callback string) {
+	now := time.Now()
+	cl.Exp = now.Add(docTokenTTL)
+	download = o.mintToken(cl)
+	cl.Exp = now.Add(docCallbackTTL)
+	return download, o.mintToken(cl)
+}
+
+// docKey is the Document Server's document key: unique per file version (alphanumeric), so a
+// new version makes the DS reload the content instead of reusing its cache.
+func docKey(fileID uuid.UUID, version int32) string {
+	return strings.ReplaceAll(uuid.NewSHA1(fileID, []byte(strconv.Itoa(int(version)))).String(), "-", "")
+}
+
+// docKeyVersion returns the file version a document key was issued for (0 = none).
+func docKeyVersion(fileID uuid.UUID, current int32, key string) int32 {
+	for v := current; v >= 1; v-- {
+		if docKey(fileID, v) == key {
+			return v
+		}
+	}
+	return 0
 }
 
 func (o *onlyoffice) mintToken(cl docClaims) string {
@@ -272,6 +302,39 @@ func (o *onlyoffice) jwtVerify(tok string) (map[string]any, bool) {
 		return nil, false
 	}
 	return payload, true
+}
+
+// dsClaims verifies a JWT signed by the Document Server and returns its claims. The DS wraps the
+// claims in a "payload" object when the token travels in a header; both forms are accepted. A
+// token whose "exp" has passed is refused.
+func (o *onlyoffice) dsClaims(tok string) (map[string]any, bool) {
+	payload, ok := o.jwtVerify(tok)
+	if !ok {
+		return nil, false
+	}
+	if exp, has := payload["exp"].(float64); has && time.Now().Unix() > int64(exp) {
+		return nil, false
+	}
+	if inner, has := payload["payload"].(map[string]any); has {
+		return inner, true
+	}
+	return payload, true
+}
+
+// fromDocumentServer reports whether the request carries the Document Server's signed
+// Authorization header for this file's download URL. The editor config token handed to
+// browsers is signed with the same secret but has no top-level "url", so it does not pass.
+func (o *onlyoffice) fromDocumentServer(r *http.Request, fileID uuid.UUID) bool {
+	tok, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found {
+		return false
+	}
+	claims, ok := o.dsClaims(strings.TrimSpace(tok))
+	if !ok {
+		return false
+	}
+	u, _ := claims["url"].(string)
+	return strings.Contains(u, "/doc/files/"+fileID.String()+"/download")
 }
 
 // --- type mapping ---

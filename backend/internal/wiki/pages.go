@@ -32,59 +32,6 @@ func normStatus(v string) string {
 	return "draft"
 }
 
-// TreeNode is a lightweight sidebar node (no bodies) built from the flat page list.
-type TreeNode struct {
-	ID       uuid.UUID   `json:"id"`
-	ParentID *uuid.UUID  `json:"parent_id"`
-	Title    string      `json:"title"`
-	Slug     string      `json:"slug"`
-	Position int32       `json:"position"`
-	Status   string      `json:"status"`
-	Children []*TreeNode `json:"children"`
-}
-
-// Tree returns the page hierarchy of a space. Drafts are included only when the caller can edit
-// (role >= editor); others see published pages only.
-func (s *Service) Tree(ctx context.Context, tenantID, userID, spaceID uuid.UUID) ([]*TreeNode, error) {
-	role, err := s.spaceRole(ctx, tenantID, userID, spaceID)
-	if err != nil {
-		return nil, err
-	}
-	if err := authorize(role, RoleViewer); err != nil {
-		return nil, err
-	}
-	pages, err := s.q.ListWikiPages(ctx, db.ListWikiPagesParams{
-		TenantID: tenantID, SpaceID: spaceID, IncludeDrafts: role >= RoleEditor,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return buildTree(pages), nil
-}
-
-// buildTree nests a flat, position-ordered page list into a parent/child tree.
-func buildTree(pages []db.WikiPage) []*TreeNode {
-	nodes := make(map[uuid.UUID]*TreeNode, len(pages))
-	for _, p := range pages {
-		nodes[p.ID] = &TreeNode{
-			ID: p.ID, ParentID: uuidPtr(p.ParentID), Title: p.Title, Slug: p.Slug,
-			Position: p.Position, Status: p.Status, Children: []*TreeNode{},
-		}
-	}
-	roots := []*TreeNode{}
-	for _, p := range pages { // SQL already orders by (position, title)
-		n := nodes[p.ID]
-		if parent := n.ParentID; parent != nil {
-			if pn, ok := nodes[*parent]; ok {
-				pn.Children = append(pn.Children, n)
-				continue
-			}
-		}
-		roots = append(roots, n)
-	}
-	return roots
-}
-
 // GetPage loads a page for reading (role >= viewer). A draft is hidden from non-editors.
 func (s *Service) GetPage(ctx context.Context, tenantID, userID, pageID uuid.UUID) (db.WikiPage, int, error) {
 	role, err := s.pageRole(ctx, tenantID, userID, pageID)
@@ -113,6 +60,12 @@ func (s *Service) CreatePage(ctx context.Context, tenantID, userID, spaceID uuid
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return db.WikiPage{}, ErrInvalid
+	}
+	if in.ParentID != nil {
+		parent, err := s.q.GetWikiPage(ctx, db.GetWikiPageParams{ID: *in.ParentID, TenantID: tenantID})
+		if err != nil || parent.SpaceID != spaceID {
+			return db.WikiPage{}, ErrInvalid
+		}
 	}
 	slug, err := s.uniqueSlug(ctx, tenantID, spaceID, title)
 	if err != nil {
@@ -173,9 +126,13 @@ func (s *Service) DeletePage(ctx context.Context, tenantID, userID, pageID uuid.
 	return s.q.DeleteWikiPage(ctx, db.DeleteWikiPageParams{ID: pageID, TenantID: tenantID})
 }
 
-// MovePage reparents/reorders a page within its space (role >= manager).
+// MovePage reparents/reorders a page within its space (role >= manager). The new parent must be a
+// page of the same space and must not be the page itself or one of its descendants.
 func (s *Service) MovePage(ctx context.Context, tenantID, userID, pageID uuid.UUID, parent *uuid.UUID, position int32) error {
 	if err := s.requirePageRole(ctx, tenantID, userID, pageID, RoleManager); err != nil {
+		return err
+	}
+	if err := s.validateMoveParent(ctx, tenantID, pageID, parent); err != nil {
 		return err
 	}
 	return s.q.MoveWikiPage(ctx, db.MoveWikiPageParams{

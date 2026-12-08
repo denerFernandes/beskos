@@ -31,7 +31,7 @@ func (s *Server) boardRole(ctx context.Context, mu db.MailUser, boardID uuid.UUI
 	}); err == nil {
 		role = int(r)
 	}
-	if mu.Role == "owner" || mu.Role == "admin" || mu.Role == "internal_admin" {
+	if isOrgAdmin(mu) {
 		// Only elevate if the board exists in the tenant (rank>0 already proves it; otherwise confirm).
 		if role > 0 {
 			return boardRoleManager
@@ -155,6 +155,52 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// cardForRole loads the card named by the route's {id} within the tenant and requires `need` on
+// the board that owns it. Every card sub-resource (comments, checklist, attachments, activity,
+// assignees, dependencies) goes through here.
+func (s *Server) cardForRole(w http.ResponseWriter, r *http.Request, need int) (db.Card, bool) {
+	mu := mailUserFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "cards.invalid_id")
+		return db.Card{}, false
+	}
+	c, err := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "cards.not_found")
+		return db.Card{}, false
+	}
+	if !s.requireBoardRole(w, r, c.BoardID, need) {
+		return db.Card{}, false
+	}
+	return c, true
+}
+
+// columnForRole loads the column named by the route's {id} within the tenant and requires `need`
+// on the board that owns it.
+func (s *Server) columnForRole(w http.ResponseWriter, r *http.Request, need int) (db.BoardColumn, bool) {
+	mu := mailUserFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "columns.invalid_id")
+		return db.BoardColumn{}, false
+	}
+	col, err := s.q.GetColumn(r.Context(), db.GetColumnParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "columns.not_found")
+		return db.BoardColumn{}, false
+	}
+	if !s.requireBoardRole(w, r, col.BoardID, need) {
+		return db.BoardColumn{}, false
+	}
+	return col, true
+}
+
+// isOrgAdmin reports whether the user manages every board of the tenant (see boardRole).
+func isOrgAdmin(mu db.MailUser) bool {
+	return mu.Role == "owner" || mu.Role == "admin" || mu.Role == "internal_admin"
 }
 
 // requireCardEditor resolves the card's board and requires an editor role on it (card mutations).

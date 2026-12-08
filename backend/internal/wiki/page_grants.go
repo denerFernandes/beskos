@@ -40,10 +40,12 @@ func (s *Service) SetPageGrant(ctx context.Context, tenantID, userID, pageID uui
 	})
 }
 
-// RemovePageGrant deletes one access entry by id (role >= manager on the page).
+// RemovePageGrant deletes one access entry of this page by id (role >= manager on the page). A
+// grant id that belongs to another page is not found.
 func (s *Service) RemovePageGrant(ctx context.Context, tenantID, userID, pageID, grantID uuid.UUID) error {
 	if err := s.requirePageRole(ctx, tenantID, userID, pageID, RoleManager); err != nil {
 		return err
 	}
-	return s.q.DeleteWikiPageGrant(ctx, db.DeleteWikiPageGrantParams{ID: grantID, TenantID: tenantID})
+	n, err := s.q.DeleteWikiPageGrant(ctx, db.DeleteWikiPageGrantParams{ID: grantID, PageID: pageID, TenantID: tenantID})
+	return rowsOrNotFound(n, err)
 }

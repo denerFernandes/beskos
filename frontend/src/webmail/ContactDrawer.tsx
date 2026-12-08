@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { contactsApi, type Contact, type ContactInput, type ContactKind } from "./backend";
 import { Drawer } from "./Drawer";
+import { InlineConfirm } from "./InlineConfirm";
 import { toast } from "./toast";
 import { IcTrash, IcX, IcPlus } from "../panel/icons";
 
@@ -24,6 +25,7 @@ export function ContactDrawer({ contact, initial, onClose, onOpen, onSaved, onDe
   const qc = useQueryClient();
   const [f, setF] = useState<ContactInput>(contact ? { ...empty, ...contact } : { ...empty, ...initial });
   const [tagInput, setTagInput] = useState("");
+  const [confirmDel, setConfirmDel] = useState(false);
   const set = (k: keyof ContactInput, v: unknown) => setF((p) => ({ ...p, [k]: v }));
   // Custom fields: edited as {k,v} rows; synced into the custom_fields object.
   const [cfRows, setCfRows] = useState<{ k: string; v: string }[]>(Object.entries(contact?.custom_fields ?? {}).map(([k, v]) => ({ k, v })));
@@ -61,9 +63,12 @@ export function ContactDrawer({ contact, initial, onClose, onOpen, onSaved, onDe
   return (
     <Drawer title={contact ? t("contacts.edit") : t("contacts.add")} onClose={onClose}
       footer={<>
-        {contact && <button className="mc-cancel" onClick={() => del.mutate()}><IcTrash size={15} /> {t("contacts.delete")}</button>}
+        {contact && confirmDel
+          ? <InlineConfirm question={t("contacts.deleteConfirm", { name: contact.name })} actionLabel={t("contacts.delete")}
+              busy={del.isPending} onConfirm={() => del.mutate()} onCancel={() => setConfirmDel(false)} />
+          : contact && <button className="mc-cancel" onClick={() => setConfirmDel(true)}><IcTrash size={15} /> {t("contacts.delete")}</button>}
         <div className="grow" />
-        <button className="add" disabled={!f.name.trim() || save.isPending} onClick={() => save.mutate()}>{t("contacts.save")}</button>
+        {!confirmDel && <button className="add" disabled={!f.name.trim() || save.isPending} onClick={() => save.mutate()}>{t("contacts.save")}</button>}
       </>}>
           <div className="field"><label>{t("contacts.kind")}</label>
             <div className="crm-filters">

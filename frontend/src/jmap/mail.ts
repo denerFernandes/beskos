@@ -1,9 +1,11 @@
 // Webmail operations on top of JmapClient. Payloads per DIVERGENCES §D7 (tested).
-import { JmapClient, USING_MAIL, USING_SEND } from "./client";
-import type { Mailbox, EmailAddress, EmailSummary, EmailFull, EmailPage, SendDraft, UploadedBlob } from "./types";
+import { JmapClient, USING_MAIL } from "./client";
+import type { Mailbox, EmailSummary, EmailFull, EmailPage, SendDraft, UploadedBlob } from "./types";
 import { SieveApi } from "./sieve";
-import { buildEmail } from "./buildEmail";
-import { listIdentities, resolveIdentityId, type Identity } from "./identity";
+import { listIdentities, type Identity } from "./identity";
+import * as folderAdmin from "./mailboxAdmin";
+import * as outgoing from "./mailSend";
+import { visibleThread } from "./mailThread";
 import { chunk, conversationMembers, maxObjects, runChunked, type RowRef, type ThreadRef } from "./mailBatch";
 
 export class MailService {
@@ -217,34 +219,26 @@ export class MailService {
     return list[0];
   }
 
-  // The whole conversation (same threadId), in chronological order. A single round trip: Email/get
-  // for the requested email to discover the thread → Thread/get by id → Email/get for all of them
-  // by reference.
+  // The conversation of `id` as the reader shows it (visibleThread: no drafts, no Trash/Spam
+  // copies unless the opened message is there, chronological). A single round trip: the folder
+  // roles, Email/get for the requested email to discover the thread, Thread/get, then Email/get
+  // for every member by reference.
   async getThread(id: string): Promise<EmailFull[]> {
     const resp = await this.c.request(USING_MAIL, [
+      ["Mailbox/get", { accountId: this.accountId, ids: null, properties: ["id", "role"] }, "b"],
       ["Email/get", { accountId: this.accountId, ids: [id], properties: ["id", "threadId"] }, "e"],
       ["Thread/get", { accountId: this.accountId, "#ids": { resultOf: "e", name: "Email/get", path: "/list/*/threadId" } }, "t"],
       ["Email/get", {
         accountId: this.accountId,
         "#ids": { resultOf: "t", name: "Thread/get", path: "/list/*/emailIds" },
-        properties: MailService.FULL_PROPS,
+        properties: [...MailService.FULL_PROPS, "mailboxIds"],
         fetchTextBodyValues: true, fetchHTMLBodyValues: true,
         bodyProperties: ["partId", "blobId", "type", "name", "size", "cid"],
       }, "m"],
     ]);
-    const list = (resp[2]?.list as EmailFull[]) ?? [];
-    const sorted = list.sort((a, b) => (a.receivedAt ?? "").localeCompare(b.receivedAt ?? ""));
-    // Sending to yourself leaves the SAME message in Sent AND in the Inbox (same Message-ID): two
-    // JMAP objects, but a single message. It's shown once in the thread. Without a Message-ID
-    // (e.g. a draft) it isn't deduplicated -- there's no way to assert they're the same message.
-    const seen = new Set<string>();
-    return sorted.filter((e) => {
-      const mid = (e.messageId ?? []).join(",");
-      if (!mid) return true;
-      if (seen.has(mid)) return false;
-      seen.add(mid);
-      return true;
-    });
+    const boxes = (resp[0]?.list as Pick<Mailbox, "id" | "role">[]) ?? [];
+    const excluded = boxes.filter((b) => b.role === "trash" || b.role === "junk").map((b) => b.id);
+    return visibleThread((resp[3]?.list as EmailFull[]) ?? [], id, excluded);
   }
 
   async markRead(id: string, read: boolean): Promise<void> {
@@ -272,10 +266,13 @@ export class MailService {
 
   // Labels: applied as a JMAP keyword (the name/color catalog lives in our own API). Like
   // starring/spam, it's just a mark -- it doesn't change folder. `keyword` comes from labelKeyword(labelId).
+  // Throws MailActionError when the server refuses any id.
   async setLabel(id: string, keyword: string, on: boolean): Promise<void> {
-    await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, update: { [id]: { [`keywords/${keyword}`]: on ? true : null } } }, "0"],
-    ]);
+    await this.setLabelMany([id], keyword, on);
+  }
+
+  async setLabelMany(ids: string[], keyword: string, on: boolean): Promise<void> {
+    await this.updateMany(ids, { [`keywords/${keyword}`]: on ? true : null });
   }
 
   // Label view: filters the whole account by the label's keyword (doesn't collapse, like Starred).
@@ -355,13 +352,17 @@ export class MailService {
     return conversationMembers([...rows, ...rowIds.filter((id) => !known.has(id)).map((id) => ({ id }))], threads, mailboxesOf, folderId);
   }
 
-  // allIds returns ALL ids in the folder -- for "select all N", not just the visible page.
-  // In batches of 500: in a huge mailbox, a single query would bring back too many ids at once.
-  async allIds(mailboxId: string): Promise<string[]> {
+  // allIds returns ALL ids matching a JMAP filter -- for "select all N" in the view being listed
+  // (a folder, a label, Starred, an advanced search), not just the visible page. In batches of
+  // 500: in a huge mailbox, a single query would bring back too many ids at once.
+  async allIds(filter: Record<string, unknown>): Promise<string[]> {
     const out: string[] = [];
     for (;;) {
       const [q] = await this.c.request(USING_MAIL, [
-        ["Email/query", { accountId: this.accountId, filter: { inMailbox: mailboxId }, position: out.length, limit: 500 }, "q"],
+        ["Email/query", {
+          accountId: this.accountId, filter,
+          sort: [{ property: "receivedAt", isAscending: false }], position: out.length, limit: 500,
+        }, "q"],
       ]);
       const ids = (q.ids as string[]) ?? [];
       out.push(...ids);
@@ -394,62 +395,25 @@ export class MailService {
     return this.c.streamEvents(onState, signal);
   }
 
-  // Creates a folder (Mailbox) at the root level (or under parentId). Returns the new id.
-  // Ensures the Archive folder (role archive): returns the existing one or creates one. If the
-  // server refuses the role on create, creates it by name alone -- what matters is having
-  // somewhere to archive to.
+  // Folder management (mailboxAdmin.ts).
   async ensureArchiveMailbox(): Promise<string> {
-    const boxes = await this.mailboxes();
-    const found = boxes.find((b) => b.role === "archive");
-    if (found) return found.id;
-    const withRole = await this.c.request(USING_MAIL, [
-      ["Mailbox/set", { accountId: this.accountId, create: { arch: { name: "Archive", role: "archive", parentId: null } } }, "0"],
-    ]).then(([r]) => (r.created as Record<string, { id: string }> | undefined)?.["arch"]?.id).catch(() => undefined);
-    if (withRole) return withRole;
-    const [r2] = await this.c.request(USING_MAIL, [
-      ["Mailbox/set", { accountId: this.accountId, create: { arch: { name: "Archive", parentId: null } } }, "0"],
-    ]);
-    const created = (r2.created as Record<string, { id: string }>) ?? {};
-    if (created["arch"]) return created["arch"].id;
-    throw new Error(`archive mailbox create failed: ${JSON.stringify((r2 as Record<string, unknown>).notCreated)}`);
+    return folderAdmin.ensureArchiveMailbox(this.c, this.accountId, await this.mailboxes());
   }
 
-  async renameMailbox(id: string, name: string): Promise<void> {
-    const [r] = await this.c.request(USING_MAIL, [
-      ["Mailbox/set", { accountId: this.accountId, update: { [id]: { name } } }, "0"],
-    ]);
-    if ((r.notUpdated as Record<string, unknown> | undefined)?.[id]) throw new Error("rename failed");
-  }
-
-  // Deletes the folder. WITHOUT removing emails (onDestroyRemoveEmails absent): if it isn't empty,
-  // the server refuses and we surface it -- we don't delete messages out from under the user.
-  async deleteMailbox(id: string): Promise<void> {
-    const [r] = await this.c.request(USING_MAIL, [
-      ["Mailbox/set", { accountId: this.accountId, destroy: [id] }, "0"],
-    ]);
-    const nd = (r.notDestroyed as Record<string, { type?: string }> | undefined) ?? {};
-    if (nd[id]) throw new Error(nd[id].type === "mailboxHasChild" ? "hasChild" : "notEmpty");
-  }
-
-  // "Snoozed" folder (no standard JMAP role): holds postponed messages until the worker returns them.
   async ensureSnoozedMailbox(): Promise<string> {
-    const boxes = await this.mailboxes();
-    const found = boxes.find((b) => b.name.toLowerCase() === "snoozed");
-    if (found) return found.id;
-    return this.createMailbox("Snoozed");
+    return folderAdmin.ensureSnoozedMailbox(this.c, this.accountId, await this.mailboxes());
   }
 
-  async createMailbox(name: string, parentId?: string): Promise<string> {
-    const [r] = await this.c.request(USING_MAIL, [
-      ["Mailbox/set", {
-        accountId: this.accountId,
-        create: { nm: { name, parentId: parentId ?? null } },
-      }, "0"],
-    ]);
-    const created = (r.created as Record<string, { id: string }>) ?? {};
-    const box = created["nm"];
-    if (!box) throw new Error(`mailbox create failed: ${JSON.stringify((r as Record<string, unknown>).notCreated)}`);
-    return box.id;
+  createMailbox(name: string, parentId?: string): Promise<string> {
+    return folderAdmin.createMailbox(this.c, this.accountId, name, parentId);
+  }
+
+  renameMailbox(id: string, name: string): Promise<void> {
+    return folderAdmin.renameMailbox(this.c, this.accountId, id, name);
+  }
+
+  deleteMailbox(id: string): Promise<void> {
+    return folderAdmin.deleteMailbox(this.c, this.accountId, id);
   }
 
   // Uploads an attachment to the JMAP blobstore (same-origin via proxy). Standard path /jmap/upload/{accountId}/.
@@ -458,119 +422,21 @@ export class MailService {
     return { blobId: meta.blobId, type: file.type || meta.type || "application/octet-stream", name: file.name, size: file.size };
   }
 
-  // Saves/updates a draft in the Drafts folder. Returns the draft's id.
-  async saveDraft(draft: SendDraft, existingId?: string): Promise<string> {
-    const draftsId = await this.draftsMailboxId();
-    const email = buildEmail(draft, draftsId);
-    if (existingId) {
-      // Recreates it (an Email's content is immutable): destroys the old one and creates the new
-      // one, atomically in the same /set.
-      const [r] = await this.c.request(USING_MAIL, [
-        ["Email/set", { accountId: this.accountId, create: { d: email }, destroy: [existingId] }, "0"],
-      ]);
-      const created = (r.created as Record<string, { id: string }>) ?? {};
-      if (!created["d"]) throw new Error(`draft save failed: ${JSON.stringify((r as Record<string, unknown>).notCreated)}`);
-      return created["d"].id;
-    }
-    const [r] = await this.c.request(USING_MAIL, [
-      ["Email/set", { accountId: this.accountId, create: { d: email } }, "0"],
-    ]);
-    const created = (r.created as Record<string, { id: string }>) ?? {};
-    if (!created["d"]) throw new Error(`draft save failed: ${JSON.stringify((r as Record<string, unknown>).notCreated)}`);
-    return created["d"].id;
-  }
-
   // Sending identities ("From:" addresses the account can use -- the primary one + aliases).
   async identities(): Promise<Identity[]> {
     return listIdentities(this.c, this.accountId);
   }
 
-  // identityId returns the identity matching the requested From, creating it for an address the
-  // account holds but has no identity for yet (an alias added later). Throws IdentityError when
-  // the server refuses; never substitutes another identity.
-  private identityId(from: EmailAddress): Promise<string> {
-    return resolveIdentityId(this.c, this.accountId, from.email, from.name);
+  // Drafts and sending (mailSend.ts).
+  saveDraft(draft: SendDraft, existingId?: string): Promise<string> {
+    return outgoing.saveDraft(this.c, this.accountId, draft, existingId);
   }
 
-  private async draftsMailboxId(): Promise<string> {
-    const boxes = await this.mailboxes();
-    const drafts = boxes.find((b) => b.role === "drafts") ?? boxes[0];
-    return drafts.id;
+  prepareOutbox(draft: SendDraft, draftId?: string): Promise<{ emailId: string; identityId: string; from: string; rcpts: string[] }> {
+    return outgoing.prepareOutbox(this.c, this.accountId, draft, draftId);
   }
 
-  // Sent folder id, or null if it doesn't exist. Used to keep a copy of the sent email there.
-  private async sentMailboxId(): Promise<string | null> {
-    const boxes = await this.mailboxes();
-    return boxes.find((b) => b.role === "sent")?.id ?? null;
+  send(draft: SendDraft, draftId?: string, sendAt?: Date): Promise<void> {
+    return outgoing.send(this.c, this.accountId, draft, draftId, sendAt);
   }
-
-  // prepareOutbox only creates the draft (Email/set) and returns what the server needs to submit
-  // it later (server-side outbox: undo-send and scheduled sends). The actual sending is done by
-  // the worker via JMAP -- so this does NOT submit here. Returns the email's id, the identity, and
-  // the envelope.
-  async prepareOutbox(draft: SendDraft, draftId?: string): Promise<{ emailId: string; identityId: string; from: string; rcpts: string[] }> {
-    const [identityId, draftsId] = await Promise.all([this.identityId(draft.from), this.draftsMailboxId()]);
-    const [r] = await this.c.request(USING_SEND, [
-      ["Email/set", {
-        accountId: this.accountId,
-        create: { draft: buildEmail(draft, draftsId) },
-        ...(draftId ? { destroy: [draftId] } : {}),
-      }, "c1"],
-    ]);
-    const created = (r.created as Record<string, { id: string }>) ?? {};
-    if (!created["draft"]) throw new Error(`draft failed: ${JSON.stringify((r as Record<string, unknown>).notCreated)}`);
-    const rcpt = [...draft.to, ...(draft.cc ?? []), ...(draft.bcc ?? [])];
-    return { emailId: created["draft"].id, identityId, from: draft.from.email, rcpts: rcpt.map((t) => t.email) };
-  }
-
-  // Sends an email: creates the draft (Email/set) and submits it (EmailSubmission/set). On
-  // success, it MOVES the email to Sent (onSuccessUpdateEmail) instead of destroying it --
-  // otherwise the sent message would vanish, since Stalwart doesn't keep a copy in Sent on its
-  // own. Without a Sent folder, it falls back to destroying it.
-  // mailboxIds uses Drafts's REAL id; identityId is mandatory (§D7).
-  // draftId optional: an existing draft to destroy along with it (avoids a duplicate in Drafts).
-  async send(draft: SendDraft, draftId?: string, sendAt?: Date): Promise<void> {
-    const [identityId, draftsId, sentId] = await Promise.all([
-      this.identityId(draft.from),
-      this.draftsMailboxId(),
-      this.sentMailboxId(),
-    ]);
-    const rcpt = [...draft.to, ...(draft.cc ?? []), ...(draft.bcc ?? [])];
-    const onSuccess = sentId
-      ? { onSuccessUpdateEmail: { "#sub": { mailboxIds: { [sentId]: true }, "keywords/$draft": null, "keywords/$seen": true } } }
-      : { onSuccessDestroyEmail: ["#sub"] };
-    const responses = await this.c.request(USING_SEND, [
-      ["Email/set", {
-        accountId: this.accountId,
-        create: { draft: buildEmail(draft, draftsId) },
-        ...(draftId ? { destroy: [draftId] } : {}),
-      }, "c1"],
-      ["EmailSubmission/set", {
-        accountId: this.accountId,
-        ...onSuccess,
-        create: {
-          sub: {
-            emailId: "#draft",
-            identityId,
-            envelope: {
-              // HOLDUNTIL: the server holds the message until this instant (RFC 8621 futureRelease).
-              // Tested against Stalwart 0.16.4 — it accepts it even without advertising the capability.
-              mailFrom: { email: draft.from.email, ...(sendAt ? { parameters: { HOLDFOR: String(holdForSecs(sendAt)) } } : {}) },
-              rcptTo: rcpt.map((t) => ({ email: t.email })),
-            },
-          },
-        },
-      }, "c2"],
-    ]);
-    const submitResp = responses[1] as { notCreated?: Record<string, unknown> };
-    if (submitResp.notCreated && Object.keys(submitResp.notCreated).length) {
-      throw new Error(`send failed: ${JSON.stringify(submitResp.notCreated)}`);
-    }
-  }
-}
-
-// Seconds to wait for HOLDFOR (RFC 4865). Stalwart 0.16.4 accepts HOLDFOR but rejects HOLDUNTIL
-// (tested), so we convert the target instant into a delay in seconds.
-function holdForSecs(sendAt: Date): number {
-  return Math.max(1, Math.round((sendAt.getTime() - Date.now()) / 1000));
 }

@@ -329,6 +329,12 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Someone a host removed stays out until the room closes.
+	if s.removedFromMeeting(r.Context(), m, mu.ID.String()) {
+		writeErr(w, http.StatusForbidden, "meet.removed")
+		return
+	}
+
 	// The organizer (and co-hosts) publish everything; everyone else gets the room policy's grants.
 	isHost := s.isHostOf(r.Context(), m, mu.ID)
 
@@ -363,7 +369,9 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "meet.token_failed")
 		return
 	}
+	_, recErr := s.q.GetLiveRecordingForRoom(r.Context(), db.GetLiveRecordingForRoomParams{TenantID: m.TenantID, RoomName: room})
 	writeJSON(w, http.StatusOK, map[string]any{
+		"recording":  recErr == nil, // a recording of this room is capturing
 		"url":        s.meet.url,
 		"token":      tok,
 		"room":       room,
@@ -487,8 +495,9 @@ func (s *Server) handleMeetWebhook(w http.ResponseWriter, r *http.Request) {
 	case "room_started":
 		_ = s.q.SetMeetingStarted(ctx, ev.Room.Name)
 	case "room_finished":
-		_ = s.q.SetMeetingEnded(ctx, ev.Room.Name)
+		s.roomClosed(ctx, ev.Room.Name)
 	case "participant_joined":
+		s.enforceRemoval(ctx, ev.Room.Name, ev.Participant.Identity)
 		if id, err := uuid.Parse(ev.Participant.Identity); err == nil {
 			_ = s.q.MarkParticipantJoined(ctx, db.MarkParticipantJoinedParams{RoomName: ev.Room.Name, UserID: id})
 		}

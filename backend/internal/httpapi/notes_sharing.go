@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -78,11 +79,20 @@ func (s *Server) handleSetNoteGrant(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "notes.share_failed")
 		return
 	}
+	// Sharing by hand lifts an earlier removal, so the meeting's automatic sharing keeps the person.
+	if req.SubjectType == "user" {
+		if err := s.q.ClearNoteGrantRevocation(r.Context(), db.ClearNoteGrantRevocationParams{
+			NoteID: id, UserID: subject.Bytes, TenantID: mu.TenantID,
+		}); err != nil {
+			slog.Error("notes: clearing revocation", "note", id, "err", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, g)
 }
 
 func (s *Server) handleDeleteNoteGrant(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireNote(w, r, noteRoleOwner); !ok {
+	id, ok := s.requireNote(w, r, noteRoleOwner)
+	if !ok {
 		return
 	}
 	gid, err := uuid.Parse(chi.URLParam(r, "grantId"))
@@ -91,8 +101,13 @@ func (s *Server) handleDeleteNoteGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mu := mailUserFrom(r.Context())
-	if err := s.q.DeleteNoteGrant(r.Context(), db.DeleteNoteGrantParams{ID: gid, TenantID: mu.TenantID}); err != nil {
+	deleted, err := s.q.DeleteNoteGrant(r.Context(), db.DeleteNoteGrantParams{ID: gid, NoteID: id, TenantID: mu.TenantID})
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "notes.failed")
+		return
+	}
+	if deleted == 0 {
+		writeErr(w, http.StatusNotFound, "notes.not_found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})

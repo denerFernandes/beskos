@@ -223,6 +223,23 @@ func (q *Queries) CountCardsInColumn(ctx context.Context, columnID uuid.UUID) (i
 	return count, err
 }
 
+const countColumnCards = `-- name: CountColumnCards :one
+SELECT count(*) FROM cards WHERE column_id = $1 AND tenant_id = $2
+`
+
+type CountColumnCardsParams struct {
+	ColumnID uuid.UUID `json:"column_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Every card of the column, archived ones included: all of them go when the column is deleted.
+func (q *Queries) CountColumnCards(ctx context.Context, arg CountColumnCardsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countColumnCards, arg.ColumnID, arg.TenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createBoard = `-- name: CreateBoard :one
 INSERT INTO boards (tenant_id, name, owner_user_id, prefix)
 SELECT $1, $2, $3, candidate
@@ -514,31 +531,40 @@ func (q *Queries) DeleteCard(ctx context.Context, arg DeleteCardParams) error {
 }
 
 const deleteCardComment = `-- name: DeleteCardComment :exec
-DELETE FROM card_comments WHERE id = $1 AND author_id = $2
+DELETE FROM card_comments
+WHERE id = $1 AND author_id = $2 AND card_id = $3 AND tenant_id = $4
 `
 
 type DeleteCardCommentParams struct {
 	ID       uuid.UUID `json:"id"`
 	AuthorID uuid.UUID `json:"author_id"`
+	CardID   uuid.UUID `json:"card_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-// Only the author deletes their own comment.
+// Only the author deletes their own comment, on the card named in the route.
 func (q *Queries) DeleteCardComment(ctx context.Context, arg DeleteCardCommentParams) error {
-	_, err := q.db.Exec(ctx, deleteCardComment, arg.ID, arg.AuthorID)
+	_, err := q.db.Exec(ctx, deleteCardComment,
+		arg.ID,
+		arg.AuthorID,
+		arg.CardID,
+		arg.TenantID,
+	)
 	return err
 }
 
 const deleteChecklistItem = `-- name: DeleteChecklistItem :exec
-DELETE FROM card_checklist_items WHERE id = $1 AND tenant_id = $2
+DELETE FROM card_checklist_items WHERE id = $1 AND card_id = $2 AND tenant_id = $3
 `
 
 type DeleteChecklistItemParams struct {
 	ID       uuid.UUID `json:"id"`
+	CardID   uuid.UUID `json:"card_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
 func (q *Queries) DeleteChecklistItem(ctx context.Context, arg DeleteChecklistItemParams) error {
-	_, err := q.db.Exec(ctx, deleteChecklistItem, arg.ID, arg.TenantID)
+	_, err := q.db.Exec(ctx, deleteChecklistItem, arg.ID, arg.CardID, arg.TenantID)
 	return err
 }
 
@@ -556,19 +582,43 @@ func (q *Queries) DeleteColumn(ctx context.Context, arg DeleteColumnParams) erro
 	return err
 }
 
+const detachCardAttachment = `-- name: DetachCardAttachment :exec
+DELETE FROM card_attachments WHERE id = $1 AND card_id = $2 AND tenant_id = $3
+`
+
+type DetachCardAttachmentParams struct {
+	ID       uuid.UUID `json:"id"`
+	CardID   uuid.UUID `json:"card_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DetachCardAttachment(ctx context.Context, arg DetachCardAttachmentParams) error {
+	_, err := q.db.Exec(ctx, detachCardAttachment, arg.ID, arg.CardID, arg.TenantID)
+	return err
+}
+
 const editCardComment = `-- name: EditCardComment :one
-UPDATE card_comments SET body = $3 WHERE id = $1 AND author_id = $2 RETURNING id, tenant_id, card_id, author_id, parent_id, body, mentions, created_at
+UPDATE card_comments SET body = $1
+WHERE id = $2 AND author_id = $3 AND card_id = $4 AND tenant_id = $5 RETURNING id, tenant_id, card_id, author_id, parent_id, body, mentions, created_at
 `
 
 type EditCardCommentParams struct {
+	Body     string    `json:"body"`
 	ID       uuid.UUID `json:"id"`
 	AuthorID uuid.UUID `json:"author_id"`
-	Body     string    `json:"body"`
+	CardID   uuid.UUID `json:"card_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-// Only the author edits their own comment.
+// Only the author edits their own comment, on the card named in the route.
 func (q *Queries) EditCardComment(ctx context.Context, arg EditCardCommentParams) (CardComment, error) {
-	row := q.db.QueryRow(ctx, editCardComment, arg.ID, arg.AuthorID, arg.Body)
+	row := q.db.QueryRow(ctx, editCardComment,
+		arg.Body,
+		arg.ID,
+		arg.AuthorID,
+		arg.CardID,
+		arg.TenantID,
+	)
 	var i CardComment
 	err := row.Scan(
 		&i.ID,
@@ -578,6 +628,30 @@ func (q *Queries) EditCardComment(ctx context.Context, arg EditCardCommentParams
 		&i.ParentID,
 		&i.Body,
 		&i.Mentions,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getAutomation = `-- name: GetAutomation :one
+SELECT id, board_id, tenant_id, trigger_column_id, action, action_value, created_at FROM board_automations WHERE id = $1 AND tenant_id = $2
+`
+
+type GetAutomationParams struct {
+	ID       uuid.UUID `json:"id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) GetAutomation(ctx context.Context, arg GetAutomationParams) (BoardAutomation, error) {
+	row := q.db.QueryRow(ctx, getAutomation, arg.ID, arg.TenantID)
+	var i BoardAutomation
+	err := row.Scan(
+		&i.ID,
+		&i.BoardID,
+		&i.TenantID,
+		&i.TriggerColumnID,
+		&i.Action,
+		&i.ActionValue,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -648,17 +722,18 @@ func (q *Queries) GetCard(ctx context.Context, arg GetCardParams) (Card, error) 
 
 const getCardAttachmentBlob = `-- name: GetCardAttachmentBlob :one
 SELECT f.id, f.tenant_id, f.owner_user_id, f.name, f.blob_key, f.hash, f.size, f.version, f.created_at, f.folder_id, f.deleted_at, f.starred, f.updated_at FROM card_attachments ca JOIN storage_files f ON f.id = ca.file_id
-WHERE ca.id = $1 AND ca.tenant_id = $2
+WHERE ca.id = $1 AND ca.card_id = $2 AND ca.tenant_id = $3
 `
 
 type GetCardAttachmentBlobParams struct {
 	ID       uuid.UUID `json:"id"`
+	CardID   uuid.UUID `json:"card_id"`
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
-// Tenant-scoped download: the attachment must belong to the tenant. Returns the file to serve the blob.
+// The attachment must belong to the card named in the route. Returns the file to serve the blob.
 func (q *Queries) GetCardAttachmentBlob(ctx context.Context, arg GetCardAttachmentBlobParams) (StorageFile, error) {
-	row := q.db.QueryRow(ctx, getCardAttachmentBlob, arg.ID, arg.TenantID)
+	row := q.db.QueryRow(ctx, getCardAttachmentBlob, arg.ID, arg.CardID, arg.TenantID)
 	var i StorageFile
 	err := row.Scan(
 		&i.ID,
@@ -767,6 +842,56 @@ SELECT id, tenant_id, name, created_at, prefix, card_seq, archived_at, owner_use
 
 func (q *Queries) ListArchivedBoards(ctx context.Context, tenantID uuid.UUID) ([]Board, error) {
 	rows, err := q.db.Query(ctx, listArchivedBoards, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Board
+	for rows.Next() {
+		var i Board
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.Prefix,
+			&i.CardSeq,
+			&i.ArchivedAt,
+			&i.OwnerUserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listArchivedBoardsVisible = `-- name: ListArchivedBoardsVisible :many
+SELECT b.id, b.tenant_id, b.name, b.created_at, b.prefix, b.card_seq, b.archived_at, b.owner_user_id FROM boards b WHERE b.tenant_id = $1 AND b.archived_at IS NOT NULL AND (
+    b.owner_user_id = $2
+    OR (b.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM board_grants g WHERE g.board_id = b.id))
+    OR EXISTS (
+        SELECT 1 FROM board_grants g WHERE g.board_id = b.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = $2)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = $2))))
+    OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = $2)
+) ORDER BY b.archived_at DESC
+`
+
+type ListArchivedBoardsVisibleParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	UserID   pgtype.UUID `json:"user_id"`
+}
+
+// Archived boards the user can see, with the same visibility clause as ListBoards.
+func (q *Queries) ListArchivedBoardsVisible(ctx context.Context, arg ListArchivedBoardsVisibleParams) ([]Board, error) {
+	rows, err := q.db.Query(ctx, listArchivedBoardsVisible, arg.TenantID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -1339,6 +1464,7 @@ type ListContactCardsRow struct {
 	ColumnName  string    `json:"column_name"`
 }
 
+// ===== Calendar =====
 // A contact's tasks = Kanban cards linked to it. board_id serves the "open task" link.
 func (q *Queries) ListContactCards(ctx context.Context, arg ListContactCardsParams) ([]ListContactCardsRow, error) {
 	rows, err := q.db.Query(ctx, listContactCards, arg.ContactID, arg.TenantID)
@@ -1402,25 +1528,11 @@ func (q *Queries) MarkCardDueNotified(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const mergeReassignCards = `-- name: MergeReassignCards :exec
-UPDATE cards SET contact_id = $1 WHERE contact_id = $2 AND tenant_id = $3
-`
-
-type MergeReassignCardsParams struct {
-	Keep   pgtype.UUID `json:"keep"`
-	Merge  pgtype.UUID `json:"merge"`
-	Tenant uuid.UUID   `json:"tenant"`
-}
-
-// ===== Calendar =====
-// ---- Duplicate merge: reassigns references from the "merge" contact to the "keep" one ----
-func (q *Queries) MergeReassignCards(ctx context.Context, arg MergeReassignCardsParams) error {
-	_, err := q.db.Exec(ctx, mergeReassignCards, arg.Keep, arg.Merge, arg.Tenant)
-	return err
-}
-
 const moveCard = `-- name: MoveCard :one
-UPDATE cards SET column_id = $3, position = $4 WHERE id = $1 AND tenant_id = $2 RETURNING id, tenant_id, board_id, column_id, title, description, label, assignee, due, source_email_id, position, created_at, contact_id, assignee_id, created_by, number, priority, due_notified_for, archived_at, start_date, color
+UPDATE cards AS c SET column_id = $3, position = $4
+WHERE c.id = $1 AND c.tenant_id = $2
+  AND c.board_id = (SELECT bc.board_id FROM board_columns bc WHERE bc.id = $3 AND bc.tenant_id = $2)
+RETURNING c.id, c.tenant_id, c.board_id, c.column_id, c.title, c.description, c.label, c.assignee, c.due, c.source_email_id, c.position, c.created_at, c.contact_id, c.assignee_id, c.created_by, c.number, c.priority, c.due_notified_for, c.archived_at, c.start_date, c.color
 `
 
 type MoveCardParams struct {
@@ -1430,6 +1542,7 @@ type MoveCardParams struct {
 	Position int32     `json:"position"`
 }
 
+// The target column must belong to the card's own board.
 func (q *Queries) MoveCard(ctx context.Context, arg MoveCardParams) (Card, error) {
 	row := q.db.QueryRow(ctx, moveCard,
 		arg.ID,
@@ -1528,20 +1641,30 @@ func (q *Queries) RemoveCardDep(ctx context.Context, arg RemoveCardDepParams) er
 const reorderColumn = `-- name: ReorderColumn :exec
 UPDATE cards AS c
 SET column_id = $1, position = t.ord::int
-FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id, ord)
+FROM unnest($4::uuid[]) WITH ORDINALITY AS t(id, ord)
 WHERE c.id = t.id AND c.tenant_id = $2
+  AND c.board_id = (SELECT bc.board_id FROM board_columns bc
+                    WHERE bc.id = $1 AND bc.tenant_id = $2)
+  AND (c.column_id = $1 OR c.id = $3)
 `
 
 type ReorderColumnParams struct {
 	ColumnID uuid.UUID   `json:"column_id"`
 	TenantID uuid.UUID   `json:"tenant_id"`
+	MovedID  uuid.UUID   `json:"moved_id"`
 	CardIds  []uuid.UUID `json:"card_ids"`
 }
 
-// Reorders a column's cards and moves outside ones into it: sets column_id and position (1..N) in
-// the array's exact order, in a single atomic UPDATE. Read back by position in ListCardsByBoard.
+// Sets position (1..N) in the array's order for the cards already in the column, plus moved_id,
+// which is moved into it. Any other id is ignored: a client with a stale board cannot pull a card
+// back from the column it was moved to. Only cards of the column's own board are touched.
 func (q *Queries) ReorderColumn(ctx context.Context, arg ReorderColumnParams) error {
-	_, err := q.db.Exec(ctx, reorderColumn, arg.ColumnID, arg.TenantID, arg.CardIds)
+	_, err := q.db.Exec(ctx, reorderColumn,
+		arg.ColumnID,
+		arg.TenantID,
+		arg.MovedID,
+		arg.CardIds,
+	)
 	return err
 }
 
@@ -1749,17 +1872,24 @@ func (q *Queries) SetCardLabelOnly(ctx context.Context, arg SetCardLabelOnlyPara
 }
 
 const setChecklistDone = `-- name: SetChecklistDone :one
-UPDATE card_checklist_items SET done = $3 WHERE id = $1 AND tenant_id = $2 RETURNING id, tenant_id, card_id, text, done, position, created_at
+UPDATE card_checklist_items SET done = $1
+WHERE id = $2 AND card_id = $3 AND tenant_id = $4 RETURNING id, tenant_id, card_id, text, done, position, created_at
 `
 
 type SetChecklistDoneParams struct {
-	ID       uuid.UUID `json:"id"`
-	TenantID uuid.UUID `json:"tenant_id"`
 	Done     bool      `json:"done"`
+	ID       uuid.UUID `json:"id"`
+	CardID   uuid.UUID `json:"card_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
 }
 
 func (q *Queries) SetChecklistDone(ctx context.Context, arg SetChecklistDoneParams) (CardChecklistItem, error) {
-	row := q.db.QueryRow(ctx, setChecklistDone, arg.ID, arg.TenantID, arg.Done)
+	row := q.db.QueryRow(ctx, setChecklistDone,
+		arg.Done,
+		arg.ID,
+		arg.CardID,
+		arg.TenantID,
+	)
 	var i CardChecklistItem
 	err := row.Scan(
 		&i.ID,

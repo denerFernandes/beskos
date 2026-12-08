@@ -6,6 +6,7 @@ import { wikiApi, ApiError } from "./backend";
 import { toast } from "./toast";
 import { Drawer } from "./Drawer";
 import { IcRefresh } from "../panel/icons";
+import "./wiki.css";
 
 // WikiHistoryDrawer shows a page's revision history: list of versions, a text diff
 // (added/removed lines) between the chosen version and the current content, and restore (which saves
@@ -60,6 +61,7 @@ export function WikiHistoryDrawer({ pageId, currentVersion, currentText, canEdit
     <Drawer wide title={t("wiki.history")} onClose={onClose} footer={<><div className="grow" /><button className="chipbtn" onClick={onClose}>{t("wiki.cancel")}</button></>}>
       <div className="wiki-hist">
         <div className="wiki-hist-list">
+          {list.isError && <div className="wiki-load-error">{list.error.message}</div>}
           {list.data && list.data.length === 0 && <div className="wiki-muted">{t("wiki.noVersions")}</div>}
           {list.data?.map((v) => (
             <button key={v.id} className={"wiki-hist-item" + (v.version === selected ? " on" : "")} onClick={() => setSelected(v.version)}>
@@ -78,7 +80,7 @@ export function WikiHistoryDrawer({ pageId, currentVersion, currentText, canEdit
                   <IcRefresh size={14} /> {t("wiki.restore")}
                 </button>}
               </div>
-              {detail.isLoading ? <div className="wiki-muted">…</div> : (
+              {detail.isError ? <div className="wiki-load-error">{detail.error.message}</div> : detail.isLoading ? <div className="wiki-muted">…</div> : (
                 <pre className="wiki-diff">
                   {diff.map((d, k) => (
                     <div key={k} className={"wiki-diff-" + d.type}>

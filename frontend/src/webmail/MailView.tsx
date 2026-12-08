@@ -29,6 +29,8 @@ import { MailEmptyFolderModal } from "./MailEmptyFolderModal";
 import { MailDestroyModal } from "./MailDestroyModal";
 import { useMailActions } from "./useMailActions";
 import type { MailOp } from "./mailActions";
+import { addressFilter, filterKey, selectAllFilter } from "./mailListFilter";
+import { useMailFolderAdmin } from "./useMailFolderAdmin";
 
 export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClose }: { session: WebmailSession; search: string; sub?: string; sub2?: string; advOpen?: boolean; onAdvClose?: () => void }) {
   const { t, i18n } = useTranslation();
@@ -57,11 +59,6 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   const [extract, setExtract] = useState<{ subject: string; body: string; emailId: string } | null>(null);
   const [viewAtt, setViewAtt] = useState<EmailAttachment | null>(null);
   const [meetTitle, setMeetTitle] = useState<string | null>(null);
-  const [newFolder, setNewFolder] = useState<string | null>(null);
-  const [kebabFolder, setKebabFolder] = useState<string | null>(null);   // folder with the (⋯) menu open
-  const [renameFolderId, setRenameFolderId] = useState<string | null>(null);
-  const [subfolderOf, setSubfolderOf] = useState<string | null>(null); // create a subfolder inside this one
-  const [folderInput, setFolderInput] = useState("");
   const [params, setParams] = useSearchParams();
 
   // List column width: user-resizable (grabbing the edge), with a guaranteed MINIMUM
@@ -86,7 +83,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   // The URL carries EVERYTHING: /mail/mail/<folder>/<emailId>?p=<page>. Folder is the role (inbox,
   // sent…) or the custom folder's id — this way the link is readable and copyable. Same for the
   // open email and the page.
-  const page = Math.max(1, Number(params.get("p")) || 1);
+  const urlPage = Math.max(1, Number(params.get("p")) || 1);
   const selected = sub2 && !rules && !starred ? sub2 : null;
 
   // ?to=<email>: someone requested "send email" from outside (e.g. a contact's card). Opens the
@@ -136,7 +133,6 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   const openEmail = (id: string) => nav(keepParams(`/mail/mail/${viewBase}/${id}`));
   const closeEmail = () => nav(keepParams(`/mail/mail/${viewBase}`));
   const goPage = (n: number) => setParams((prev) => { const q = new URLSearchParams(prev); if (n <= 1) q.delete("p"); else q.set("p", String(n)); return q; }, { replace: true });
-  const position = (page - 1) * 50;
 
   // Advanced search (Gmail-style): when a JMAP filter is active, it overrides simple search.
   // The panel opens from the chevron in the top search bar (advOpen comes from App).
@@ -162,13 +158,22 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   // and only them.
   const [unreadOnly, setUnreadOnly] = useState(false);
   // The address filter turns into an advanced search limited to the current folder: to/cc with the address.
-  const addrJmapFilter = useMemo(() => {
-    if ((!addrFilter && !unreadOnly) || !activeFolder) return null;
-    const conditions: Record<string, unknown>[] = [{ inMailbox: activeFolder }];
-    if (addrFilter) conditions.push({ operator: "OR", conditions: [{ to: addrFilter }, { cc: addrFilter }] });
-    if (unreadOnly) conditions.push({ notKeyword: "$seen" });
-    return { operator: "AND", conditions } as Record<string, unknown>;
-  }, [addrFilter, unreadOnly, activeFolder]);
+  const addrJmapFilter = useMemo(() => addressFilter(activeFolder, addrFilter, unreadOnly), [addrFilter, unreadOnly, activeFolder]);
+
+  // A new search term or filter shows its results from the first page: the page number of the
+  // previous result set would point past the end of a shorter one. The render that sees the change
+  // already queries page 1; the effect then drops ?p= from the URL.
+  const listFilterKey = filterKey({ search, advFilter, addrFilter, unreadOnly });
+  const lastFilterKey = useRef(listFilterKey);
+  const filterChanged = lastFilterKey.current !== listFilterKey;
+  const page = filterChanged ? 1 : urlPage;
+  const position = (page - 1) * 50;
+  useEffect(() => {
+    if (!filterChanged) return;
+    lastFilterKey.current = listFilterKey;
+    if (urlPage > 1) goPage(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listFilterKey]);
 
   const listQ = useQuery({
     queryKey: ["emails", advFilter ? `adv:${JSON.stringify(advFilter)}` : search ? `s:${search}` : starred ? "starred" : labelId ? `label:${labelId}` : activeFolder, addrFilter, unreadOnly, page],
@@ -224,7 +229,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
 
   // Switching folder/page/search resets the selection: a batch marked in a list that's no longer
   // visible would apply actions to messages outside the view.
-  useEffect(() => { setSel(new Set()); }, [activeFolder, page, search, starred, labelId]);
+  useEffect(() => { setSel(new Set()); }, [activeFolder, page, listFilterKey, starred, labelId]);
   useEffect(() => { if (search || starred || labelId) setUnreadOnly(false); }, [search, starred, labelId]);
 
   // Keyboard navigation (Gmail-style, useMailKeyboardNav). Opening a conversation (click, link,
@@ -246,11 +251,15 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   const toggleOne = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleAll = () => setSel(allOnPage ? new Set() : new Set(emails.map((m) => m.id)));
 
-  // "Select all N" (across all pages). Fetches the folder's ids and puts them in the batch.
-  // Only makes sense in a folder (not in search/starred, where the query is different).
-  async function selectWholeFolder() {
-    if (!activeFolder) return;
-    try { setSel(new Set(await svc.allIds(activeFolder))); }
+  // "Select all N" (across all pages): every message of the view being listed -- the folder, the
+  // label, Starred, the advanced search or the address/unread filter. Not offered for the search
+  // box, whose matches are not one query.
+  const wholeViewFilter = selectAllFilter({
+    advFilter, search, starred, labelKeyword: labelId ? labelKeyword(labelId) : null, activeFolder, addrFilter, unreadOnly,
+  });
+  async function selectWholeView() {
+    if (!wholeViewFilter) return;
+    try { setSel(new Set(await svc.allIds(wholeViewFilter))); }
     catch { toast(t("webmail.actionFailed")); }
   }
 
@@ -341,42 +350,9 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     onArchive: (id) => rowAct(id, { kind: "archive" }), onDelete: (id) => rowAct(id, { kind: "trash" }),
   });
 
-  async function createFolder() {
-    const name = (newFolder ?? "").trim();
-    if (!name) { setNewFolder(null); return; }
-    try { await svc.createMailbox(name); void boxesQ.refetch(); toast(t("webmail.folderCreated")); }
-    catch { toast(t("webmail.actionFailed")); }
-    setNewFolder(null);
-  }
-
-  async function renameFolder(id: string) {
-    const name = folderInput.trim();
-    if (name) {
-      try { await svc.renameMailbox(id, name); void boxesQ.refetch(); toast(t("webmail.folderRenamed")); }
-      catch { toast(t("webmail.actionFailed")); }
-    }
-    setRenameFolderId(null); setFolderInput("");
-  }
-  async function createSubfolder(parentId: string) {
-    const name = folderInput.trim();
-    if (name) {
-      try { await svc.createMailbox(name, parentId); void boxesQ.refetch(); toast(t("webmail.folderCreated")); }
-      catch { toast(t("webmail.actionFailed")); }
-    }
-    setSubfolderOf(null); setFolderInput("");
-  }
-  async function deleteFolder(id: string) {
-    setKebabFolder(null);
-    try {
-      await svc.deleteMailbox(id);
-      if (activeFolder === id) nav("/mail/mail");
-      void boxesQ.refetch();
-      toast(t("webmail.folderDeleted"));
-    } catch (e) {
-      const m = (e as Error).message;
-      toast(m === "notEmpty" ? t("webmail.folderNotEmpty") : m === "hasChild" ? t("webmail.folderHasChild") : t("webmail.folderDeleteFailed"));
-    }
-  }
+  const folderAdmin = useMailFolderAdmin({
+    svc, t, activeFolder, onChanged: () => void boxesQ.refetch(), onActiveDeleted: () => nav("/mail/mail"),
+  });
 
   // Opens a draft in the composer (Drafts folder): loads the email and fills in Compose.
   async function openDraft(id: string) {
@@ -433,12 +409,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
         dragId={dragId} dropOn={dropOn} setDropOn={setDropOn}
         onOpenFolder={openFolder} onDropInto={dropInto}
         unreadOf={unreadOf} unreadOnly={unreadOnly} setUnreadOnly={setUnreadOnly}
-        renameFolderId={renameFolderId} setRenameFolderId={setRenameFolderId}
-        folderInput={folderInput} setFolderInput={setFolderInput} onRenameFolder={renameFolder}
-        kebabFolder={kebabFolder} setKebabFolder={setKebabFolder}
-        subfolderOf={subfolderOf} setSubfolderOf={setSubfolderOf} onCreateSubfolder={createSubfolder}
-        onDeleteFolder={deleteFolder}
-        newFolder={newFolder} setNewFolder={setNewFolder} onCreateFolder={createFolder}
+        {...folderAdmin}
         labels={labelsQ.data ?? []} labelId={labelId}
         nav={nav} onOpenScheduled={() => setScheduledOpen(true)} rules={rules} t={t}
       />
@@ -462,8 +433,8 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
           page={page} position={position} goPage={goPage} t={t}
         />
 
-        <MailSelectionBanners allOnPage={allOnPage} search={search} starred={starred} total={total} emails={emails}
-          sel={sel} onSelectWholeFolder={() => void selectWholeFolder()} onClearSelection={() => setSel(new Set())} t={t} />
+        <MailSelectionBanners allOnPage={allOnPage} canSelectAll={!!wholeViewFilter} total={total} emails={emails}
+          sel={sel} onSelectWholeFolder={() => void selectWholeView()} onClearSelection={() => setSel(new Set())} t={t} />
 
         {/* The folder counter is for the WHOLE mailbox; with an address chosen, an unread message
             addressed to another address falls outside the list and the number looked like it was

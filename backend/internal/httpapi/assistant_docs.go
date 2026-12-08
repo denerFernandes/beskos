@@ -111,7 +111,7 @@ func (s *Server) assistantDocsEdit(ctx context.Context, id assistant.Identity, f
 		return assistant.DriveHit{}, fmt.Errorf("storage backend")
 	} else if !exists {
 		plan := s.tenantPlanByID(ctx, id.TenantID)
-		if used, _ := s.q.SumStorageBytes(ctx, id.TenantID); used+int64(len(data)) > plan.MaxStorageBytes {
+		if used, _ := s.q.SumStorageBytes(ctx, id.TenantID); plan.StorageExceeded(used, int64(len(data))) {
 			return assistant.DriveHit{}, fmt.Errorf("storage quota exceeded")
 		}
 		if err := s.storage.Put(ctx, blobKey, bytes.NewReader(data), int64(len(data)), "application/octet-stream"); err != nil {

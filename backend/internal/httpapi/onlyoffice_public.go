@@ -4,9 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -67,12 +65,11 @@ func (s *Server) handlePublicDocSession(w http.ResponseWriter, r *http.Request) 
 
 	canWrite := f.Permission == "edit"
 	// Doc token with an ANONYMOUS user (null UserID). CanWrite decides whether the callback saves.
-	docToken := s.office.mintToken(docClaims{
+	docToken, cbToken := s.office.mintDocTokens(docClaims{
 		FileID: f.ID, UserID: uuid.Nil, TenantID: f.TenantID, CanWrite: canWrite,
-		Exp: time.Now().Add(docTokenTTL),
 	})
 	base := s.office.filesHostURL
-	key := strings.ReplaceAll(uuid.NewSHA1(f.ID, []byte(strconv.Itoa(int(f.Version)))).String(), "-", "")
+	key := docKey(f.ID, f.Version)
 
 	// Guest name: the client passes it already translated/random (?guest=). Without that, a neutral one.
 	guestName := strings.TrimSpace(r.URL.Query().Get("guest"))
@@ -107,7 +104,7 @@ func (s *Server) handlePublicDocSession(w http.ResponseWriter, r *http.Request) 
 			"mode":          map[bool]string{true: "edit", false: "view"}[canWrite],
 			"lang":          lang,
 			"user":          map[string]any{"id": uuid.NewString(), "name": guestName},
-			"callbackUrl":   base + "/doc/callback/" + f.ID.String() + "?token=" + docToken,
+			"callbackUrl":   base + "/doc/callback/" + f.ID.String() + "?token=" + cbToken,
 			"customization": customization,
 		},
 	}

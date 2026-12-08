@@ -322,15 +322,23 @@ func (s *Server) handleMoveCard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "cards.invalid")
 		return
 	}
+	cur, err := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "cards.not_found")
+		return
+	}
+	// The target column must be on the card's own board.
+	col, err := s.q.GetColumn(r.Context(), db.GetColumnParams{ID: colID, TenantID: mu.TenantID})
+	if err != nil || col.BoardID != cur.BoardID {
+		writeErr(w, http.StatusBadRequest, "cards.invalid")
+		return
+	}
 	// Changing column? Used for the WIP limit and to fire automations only on ENTERING the column.
-	cur, _ := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
 	entering := cur.ColumnID != colID
-	if entering {
-		if col, cerr := s.q.GetColumn(r.Context(), db.GetColumnParams{ID: colID, TenantID: mu.TenantID}); cerr == nil && col.WipLimit > 0 {
-			if n, _ := s.q.CountCardsInColumn(r.Context(), colID); n >= int64(col.WipLimit) {
-				writeErr(w, http.StatusConflict, "cards.wip_full")
-				return
-			}
+	if entering && col.WipLimit > 0 {
+		if n, _ := s.q.CountCardsInColumn(r.Context(), colID); n >= int64(col.WipLimit) {
+			writeErr(w, http.StatusConflict, "cards.wip_full")
+			return
 		}
 	}
 	card, err := s.q.MoveCard(r.Context(), db.MoveCardParams{
@@ -346,89 +354,6 @@ func (s *Server) handleMoveCard(w http.ResponseWriter, r *http.Request) {
 	s.logCard(r.Context(), mu.TenantID, card.ID, mu.ID, "moved", req.ColumnID)
 	s.publishBoard(r.Context(), mu.TenantID, card.BoardID)
 	writeJSON(w, http.StatusOK, card)
-}
-
-type reorderColumnReq struct {
-	CardIDs []string `json:"card_ids"` // final order of the column's cards (includes ones that came from elsewhere)
-}
-
-// handleReorderColumn sets the order (and column) of the cards from the received array — it
-// persists the vertical drag-and-drop position, which previously always saved 0.
-func (s *Server) handleReorderColumn(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	colID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "cards.invalid")
-		return
-	}
-	var req reorderColumnReq
-	if !decode(w, r, &req) {
-		return
-	}
-	ids := make([]uuid.UUID, 0, len(req.CardIDs))
-	for _, s := range req.CardIDs {
-		if id, e := uuid.Parse(s); e == nil {
-			ids = append(ids, id)
-		}
-	}
-	// WIP limit: the final list can't exceed the column's limit (drag-and-drop goes through here).
-	if col, cerr := s.q.GetColumn(r.Context(), db.GetColumnParams{ID: colID, TenantID: mu.TenantID}); cerr == nil && col.WipLimit > 0 && len(ids) > int(col.WipLimit) {
-		writeErr(w, http.StatusConflict, "cards.wip_full")
-		return
-	}
-	// Cards ENTERING the column now (current column != destination) → fire automations after reordering.
-	var entered []uuid.UUID
-	for _, cid := range ids {
-		if c, e := s.q.GetCard(r.Context(), db.GetCardParams{ID: cid, TenantID: mu.TenantID}); e == nil && c.ColumnID != colID {
-			entered = append(entered, cid)
-		}
-	}
-	if err := s.q.ReorderColumn(r.Context(), db.ReorderColumnParams{
-		TenantID: mu.TenantID, ColumnID: colID, CardIds: ids,
-	}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "cards.reorder_failed")
-		return
-	}
-	for _, cid := range entered {
-		s.applyAutomations(r.Context(), mu.TenantID, colID, cid)
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-type reorderColumnsReq struct {
-	ColumnIDs []string `json:"column_ids"`
-}
-
-// handleReorderColumns applies the board's new horizontal column order (column drag-and-drop).
-func (s *Server) handleReorderColumns(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	boardID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
-		return
-	}
-	if _, err := s.q.GetBoard(r.Context(), db.GetBoardParams{ID: boardID, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusNotFound, "boards.not_found")
-		return
-	}
-	var req reorderColumnsReq
-	if !decode(w, r, &req) {
-		return
-	}
-	ids := make([]uuid.UUID, 0, len(req.ColumnIDs))
-	for _, s := range req.ColumnIDs {
-		if id, e := uuid.Parse(s); e == nil {
-			ids = append(ids, id)
-		}
-	}
-	if err := s.q.ReorderColumns(r.Context(), db.ReorderColumnsParams{
-		TenantID: mu.TenantID, BoardID: boardID, ColumnIds: ids,
-	}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "columns.reorder_failed")
-		return
-	}
-	s.publishBoard(r.Context(), mu.TenantID, boardID)
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleDeleteCard(w http.ResponseWriter, r *http.Request) {
@@ -453,17 +378,26 @@ func (s *Server) handleDeleteCard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
+// updateCardReq is a partial update: an absent field keeps the stored value, so two people editing
+// different fields of the same card do not overwrite each other.
 type updateCardReq struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Label       string `json:"label"`
-	AssigneeID  string `json:"assignee_id"`
-	Due         string `json:"due"`
-	Priority    string `json:"priority"`
-	StartDate   string `json:"start_date"`
-	Color       string `json:"color"` // card tint ('' = default); contrast guaranteed in the frontend
-	// Pointer on purpose: absent = keeps the contact linked; "" = clears it.
-	ContactID *string `json:"contact_id"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	Label       *string `json:"label"`
+	AssigneeID  *string `json:"assignee_id"`
+	Due         *string `json:"due"`
+	Priority    *string `json:"priority"`
+	StartDate   *string `json:"start_date"`
+	Color       *string `json:"color"`      // card tint ('' = default); contrast guaranteed in the frontend
+	ContactID   *string `json:"contact_id"` // "" clears the link
+}
+
+// orKeep returns *p when the request carries the field, otherwise the stored value.
+func orKeep(p *string, cur string) string {
+	if p == nil {
+		return cur
+	}
+	return *p
 }
 
 // handleUpdateCard edits a card's fields (title, description, label, assignee, due date).
@@ -481,14 +415,24 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Title == "" {
+	if req.Title != nil && strings.TrimSpace(*req.Title) == "" {
 		writeErr(w, http.StatusBadRequest, "cards.invalid")
 		return
 	}
+	cur, err := s.q.GetCard(r.Context(), db.GetCardParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "cards.not_found")
+		return
+	}
+	assignee := cur.AssigneeID
+	if req.AssigneeID != nil {
+		assignee = s.resolveUser(r.Context(), mu, *req.AssigneeID)
+	}
 	card, err := s.q.UpdateCard(r.Context(), db.UpdateCardParams{
-		ID: id, TenantID: mu.TenantID, Title: req.Title, Description: req.Description,
-		Label: req.Label, Due: req.Due, Priority: normalizePriority(req.Priority),
-		AssigneeID: s.resolveUser(r.Context(), mu, req.AssigneeID), StartDate: req.StartDate, Color: req.Color,
+		ID: id, TenantID: mu.TenantID, Title: orKeep(req.Title, cur.Title),
+		Description: orKeep(req.Description, cur.Description), Label: orKeep(req.Label, cur.Label),
+		Due: orKeep(req.Due, cur.Due), Priority: normalizePriority(orKeep(req.Priority, cur.Priority)),
+		AssigneeID: assignee, StartDate: orKeep(req.StartDate, cur.StartDate), Color: orKeep(req.Color, cur.Color),
 		SetContact: req.ContactID != nil,
 		ContactID:  contactOrZero(s, r, mu, req.ContactID),
 	})
@@ -499,93 +443,6 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	s.logCard(r.Context(), mu.TenantID, card.ID, mu.ID, "updated", "")
 	s.publishBoard(r.Context(), mu.TenantID, card.BoardID)
 	writeJSON(w, http.StatusOK, card)
-}
-
-type columnReq struct {
-	Name     string `json:"name"`
-	Color    string `json:"color"`
-	WipLimit int32  `json:"wip_limit"`
-}
-
-// handleCreateColumn creates a column at the end of the board (position = current column count).
-func (s *Server) handleCreateColumn(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	boardID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "boards.invalid_id")
-		return
-	}
-	if !s.requireBoardRole(w, r, boardID, boardRoleEditor) {
-		return
-	}
-	if _, err := s.q.GetBoard(r.Context(), db.GetBoardParams{ID: boardID, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusNotFound, "boards.not_found")
-		return
-	}
-	var req columnReq
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "columns.invalid")
-		return
-	}
-	if req.Color == "" {
-		req.Color = "#6B6863"
-	}
-	existing, _ := s.q.ListColumns(r.Context(), boardID)
-	col, err := s.q.CreateColumn(r.Context(), db.CreateColumnParams{
-		BoardID: boardID, TenantID: mu.TenantID, Name: req.Name, Color: req.Color, Position: int32(len(existing)),
-	})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "columns.create_failed")
-		return
-	}
-	writeJSON(w, http.StatusCreated, col)
-}
-
-// handleUpdateColumn renames / changes the color of a column.
-func (s *Server) handleUpdateColumn(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "columns.invalid_id")
-		return
-	}
-	var req columnReq
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "columns.invalid")
-		return
-	}
-	if req.Color == "" {
-		req.Color = "#6B6863"
-	}
-	col, err := s.q.UpdateColumn(r.Context(), db.UpdateColumnParams{WipLimit: req.WipLimit,
-		ID: id, TenantID: mu.TenantID, Name: req.Name, Color: req.Color,
-	})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "columns.not_found")
-		return
-	}
-	writeJSON(w, http.StatusOK, col)
-}
-
-// handleDeleteColumn deletes a column (its cards cascade away via ON DELETE CASCADE).
-func (s *Server) handleDeleteColumn(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "columns.invalid_id")
-		return
-	}
-	if err := s.q.DeleteColumn(r.Context(), db.DeleteColumnParams{ID: id, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "columns.delete_failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 var nonAlnum = regexp.MustCompile(`[^A-Z0-9]`)

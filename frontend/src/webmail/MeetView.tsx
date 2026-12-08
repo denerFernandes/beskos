@@ -148,7 +148,7 @@ export function MeetView({ roomParam, meetingParam }: {
     const a = (page - 1) * per + 1, b = Math.min(page * per, total);
     return (
       <div className="pager">
-        <span className="rng">{a}–{b} {t("mail.of")} {total}</span>
+        <span className="rng">{t("webmail.pageRange", { from: a, to: b, total })}</span>
         <button className="ib" title={t("common.prevPage")} disabled={page <= 1} onClick={() => onPage(page - 1)}><IcChevron size={14} className="left" /></button>
         <button className="ib" title={t("common.nextPage")} disabled={page >= last} onClick={() => onPage(page + 1)}><IcChevron size={14} className="right" /></button>
       </div>
