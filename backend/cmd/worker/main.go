@@ -62,72 +62,13 @@ func scanReminders(ctx context.Context, q *db.Queries, v vapidKeys) {
 	}
 }
 
-// scanScheduledMessages sends the chat messages whose time has arrived: creates the message and
-// publishes it on the hub (same path as a normal send), so whoever is in the channel sees it live;
-// then removes it.
-func scanScheduledMessages(ctx context.Context, q *db.Queries, hub *chat.Hub) {
-	rows, err := q.DueScheduledMessages(ctx)
-	if err != nil {
-		log.Printf("sched-msg: query failed: %v", err)
-		return
-	}
-	for _, sm := range rows {
-		msg, cerr := q.CreateMessage(ctx, db.CreateMessageParams{TenantID: sm.TenantID, ChannelID: sm.ChannelID, UserID: sm.UserID, Body: sm.Body})
-		if cerr != nil {
-			log.Printf("sched-msg: create failed: %v", cerr)
-			continue
-		}
-		if hub != nil {
-			members, _ := q.ListMemberUserIDs(ctx, sm.ChannelID)
-			rcpt := make([]string, 0, len(members))
-			for _, m := range members {
-				rcpt = append(rcpt, m.String())
-			}
-			payload, _ := json.Marshal(map[string]any{
-				"id": msg.ID.String(), "channel_id": sm.ChannelID.String(), "user_id": sm.UserID.String(),
-				"parent_id": "", "body": sm.Body, "author": sm.AuthorName, "author_email": sm.AuthorEmail,
-				"created_at": msg.CreatedAt.Format(time.RFC3339), "reactions": []any{}, "attachments": []any{}, "reply_count": 0,
-			})
-			hub.Publish(ctx, chat.Event{Type: "message", ChannelID: sm.ChannelID.String(), Recipients: rcpt, Payload: payload})
-		}
-		_ = q.PurgeScheduledMessage(ctx, sm.ID)
-	}
-	if len(rows) > 0 {
-		log.Printf("sched-msg: sent %d scheduled message(s)", len(rows))
-	}
-}
-
-// scanMessageReminders fires the message reminders: bell notification + Web Push, then removes them.
-func scanMessageReminders(ctx context.Context, q *db.Queries, v vapidKeys) {
-	rows, err := q.DueMessageReminders(ctx)
-	if err != nil {
-		log.Printf("msg-remind: query failed: %v", err)
-		return
-	}
-	for _, rm := range rows {
-		body := rm.Note
-		if body == "" {
-			body = "Reminder about a message in #" + rm.ChannelName
-		}
-		args, _ := json.Marshal(map[string]string{"channel": rm.ChannelName, "note": rm.Note})
-		if _, nerr := q.CreateNotification(ctx, db.CreateNotificationParams{
-			TenantID: rm.TenantID, UserID: rm.UserID, Kind: "chat_reminder",
-			Title: "Reminder", Body: body, Link: "/mail/chat", MeetingID: pgtype.UUID{}, Args: args,
-		}); nerr != nil {
-			log.Printf("msg-remind: notify failed: %v", nerr)
-			continue
-		}
-		sendPushToUser(ctx, q, v, rm.UserID, map[string]string{"kind": "chat_reminder", "title": "Reminder", "body": body, "link": "/mail/chat"})
-		_ = q.PurgeMessageReminder(ctx, rm.ID)
-	}
-	if len(rows) > 0 {
-		log.Printf("msg-remind: fired %d reminder(s)", len(rows))
-	}
-}
-
 // sendPushToUser delivers a Web Push to all of the user's subscriptions. Prunes dead subscriptions.
+// Do Not Disturb suppresses it, as it does for the API's pushes (the bell entry is still written).
 func sendPushToUser(ctx context.Context, q *db.Queries, v vapidKeys, userID uuid.UUID, payload map[string]string) {
 	if v.private == "" {
+		return
+	}
+	if u, err := q.GetUserByID(ctx, userID); err == nil && u.Presence == "dnd" {
 		return
 	}
 	subs, err := q.ListPushSubscriptionsByUser(ctx, userID)
@@ -306,6 +247,15 @@ func main() {
 		log.Fatalf("edition: %v", err)
 	}
 	gate := httpapi.NewServer(q, sw, nil, nil, nil, billingProvider, billingCfg.Settings(), ed)
+	// The same server posts due scheduled chat messages through the live send path: it needs the
+	// hub to publish them and Web Push to notify.
+	if hub != nil {
+		gate.EnableChat(hub)
+	}
+	if vapid.private != "" {
+		gate.EnablePush(vapid.public, vapid.private, vapid.subject)
+	}
+	schedStreak := newFailStreak("sched-msg")
 	go outboxLoop(pool, outboxDeps{q: q, box: box, stalwartURL: cfg.StalwartURL, vapid: vapid, gate: gate})
 	snoozeStreak := newFailStreak("snooze")
 	go func() {
@@ -314,14 +264,14 @@ func main() {
 		scanDueCards(context.Background(), q) // once at startup, not only after 1 min
 		scanSnoozes(context.Background(), q, box, cfg.StalwartURL, vapid, snoozeStreak)
 		scanReminders(context.Background(), q, vapid)
-		scanScheduledMessages(context.Background(), q, hub)
+		scanScheduledMessages(context.Background(), q, gate, schedStreak)
 		scanMessageReminders(context.Background(), q, vapid)
 		pollNewMail(context.Background(), q, box, cfg.StalwartURL, vapid)
 		for range due.C {
 			scanDueCards(context.Background(), q)
 			scanSnoozes(context.Background(), q, box, cfg.StalwartURL, vapid, snoozeStreak)
 			scanReminders(context.Background(), q, vapid)
-			scanScheduledMessages(context.Background(), q, hub)
+			scanScheduledMessages(context.Background(), q, gate, schedStreak)
 			scanMessageReminders(context.Background(), q, vapid)
 			pollNewMail(context.Background(), q, box, cfg.StalwartURL, vapid)
 		}

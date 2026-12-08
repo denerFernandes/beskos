@@ -44,6 +44,19 @@ func eventLink(eventID uuid.UUID, when time.Time) string {
 // `server.notif.<kind>` in the user's language (docs/engineering-standards.md §4.6). title/body stay filled in
 // English as a fallback and for email/web-push, which are rendered on the backend (no frontend).
 func (s *Server) notifyUser(ctx context.Context, tenantID, userID uuid.UUID, kind, title, body, link string, meetingID uuid.UUID, args map[string]string) {
+	s.createNotification(ctx, tenantID, userID, kind, title, body, link, meetingID, args)
+	// Mirrors as a desktop notification (Web Push) — delivered even with Beskos closed. Best-effort.
+	s.sendWebPush(ctx, userID, pushPayload{Kind: kind, Title: title, Body: body, Link: link})
+}
+
+// notifyWithPush is notifyUser with a push payload of its own: chat sends structured push fields
+// (and push kinds that differ from the bell's kinds) for the service worker to translate.
+func (s *Server) notifyWithPush(ctx context.Context, tenantID, userID uuid.UUID, kind, title, body, link string, args map[string]string, push pushPayload) {
+	s.createNotification(ctx, tenantID, userID, kind, title, body, link, uuid.Nil, args)
+	s.sendWebPush(ctx, userID, push)
+}
+
+func (s *Server) createNotification(ctx context.Context, tenantID, userID uuid.UUID, kind, title, body, link string, meetingID uuid.UUID, args map[string]string) {
 	_, err := s.q.CreateNotification(ctx, db.CreateNotificationParams{
 		TenantID: tenantID, UserID: userID, Kind: kind, Title: title, Body: body, Link: link,
 		MeetingID: pgtype.UUID{Bytes: meetingID, Valid: meetingID != uuid.Nil},
@@ -52,15 +65,6 @@ func (s *Server) notifyUser(ctx context.Context, tenantID, userID uuid.UUID, kin
 	if err != nil {
 		log.Printf("notify: create in-app failed: %v", err)
 	}
-	// Mirrors as a desktop notification (Web Push) — delivered even with Beskos closed. Best-effort.
-	s.sendWebPush(ctx, userID, pushPayload{Kind: kind, Title: title, Body: body, Link: link})
-}
-
-// notifyPushOnly sends ONLY the desktop push, without writing to the notification area (the
-// bell). Used by chat: unread counts already live in the channels, so messages shouldn't clutter
-// the bell — but the push (app closed) still alerts the user.
-func (s *Server) notifyPushOnly(ctx context.Context, userID uuid.UUID, kind, title, body, link string) {
-	s.sendWebPush(ctx, userID, pushPayload{Kind: kind, Title: title, Body: body, Link: link})
 }
 
 // notifArgs serializes the notification's structured data as JSON (empty object if nothing).

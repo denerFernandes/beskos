@@ -52,10 +52,16 @@ func (s *Server) handleSaveCanvas(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.memberOr403(w, r, id); !ok {
 		return
 	}
+	if _, ok := s.openChannelOr403(w, r, id); !ok {
+		return
+	}
 	var req struct {
 		Canvas string `json:"canvas"`
 	}
-	if !decode(w, r, &req) {
+	if !decodeLimited(w, r, &req, chatMaxCanvasBytes) {
+		return
+	}
+	if tooLongOr413(w, req.Canvas, chatMaxCanvasRunes) {
 		return
 	}
 	if err := s.q.UpdateChannelCanvas(r.Context(), db.UpdateChannelCanvasParams{ID: id, TenantID: mu.TenantID, Canvas: req.Canvas}); err != nil {
@@ -93,7 +99,8 @@ func (s *Server) handlePinMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "chat.failed")
 		return
 	}
-	s.publish(r.Context(), "pins", msg.ChannelID, s.channelRecipients(r.Context(), msg.ChannelID), map[string]any{"channel_id": msg.ChannelID})
+	s.publish(r.Context(), "pins", msg.ChannelID, s.channelRecipients(r.Context(), msg.ChannelID),
+		map[string]any{"channel_id": msg.ChannelID, "message_id": mid.String(), "pinned": req.Pinned})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -167,7 +174,17 @@ func (s *Server) handleAddBookmark(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "chat.invalid")
 			return
 		}
+		// Bookmarking hands the file to every member: the one adding it must be able to read it.
+		f, ok := s.readableFile(r.Context(), mu, fid)
+		if !ok {
+			writeErr(w, http.StatusForbidden, "chat.file_forbidden")
+			return
+		}
 		fileID = pgtype.UUID{Bytes: fid, Valid: true}
+		if req.FileName == "" {
+			req.FileName = f.Name
+		}
+		req.FileSize = f.Size
 	} else if req.URL == "" {
 		writeErr(w, http.StatusBadRequest, "chat.invalid")
 		return
@@ -217,7 +234,8 @@ func (s *Server) handleBookmarkDownload(w http.ResponseWriter, r *http.Request) 
 	if _, ok := s.memberOr403(w, r, id); !ok {
 		return
 	}
-	b, err := s.q.GetChannelBookmark(r.Context(), db.GetChannelBookmarkParams{ID: bid, ChannelID: id})
+	mu := mailUserFrom(r.Context())
+	b, err := s.q.GetChannelBookmark(r.Context(), db.GetChannelBookmarkParams{ID: bid, ChannelID: id, TenantID: mu.TenantID})
 	if err != nil || b.BlobKey == nil {
 		writeErr(w, http.StatusNotFound, "chat.not_found")
 		return
@@ -228,12 +246,11 @@ func (s *Server) handleBookmarkDownload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer obj.Close()
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+b.FileName+"\"")
+	setDownloadHeaders(w, b.FileName, false)
 	_, _ = io.Copy(w, obj)
 }
 
-// ---- Channel notifications + search ----
+// ---- Channel notifications ----
 
 func (s *Server) handleSetChannelNotifPref(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
@@ -260,28 +277,6 @@ func (s *Server) handleSetChannelNotifPref(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"pref": pref})
-}
-
-func (s *Server) handleSearchChannelMessages(w http.ResponseWriter, r *http.Request) {
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
-		return
-	}
-	if _, ok := s.memberOr403(w, r, id); !ok {
-		return
-	}
-	q := r.URL.Query().Get("q")
-	if q == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []any{}})
-		return
-	}
-	rows, _ := s.q.SearchMessagesInChannel(r.Context(), db.SearchMessagesInChannelParams{ChannelID: id, PlaintoTsquery: q})
-	out := make([]map[string]any, 0, len(rows))
-	for _, m := range rows {
-		out = append(out, map[string]any{"id": m.ID, "body": m.Body, "author": authorName(m.AuthorName, m.AuthorEmail), "created_at": iso(m.CreatedAt)})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": out})
 }
 
 func authorName(name, email string) string {

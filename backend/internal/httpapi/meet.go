@@ -291,6 +291,11 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 	if room == "" {
 		room = "beskos-" + uuid.NewString()[:8]
 	}
+	// A chat call's room belongs to its channel: only the channel's members get in.
+	if !s.chatRoomMember(r.Context(), mu, room) {
+		writeErr(w, http.StatusForbidden, "meet.forbidden")
+		return
+	}
 	// Every room has a record (owner = whoever creates/joins first). This is what gives an
 	// organizer, controls, and access control to ad-hoc rooms too (e.g. a call started in chat).
 	m, err := s.q.GetMeetingByRoom(r.Context(), room)

@@ -76,12 +76,18 @@ func (s *Server) handlePushUnsubscribe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// pushPayload is what the service worker receives and shows as a notification.
+// pushPayload is what the service worker receives and shows as a notification. Title and Body are
+// an English fallback; for chat, Kind and the structured fields let the service worker build the
+// text in the user's language.
 type pushPayload struct {
-	Kind  string `json:"kind"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Link  string `json:"link"`
+	Kind        string `json:"kind"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	Link        string `json:"link"`
+	SenderName  string `json:"sender_name,omitempty"`
+	ChannelName string `json:"channel_name,omitempty"`
+	ChannelID   string `json:"channel_id,omitempty"`
+	MessageID   string `json:"message_id,omitempty"`
 }
 
 // sendWebPush delivers a notification to all of a user's subscriptions. Best-effort: a dead

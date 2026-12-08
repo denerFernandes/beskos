@@ -12,7 +12,7 @@ import (
 
 // Inbound webhooks (bots/integrations): an external POST with {text} becomes a message in the
 // channel, with the webhook's name as author (bot). The token is the authorization; no login.
-// CRUD is members only.
+// Creating, listing (which reveals the tokens) and deleting webhooks is for channel managers.
 
 func (s *Server) handleCreateWebhook(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
@@ -21,13 +21,16 @@ func (s *Server) handleCreateWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
 		return
 	}
-	if _, ok := s.memberOr403(w, r, id); !ok {
+	if _, ok := s.managerOr403(w, r, id); !ok {
+		return
+	}
+	if _, ok := s.openChannelOr403(w, r, id); !ok {
 		return
 	}
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !decode(w, r, &req) {
+	if !decodeLimited(w, r, &req, chatMaxRequestBytes) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -53,7 +56,7 @@ func (s *Server) handleListWebhooks(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
 		return
 	}
-	if _, ok := s.memberOr403(w, r, id); !ok {
+	if _, ok := s.managerOr403(w, r, id); !ok {
 		return
 	}
 	hooks, err := s.q.ListWebhooks(r.Context(), id)
@@ -74,6 +77,14 @@ func (s *Server) handleDeleteWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
 		return
 	}
+	hook, err := s.q.GetWebhook(r.Context(), db.GetWebhookParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "chat.not_found")
+		return
+	}
+	if _, ok := s.managerOr403(w, r, hook.ChannelID); !ok {
+		return
+	}
 	if err := s.q.DeleteWebhook(r.Context(), db.DeleteWebhookParams{ID: id, TenantID: mu.TenantID}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "chat.failed")
 		return
@@ -89,15 +100,28 @@ func (s *Server) handleInboundWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "chat.not_found")
 		return
 	}
+	// An archived channel is read-only for integrations too.
+	ch, err := s.q.GetChannel(r.Context(), db.GetChannelParams{ID: hook.ChannelID, TenantID: hook.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "chat.not_found")
+		return
+	}
+	if ch.ArchivedAt.Valid {
+		writeErr(w, http.StatusForbidden, "chat.channel_archived")
+		return
+	}
 	var req struct {
 		Text string `json:"text"`
 	}
-	if !decode(w, r, &req) {
+	if !decodeLimited(w, r, &req, chatMaxRequestBytes) {
 		return
 	}
 	body := strings.TrimSpace(req.Text)
 	if body == "" {
 		writeErr(w, http.StatusBadRequest, "chat.invalid")
+		return
+	}
+	if tooLongOr413(w, body, chatMaxBodyRunes) {
 		return
 	}
 	msg, err := s.q.CreateBotMessage(r.Context(), db.CreateBotMessageParams{
@@ -110,7 +134,7 @@ func (s *Server) handleInboundWebhook(w http.ResponseWriter, r *http.Request) {
 	dto := messageDTO{
 		ID: msg.ID.String(), ChannelID: hook.ChannelID.String(), UserID: hook.CreatedBy.String(), Parent: "",
 		Body: body, Author: hook.Name, BotName: hook.Name, CreatedAt: iso(msg.CreatedAt),
-		Reactions: []reactionDTO{}, Attachments: []attachmentDTO{},
+		Reactions: []reactionDTO{}, Attachments: []attachmentDTO{}, Mentions: []string{},
 	}
 	s.publish(r.Context(), "message", hook.ChannelID, s.channelRecipients(r.Context(), hook.ChannelID), dto)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "posted"})

@@ -51,6 +51,10 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "groups.invalid")
 		return
 	}
+	// The group's channel carries the group's name, and channel names are unique per tenant.
+	if s.channelNameTakenOr409(w, r, name, uuid.Nil) {
+		return
+	}
 	g, err := s.q.CreateUserGroup(r.Context(), db.CreateUserGroupParams{TenantID: mu.TenantID, Name: name, CreatedBy: mu.ID})
 	if err != nil {
 		writeErr(w, http.StatusConflict, "groups.name_taken")
@@ -101,6 +105,14 @@ func (s *Server) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		writeErr(w, http.StatusBadRequest, "groups.invalid")
+		return
+	}
+	cur, err := s.q.GetUserGroup(r.Context(), db.GetUserGroupParams{ID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "groups.not_found")
+		return
+	}
+	if cur.ChannelID.Valid && s.channelNameTakenOr409(w, r, name, uuid.UUID(cur.ChannelID.Bytes)) {
 		return
 	}
 	g, err := s.q.UpdateUserGroup(r.Context(), db.UpdateUserGroupParams{ID: id, TenantID: mu.TenantID, Name: name})

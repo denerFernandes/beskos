@@ -9,7 +9,7 @@ import { ViewerBar } from "./ViewerBar";
 // <img>/<iframe>/<video>/<audio> elements get the URL directly — no blob fetch needed.
 export function ChatAttachmentViewer({ attachment, onClose }: { attachment: ChatAttachment; onClose: () => void }) {
   const { t } = useTranslation();
-  const name = attachment.name || "anexo";
+  const name = attachment.name || t("chat.panel.attachmentFallback");
   const url = backend.chatAttachmentUrl(attachment.file_id, true);
   const dl = backend.chatAttachmentUrl(attachment.file_id, false);
   const kind = viewerKind(name);

@@ -4,6 +4,7 @@ import type { Notif } from "./backend";
 import { showDesktopNotification, isDomain, type NotifDomain } from "./desktopNotify";
 import { isTauri } from "./tauriNotify";
 import { playSound } from "./sounds";
+import { chatSocketStatus } from "./chatSocket";
 import { notifText } from "./notifText";
 import i18n from "../i18n";
 
@@ -80,6 +81,9 @@ export function useDesktopNotifier(opts: {
       if (n.read_at) continue;
       const dom = domainOfKind(n.kind);
       if (!dom || !isDomain(dom)) continue;
+      // Chat alerts come from the live socket (useChatLive) the moment the message arrives; this
+      // diff only covers them while the socket is down, so they are not announced twice.
+      if (dom === "chat" && chatSocketStatus() === "open") continue;
       const txt = notifText(n, i18n.t.bind(i18n), i18n.language);
       // `n.link` points to the element (the conversation, the file, the event) — the same target the
       // bell uses. Clicking the OS notification opens exactly what clicking the bell opens.

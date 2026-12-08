@@ -1,15 +1,69 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openRoom } from "./MeetRoom";
 import { IcVideo, IcPhone } from "../panel/icons";
 import { quickTimes } from "./chatUtils";
+import { parseFutureDateTime, toLocalInputValue } from "./scheduleTime";
 
+// Closes a popup on Esc while it is open.
+export function useEscape(active: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [active, onClose]);
+}
+
+// Invisible full-screen layer behind a popup: a click or tap outside closes it.
+export function MenuBackdrop({ onClose }: { onClose: () => void }) {
+  return <div className="menu-backdrop" onMouseDown={onClose} />;
+}
+
+// Opens upward by default; flips downward when the top of the scroll area would clip it.
 export function TimeMenu({ onPick, onClose }: { onPick: (d: Date) => void; onClose: () => void }) {
   const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  const [down, setDown] = useState(false);
+  const [custom, setCustom] = useState(false);
+  useEscape(true, onClose);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const bound = el.closest(".chat-msgs")?.getBoundingClientRect().top ?? 0;
+    if (el.getBoundingClientRect().top < bound) setDown(true);
+  }, []);
   return (
-    <div className="time-menu" onMouseLeave={onClose}>
-      {quickTimes(t).map((o) => (
-        <button key={o.label} onMouseDown={(e) => { e.preventDefault(); onPick(o.date); }}>{o.label}</button>
-      ))}
+    <>
+      <MenuBackdrop onClose={onClose} />
+      <div ref={ref} className={"time-menu" + (down ? " down" : "")}>
+        {quickTimes(t).map((o) => (
+          <button key={o.label} onMouseDown={(e) => { e.preventDefault(); onPick(o.date); }}>{o.label}</button>
+        ))}
+        {custom
+          ? <CustomTime onPick={onPick} />
+          : <button onClick={() => setCustom(true)}>{t("chat.sched.custom")}</button>}
+      </div>
+    </>
+  );
+}
+
+// Native date-time picker, validated to be in the future before it is handed on.
+function CustomTime({ onPick }: { onPick: (d: Date) => void }) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState("");
+  const [bad, setBad] = useState(false);
+  const submit = () => {
+    const d = parseFutureDateTime(value);
+    if (d) onPick(d); else setBad(true);
+  };
+  return (
+    <div className="sched-custom">
+      <input type="datetime-local" autoFocus aria-label={t("chat.sched.customLabel")} min={toLocalInputValue(new Date())} value={value}
+        onChange={(e) => { setValue(e.target.value); setBad(false); }}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
+      <button className="chipbtn" disabled={!value} onClick={submit}>{t("chat.sched.customDo")}</button>
+      {bad && <span className="err" role="alert">{t("chat.sched.customPast")}</span>}
     </div>
   );
 }

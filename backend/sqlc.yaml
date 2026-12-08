@@ -29,6 +29,11 @@ sql:
           # exact arguments of the action awaiting approval: raw JSON, shown as-is.
           - column: "assistant_pending_actions.args"
             go_type: "encoding/json.RawMessage"
+          # chat: forward origin and scheduled attachments are raw JSON (not base64).
+          - column: "messages.forwarded_from"
+            go_type: "encoding/json.RawMessage"
+          - column: "scheduled_messages.attachments"
+            go_type: "encoding/json.RawMessage"
           # contact custom fields: raw JSON (not base64) in the response.
           - column: "contacts.custom_fields"
             go_type: "encoding/json.RawMessage"

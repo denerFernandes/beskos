@@ -374,6 +374,7 @@ type ChannelMember struct {
 	LastReadAt time.Time `json:"last_read_at"`
 	JoinedAt   time.Time `json:"joined_at"`
 	NotifPref  string    `json:"notif_pref"`
+	Starred    bool      `json:"starred"`
 }
 
 type ChatWebhook struct {
@@ -815,18 +816,20 @@ type MemberPermission struct {
 }
 
 type Message struct {
-	ID        uuid.UUID          `json:"id"`
-	TenantID  uuid.UUID          `json:"tenant_id"`
-	ChannelID uuid.UUID          `json:"channel_id"`
-	UserID    uuid.UUID          `json:"user_id"`
-	ParentID  pgtype.UUID        `json:"parent_id"`
-	Body      string             `json:"body"`
-	EditedAt  pgtype.Timestamptz `json:"edited_at"`
-	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
-	CreatedAt time.Time          `json:"created_at"`
-	PinnedAt  pgtype.Timestamptz `json:"pinned_at"`
-	BodyTsv   interface{}        `json:"body_tsv"`
-	BotName   string             `json:"bot_name"`
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	ChannelID     uuid.UUID          `json:"channel_id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	ParentID      pgtype.UUID        `json:"parent_id"`
+	Body          string             `json:"body"`
+	EditedAt      pgtype.Timestamptz `json:"edited_at"`
+	DeletedAt     pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt     time.Time          `json:"created_at"`
+	PinnedAt      pgtype.Timestamptz `json:"pinned_at"`
+	BodyTsv       interface{}        `json:"body_tsv"`
+	BotName       string             `json:"bot_name"`
+	MentionsAll   bool               `json:"mentions_all"`
+	ForwardedFrom json.RawMessage    `json:"forwarded_from"`
 }
 
 type MessageAttachment struct {
@@ -835,6 +838,12 @@ type MessageAttachment struct {
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type MessageMention struct {
+	MessageID uuid.UUID `json:"message_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
 }
 
 type MessageReaction struct {
@@ -1022,13 +1031,16 @@ type SavedMessage struct {
 }
 
 type ScheduledMessage struct {
-	ID        uuid.UUID `json:"id"`
-	TenantID  uuid.UUID `json:"tenant_id"`
-	ChannelID uuid.UUID `json:"channel_id"`
-	UserID    uuid.UUID `json:"user_id"`
-	Body      string    `json:"body"`
-	SendAt    time.Time `json:"send_at"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          uuid.UUID       `json:"id"`
+	TenantID    uuid.UUID       `json:"tenant_id"`
+	ChannelID   uuid.UUID       `json:"channel_id"`
+	UserID      uuid.UUID       `json:"user_id"`
+	Body        string          `json:"body"`
+	SendAt      time.Time       `json:"send_at"`
+	CreatedAt   time.Time       `json:"created_at"`
+	ParentID    pgtype.UUID     `json:"parent_id"`
+	Attachments json.RawMessage `json:"attachments"`
+	Mentions    []uuid.UUID     `json:"mentions"`
 }
 
 type Session struct {

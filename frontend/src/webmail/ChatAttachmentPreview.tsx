@@ -115,11 +115,11 @@ function CsvTable({ text, truncated, tab }: { text: string; truncated: boolean; 
       <div className="ap-table-wrap">
         <table className="ap-table">
           <thead>
-            <tr>{Array.from({ length: cols }, (_, i) => <th key={i}>{header[i] ?? ""}</th>)}</tr>
+            <tr>{Array.from({ length: cols }, (_, i) => <th key={i} title={header[i] ?? ""}>{header[i] ?? ""}</th>)}</tr>
           </thead>
           <tbody>
             {body.map((r, ri) => (
-              <tr key={ri}>{Array.from({ length: cols }, (_, i) => <td key={i}>{r[i] ?? ""}</td>)}</tr>
+              <tr key={ri}>{Array.from({ length: cols }, (_, i) => <td key={i} title={r[i] ?? ""}>{r[i] ?? ""}</td>)}</tr>
             ))}
           </tbody>
         </table>

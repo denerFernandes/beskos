@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { customEmojiUrl } from "./customEmoji";
 import { URL_TOKEN, splitTrailing, href as linkHref } from "./links";
+import { MENTION_TOKEN } from "./mention";
+import { knownMentionAt } from "./mentionNames";
 
 // Lightweight markdown renderer (Slack-style subset), no external dependency. Builds React nodes
 // (React already escapes text → no XSS risk). Supports: **bold**, _italic_, __underline__,
@@ -14,9 +16,14 @@ import { URL_TOKEN, splitTrailing, href as linkHref } from "./links";
 // people paste them ("meet.google.com/abc") was neither linked nor previewed.
 const INLINE = new RegExp(
   "(`[^`]+`)|(\\*\\*[^*]+\\*\\*)|(~~[^~]+~~)|(__[^_]+__)|(_[^_]+_)|(\\[[^\\]]+\\]\\([^)]+\\))" +
-  `|(${URL_TOKEN})|(@[\\w.\\-]+)|(:[a-z0-9_]{2,32}:)`,
-  "gi",
+  `|(${URL_TOKEN})|(${MENTION_TOKEN})|(:[a-z0-9_]{2,32}:)`,
+  "giu",
 );
+
+/** Mention tokens found in a message body (one Unicode word each; the renderer has no member list). */
+export function findMentions(text: string): string[] {
+  return Array.from(text.matchAll(INLINE), (m) => m[0]).filter((t) => t.startsWith("@"));
+}
 
 // Which alternative fired. Testing the token against the URL pattern is the only reliable way now
 // that a link need not start with "http" -- `tok.startsWith("http")` would miss every bare host.
@@ -32,7 +39,7 @@ const TASK_HREF = /^\/mail\/kanban\/[0-9a-fA-F-]{36}\/[0-9a-fA-F-]{36}$/;
 // (Tauri) that leaves the application — the asset server has no SPA fallback. pushState + popstate:
 // the router reacts. Ctrl/Cmd/Shift still work (open in another tab/window) because we don't
 // intercept them.
-function goInternal(e: React.MouseEvent, href: string): void {
+export function goInternal(e: React.MouseEvent, href: string): void {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   e.preventDefault();
   window.history.pushState({}, "", href);
@@ -63,14 +70,16 @@ function TaskRef({ href, label }: { href: string; label: string }): ReactNode {
   );
 }
 
-function renderInline(text: string, keyBase: string): ReactNode[] {
+// `names` are the known member names, longest first: a mention then spans the whole name.
+function renderInline(text: string, keyBase: string, names: string[]): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   let i = 0;
   for (const m of text.matchAll(INLINE)) {
     const idx = m.index ?? 0;
+    if (idx < last) continue; // inside a longer mention already emitted
     if (idx > last) out.push(text.slice(last, idx));
-    const tok = m[0];
+    const tok = (m[0].startsWith("@") && knownMentionAt(text, idx, names)) || m[0];
     const key = `${keyBase}-${i++}`;
     if (tok.startsWith("`")) out.push(<code key={key} className="md-code">{tok.slice(1, -1)}</code>);
     else if (tok.startsWith("**")) out.push(<strong key={key}>{tok.slice(2, -2)}</strong>);
@@ -107,7 +116,8 @@ function renderInline(text: string, keyBase: string): ReactNode[] {
 }
 
 // renderRich turns the text into blocks (code, quote, lists, paragraphs with inline formatting).
-export function renderRich(text: string): ReactNode {
+export function renderRich(text: string, memberNames: string[] = []): ReactNode {
+  const names = memberNames; // already sorted longest first by the caller (sortMentionNames)
   const parts = text.split(/```/);
   const blocks: ReactNode[] = [];
   parts.forEach((part, pi) => {
@@ -137,13 +147,13 @@ export function renderRich(text: string): ReactNode {
         const isOrdered = !bullet;
         if (list && ordered !== isOrdered) flush();
         ordered = isOrdered;
-        (list ??= []).push(<li key={key}>{renderInline((bullet ?? numbered)![1], key)}</li>);
+        (list ??= []).push(<li key={key}>{renderInline((bullet ?? numbered)![1], key, names)}</li>);
         return;
       }
       flush();
-      if (/^\s*>\s?/.test(line)) { blocks.push(<blockquote key={key} className="md-quote">{renderInline(line.replace(/^\s*>\s?/, ""), key)}</blockquote>); return; }
+      if (/^\s*>\s?/.test(line)) { blocks.push(<blockquote key={key} className="md-quote">{renderInline(line.replace(/^\s*>\s?/, ""), key, names)}</blockquote>); return; }
       if (line.trim() === "") { if (li > 0 && li < lines.length - 1) blocks.push(<br key={key} />); return; }
-      blocks.push(<span key={key} className="md-line">{renderInline(line, key)}</span>);
+      blocks.push(<span key={key} className="md-line">{renderInline(line, key, names)}</span>);
     });
     flush();
   });

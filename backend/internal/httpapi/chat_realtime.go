@@ -2,12 +2,8 @@ package httpapi
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
-	"mime"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 	"github.com/coder/websocket"
@@ -27,7 +23,7 @@ func (s *Server) handleChatAttachment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
 		return
 	}
-	att, err := s.q.GetChatAttachment(r.Context(), db.GetChatAttachmentParams{FileID: fid, UserID: mu.ID})
+	att, err := s.q.GetChatAttachment(r.Context(), db.GetChatAttachmentParams{FileID: fid, UserID: mu.ID, TenantID: mu.TenantID})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "chat.not_found")
 		return
@@ -38,17 +34,7 @@ func (s *Server) handleChatAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer obj.Close()
-	if r.URL.Query().Get("inline") == "1" {
-		ct := mime.TypeByExtension("." + extOf(att.Name))
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", att.Name))
-	} else {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", att.Name))
-	}
+	setDownloadHeaders(w, att.Name, r.URL.Query().Get("inline") == "1")
 	_, _ = io.Copy(w, obj)
 }
 
@@ -79,59 +65,6 @@ func (s *Server) handleChatPresence(w http.ResponseWriter, r *http.Request) {
 		presence[id] = p
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"online": online, "presence": presence})
-}
-
-func (s *Server) handleChatSearch(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	// Slack-style filters: from:<name/email>, before:/after:<YYYY-MM-DD>. The rest is the term (FTS).
-	p := db.SearchMessagesParams{UserID: mu.ID, TenantID: mu.TenantID, Lim: 40}
-	var termParts []string
-	for _, tok := range strings.Fields(q) {
-		low := strings.ToLower(tok)
-		switch {
-		case strings.HasPrefix(low, "from:") && len(tok) > 5:
-			if uid := s.resolveColleague(r.Context(), mu.TenantID, tok[5:]); uid != uuid.Nil {
-				p.HasFrom, p.FromUser = true, uid
-			}
-		case strings.HasPrefix(low, "before:") && len(tok) > 7:
-			if t, err := time.Parse("2006-01-02", tok[7:]); err == nil {
-				p.HasBefore, p.BeforeTs = true, t
-			}
-		case strings.HasPrefix(low, "after:") && len(tok) > 6:
-			if t, err := time.Parse("2006-01-02", tok[6:]); err == nil {
-				p.HasAfter, p.AfterTs = true, t
-			}
-		default:
-			termParts = append(termParts, tok)
-		}
-	}
-	p.Term = strings.Join(termParts, " ")
-	if len(p.Term) < 2 && !p.HasFrom && !p.HasBefore && !p.HasAfter {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []any{}})
-		return
-	}
-	rows, err := s.q.SearchMessages(r.Context(), p)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "chat.failed")
-		return
-	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, m := range rows {
-		author := m.AuthorName
-		if author == "" {
-			author = m.AuthorEmail
-		}
-		name := m.ChannelName
-		if m.ChannelKind == "dm" {
-			name = s.dmDisplayName(r.Context(), m.ChannelID, mu.ID)
-		}
-		out = append(out, map[string]any{
-			"id": m.ID, "channel_id": m.ChannelID, "channel_name": name, "channel_kind": m.ChannelKind,
-			"author": author, "body": m.Body, "created_at": iso(m.CreatedAt),
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": out})
 }
 
 // ---- WebSocket ----

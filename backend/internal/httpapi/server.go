@@ -408,6 +408,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/chat/channels/{id}/canvas", s.handleGetCanvas)
 			r.Put("/chat/channels/{id}/canvas", s.handleSaveCanvas)
 			r.Get("/chat/channels/{id}/pins", s.handleListPins)
+			r.Put("/chat/channels/{id}/star", s.handleStarChannel)                   // star / unstar (member)
+			r.Get("/chat/channels/{id}/attachments", s.handleListChannelAttachments) // files shared in the channel
 			r.Post("/chat/messages/{id}/pin", s.handlePinMessage)
 			// Bookmarks (curated files & links) — any member adds/removes.
 			r.Get("/chat/channels/{id}/bookmarks", s.handleListBookmarks)

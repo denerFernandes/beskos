@@ -6,10 +6,14 @@ import type { Notif } from "./backend";
 // always translated; the body only when a `.b` key exists (meeting/event/file). For chat/task the
 // body is user content (comment/preview) and falls into `defaultValue` = the raw stored text. Old
 // rows without `args` also fall back to title/body. ISO dates become locale format via Intl.
+const GENERAL_CHANNEL = "General";
+
 export function notifText(n: Notif, t: TFunction, lang: string): { title: string; body: string } {
   const args: Record<string, string> = { ...(n.args ?? {}) };
   if (args.when) args.when = fmtWhen(args.when, lang);
   if (args.status) args.status = t(`server.rsvp.${args.status}`, { defaultValue: args.status });
+  // The default channel is stored as "General" and shown translated everywhere else.
+  if (n.kind.startsWith("chat_") && args.channel === GENERAL_CHANNEL) args.channel = t("chat.generalName");
 
   // @channel/@here uses a different title from a personal mention (same kind in the backend).
   const key = n.kind === "chat_mention" && args.at ? "chat_mention_at" : n.kind;
@@ -18,6 +22,11 @@ export function notifText(n: Notif, t: TFunction, lang: string): { title: string
   const bKey = key === "meeting_invite" && !args.when ? `${base}.b0` : `${base}.b`;
 
   const title = t(`${base}.t`, { ...args, defaultValue: n.title });
+  // A dropped scheduled message: why it was not sent, then its text (the stored body).
+  if (key === "chat_schedule_dropped" && args.reason) {
+    const why = t(`${base}.${args.reason}`, { ...args, defaultValue: "" });
+    return { title, body: why && n.body ? `${why} — ${n.body}` : why || n.body };
+  }
   const body = t(bKey, { ...args, defaultValue: n.body });
   return { title, body };
 }

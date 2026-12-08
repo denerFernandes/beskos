@@ -3,12 +3,15 @@
 import { mediaUrl } from "../apiBase";
 import { req } from "./backend";
 
-export interface ChatChannel { id: string; kind: "public" | "private" | "dm"; name: string; topic: string; is_general?: boolean; unread?: number; last_read_at?: string; other_id?: string; listed?: boolean; add_policy?: "open" | "restricted"; my_role?: string; notif_pref?: "all" | "mentions" | "none" }
+export interface ChatChannel { id: string; kind: "public" | "private" | "dm"; name: string; topic: string; is_general?: boolean; unread?: number; last_read_at?: string; other_id?: string; listed?: boolean; add_policy?: "open" | "restricted"; my_role?: string; notif_pref?: "all" | "mentions" | "none"; last_message_at?: string | null; starred?: boolean; mention_count?: number; is_self?: boolean }
 export interface ArchivedChannel { id: string; kind: string; name: string; topic: string; is_general?: boolean; archived_at: string }
-export interface ChatSearchHit { id: string; channel_id: string; channel_name: string; channel_kind: string; author: string; body: string; created_at: string }
-export interface ChatReaction { emoji: string; count: number; mine: boolean; users: string[] }
+export interface ChatSearchHit { id: string; channel_id: string; channel_name: string; channel_kind: string; channel_archived: boolean; user_id: string; parent_id: string; author: string; body: string; created_at: string; pinned: boolean; mentions: string[]; mentions_all: boolean; mentions_me: boolean; forwarded_from: ForwardedFrom | null }
+export interface ChatReaction { emoji: string; count: number; mine: boolean; users: string[]; user_names?: string[] }
 export interface ChatAttachment { file_id: string; name: string; size: number }
-export interface ChatMessage { id: string; channel_id: string; user_id: string; parent_id: string; body: string; author: string; author_email: string; deleted: boolean; edited_at: string; created_at: string; reply_count: number; reactions: ChatReaction[]; attachments: ChatAttachment[]; saved?: boolean; bot_name?: string }
+export interface ChatMessage { id: string; channel_id: string; user_id: string; parent_id: string; body: string; author: string; author_email: string; deleted: boolean; edited_at: string; created_at: string; reply_count: number; reactions: ChatReaction[]; attachments: ChatAttachment[]; saved?: boolean; bot_name?: string; pinned?: boolean; mentions?: string[]; mentions_all?: boolean; mentions_me?: boolean; forwarded_from?: ForwardedFrom | null; pending?: boolean; failed?: boolean }
+export interface ForwardedFrom { author_name: string; channel_name: string; channel_id: string; message_id: string }
+export interface ChannelAttachment { file_id: string; name: string; size: number; content_type: string; message_id: string; author_name: string; created_at: string }
+export interface ScheduledItem { id: string; channel_id: string; channel_name: string; channel_kind: string; channel_display: string; parent_id: string; body: string; send_at: string; created_at: string; attachments: ChatAttachment[]; mentions: string[] }
 export interface ChatWebhook { id: string; channel_id: string; token: string; name: string; created_at: string }
 export interface ChatSavedItem { id: string; channel_id: string; channel_name: string; channel_kind: string; author: string; body: string; created_at: string; saved_at: string }
 export interface UnfurlData { kind?: "task" | "note"; url: string; title: string; description: string; image: string; site: string }
@@ -28,11 +31,13 @@ export const chatApi = {
   chatDeleteBookmark: (id: string, bid: string) => req<{ status: string }>(`/api/chat/channels/${id}/bookmarks/${bid}`, { method: "DELETE" }),
   bookmarkDownloadUrl: (id: string, bid: string) => mediaUrl(`/api/chat/channels/${id}/bookmarks/${bid}/download`),
   chatSetNotifPref: (id: string, pref: "all" | "mentions" | "none") => req<{ pref: string }>(`/api/chat/channels/${id}/notif`, { method: "POST", body: JSON.stringify({ pref }) }),
-  chatSearchInChannel: (id: string, q: string) => req<{ results: ChatPin[] }>(`/api/chat/channels/${id}/search?q=${encodeURIComponent(q)}`),
 
   chatChannels: () => req<{ channels: ChatChannel[]; discover: ChatChannel[] }>("/api/chat/channels"),
-  chatSchedule: (channelId: string, body: string, sendAt: string) => req<{ id: string }>(`/api/chat/channels/${channelId}/schedule`, { method: "POST", body: JSON.stringify({ body, send_at: sendAt }) }),
-  chatScheduled: () => req<{ id: string; channel_id: string; channel_name: string; body: string; send_at: string }[]>("/api/chat/scheduled"),
+  chatSchedule: (channelId: string, body: string, sendAt: string, extra: { parent_id?: string; attachments?: ChatAttachment[]; mentions?: string[] } = {}) =>
+    req<{ id: string }>(`/api/chat/channels/${channelId}/schedule`, { method: "POST", body: JSON.stringify({ body, send_at: sendAt, ...extra }) }),
+  chatSetStar: (id: string, starred: boolean) => req<{ status: string }>(`/api/chat/channels/${id}/star`, { method: "PUT", body: JSON.stringify({ starred }) }),
+  chatScheduled: () => req<ScheduledItem[]>("/api/chat/scheduled"),
+  chatChannelAttachments: (id: string) => req<{ attachments: ChannelAttachment[] }>(`/api/chat/channels/${id}/attachments`),
   chatCancelScheduled: (id: string) => req<{ status: string }>(`/api/chat/scheduled/${id}`, { method: "DELETE" }),
   chatRemind: (messageId: string, remindAt: string, note?: string) => req<{ id: string }>(`/api/chat/messages/${messageId}/remind`, { method: "POST", body: JSON.stringify({ remind_at: remindAt, note: note ?? "" }) }),
   chatEmojis: () => req<{ id: string; name: string; file_id: string }[]>("/api/chat/emojis"),
@@ -52,16 +57,13 @@ export const chatApi = {
   chatWebhooks: (id: string) => req<ChatWebhook[]>(`/api/chat/channels/${id}/webhooks`),
   chatCreateWebhook: (id: string, name: string) => req<ChatWebhook>(`/api/chat/channels/${id}/webhooks`, { method: "POST", body: JSON.stringify({ name }) }),
   chatDeleteWebhook: (id: string) => req<{ status: string }>(`/api/chat/webhooks/${id}`, { method: "DELETE" }),
-  chatMessages: (id: string, before?: string) =>
-    req<{ messages: ChatMessage[]; has_more: boolean }>(`/api/chat/channels/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-  chatMessagesAround: (id: string, msgId: string) =>
-    req<{ messages: ChatMessage[]; has_more: boolean }>(`/api/chat/channels/${id}/messages?around=${encodeURIComponent(msgId)}`),
   chatReplies: (msgId: string) => req<{ replies: ChatMessage[] }>(`/api/chat/messages/${msgId}/replies`),
   chatSend: (id: string, body: string, parent_id = "", mentions: string[] = [], attachments: ChatAttachment[] = []) =>
     req<ChatMessage>(`/api/chat/channels/${id}/messages`, { method: "POST", body: JSON.stringify({ body, parent_id, mentions, attachments }) }),
   chatAttachmentUrl: (fileId: string, inline = false) => mediaUrl(`/api/chat/files/${fileId}/download${inline ? "?inline=1" : ""}`),
   chatPresence: () => req<{ online: string[]; presence?: Record<string, string> }>("/api/chat/presence"),
-  chatSearch: (q: string) => req<{ results: ChatSearchHit[] }>(`/api/chat/search?q=${encodeURIComponent(q)}`),
+  chatSearch: (q: string, channelId = "") =>
+    req<{ results: ChatSearchHit[] }>(`/api/chat/search?q=${encodeURIComponent(q)}${channelId ? `&channel_id=${encodeURIComponent(channelId)}` : ""}`),
   chatEdit: (msgId: string, body: string) => req<{ id: string; body: string; edited_at: string }>(`/api/chat/messages/${msgId}`, { method: "PATCH", body: JSON.stringify({ body }) }),
   chatDelete: (msgId: string) => req<{ status: string }>(`/api/chat/messages/${msgId}`, { method: "DELETE" }),
   // Archive/restore a channel (channel owner or organization admin). Archived leaves the lists and

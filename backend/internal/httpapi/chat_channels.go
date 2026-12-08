@@ -4,44 +4,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
-
-func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	s.ensureGeneral(r.Context(), mu.TenantID, mu.ID)
-	mine, err := s.q.ListChannelsForUser(r.Context(), db.ListChannelsForUserParams{UserID: mu.ID, TenantID: mu.TenantID})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "chat.failed")
-		return
-	}
-	// DM display name = the other participant (with id for presence).
-	out := make([]map[string]any, 0, len(mine))
-	for _, c := range mine {
-		name, otherID := c.Name, ""
-		if c.Kind == "dm" {
-			name, otherID = s.dmOther(r.Context(), c.ID, mu.ID)
-		}
-		out = append(out, map[string]any{
-			"id": c.ID, "kind": c.Kind, "name": name, "topic": c.Topic, "other_id": otherID,
-			// We only mark it as "the default channel" while the name is still the original one:
-			// once renamed, the user chose a name and that's what the UI should show (no translation).
-			"is_general": c.IsGeneral && c.Name == generalChannelName,
-			"unread":     c.Unread, "last_read_at": iso(c.LastReadAt),
-			"listed": c.Listed, "add_policy": c.AddPolicy, "my_role": c.Role, "notif_pref": c.NotifPref,
-		})
-	}
-	pub, _ := s.q.ListPublicChannels(r.Context(), db.ListPublicChannelsParams{TenantID: mu.TenantID, UserID: mu.ID})
-	discover := make([]map[string]any, 0, len(pub))
-	for _, c := range pub {
-		discover = append(discover, map[string]any{"id": c.ID, "kind": c.Kind, "name": c.Name, "topic": c.Topic})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"channels": out, "discover": discover})
-}
 
 type openGroupDMReq struct {
 	Emails []string `json:"emails"`
@@ -104,6 +71,9 @@ func (s *Server) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		writeErr(w, http.StatusBadRequest, "chat.invalid")
+		return
+	}
+	if s.channelNameTakenOr409(w, r, name, uuid.Nil) {
 		return
 	}
 	kind := "public"
@@ -220,7 +190,9 @@ func (s *Server) handleChatRemoveMember(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusInternalServerError, "chat.failed")
 		return
 	}
-	s.publish(r.Context(), "members", id, s.channelRecipients(r.Context(), id), map[string]any{"channel_id": id})
+	// The removed member hears it too: their conversation list drops the channel.
+	recipients := append(s.channelRecipients(r.Context(), id), target.String())
+	s.publish(r.Context(), "members", id, recipients, map[string]any{"channel_id": id})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 
@@ -276,25 +248,39 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name      string `json:"name"`
-		Topic     string `json:"topic"`
-		Listed    *bool  `json:"listed"`
-		AddPolicy string `json:"add_policy"`
+		Name      string  `json:"name"`
+		Topic     *string `json:"topic"` // absent keeps the current topic; "" clears it
+		Listed    *bool   `json:"listed"`
+		AddPolicy string  `json:"add_policy"`
 	}
-	if !decode(w, r, &req) {
+	if !decodeLimited(w, r, &req, chatMaxRequestBytes) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = ch.Name
 	}
-	listed := ch.Kind == "public" && (req.Listed == nil || *req.Listed)
+	if name != ch.Name && s.channelNameTakenOr409(w, r, name, id) {
+		return
+	}
+	topic := ch.Topic
+	if req.Topic != nil {
+		topic = strings.TrimSpace(*req.Topic)
+	}
+	if tooLongOr413(w, topic, chatMaxBodyRunes) {
+		return
+	}
+	listed := ch.Listed // absent keeps the current visibility, like topic
+	if req.Listed != nil {
+		listed = *req.Listed
+	}
+	listed = listed && ch.Kind == "public"
 	policy := ch.AddPolicy
 	if req.AddPolicy == "open" || req.AddPolicy == "restricted" {
 		policy = req.AddPolicy
 	}
 	if err := s.q.UpdateChannelSettings(r.Context(), db.UpdateChannelSettingsParams{
-		ID: id, TenantID: mu.TenantID, Name: name, Topic: req.Topic, Listed: listed, AddPolicy: policy,
+		ID: id, TenantID: mu.TenantID, Name: name, Topic: topic, Listed: listed, AddPolicy: policy,
 	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "chat.failed")
 		return
@@ -332,11 +318,12 @@ func (s *Server) handleOpenDM(w http.ResponseWriter, r *http.Request) {
 		_ = s.q.AddChannelMember(r.Context(), db.AddChannelMemberParams{ChannelID: ch.ID, TenantID: mu.TenantID, UserID: mu.ID, Role: "member"})
 		_ = s.q.AddChannelMember(r.Context(), db.AddChannelMemberParams{ChannelID: ch.ID, TenantID: mu.TenantID, UserID: other.ID, Role: "member"})
 	}
-	name := other.Name
-	if name == "" {
-		name = other.Email
+	// A DM with oneself carries no name: the client labels it.
+	name, isSelf := authorName(other.Name, other.Email), other.ID == mu.ID
+	if isSelf {
+		name = ""
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": ch.ID, "kind": "dm", "name": name, "topic": ""})
+	writeJSON(w, http.StatusOK, map[string]any{"id": ch.ID, "kind": "dm", "name": name, "topic": "", "is_self": isSelf})
 }
 
 func (s *Server) handleListChannelMembers(w http.ResponseWriter, r *http.Request) {
@@ -385,127 +372,4 @@ func (s *Server) handleSearchChannelMembers(w http.ResponseWriter, r *http.Reque
 		out = append(out, map[string]any{"user_id": m.UserID, "email": m.Email, "name": m.Name, "role": m.Role, "status_emoji": m.StatusEmoji, "status_text": m.StatusText})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"members": out, "total": total, "page": page})
-}
-
-// handleArchiveChannel archives/restores a channel. Archived leaves the lists and nobody can write
-// to it — but the history stays and can be restored, unlike deleting.
-func (s *Server) handleArchiveChannel(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
-		return
-	}
-	ch, err := s.q.GetChannel(r.Context(), db.GetChannelParams{ID: id, TenantID: mu.TenantID})
-	if err != nil || ch.Kind == "dm" {
-		writeErr(w, http.StatusNotFound, "chat.not_found")
-		return
-	}
-	if !s.canArchiveChannel(r, id) {
-		writeErr(w, http.StatusForbidden, "chat.not_owner")
-		return
-	}
-	var req struct {
-		Archived bool `json:"archived"`
-	}
-	if !decode(w, r, &req) {
-		return
-	}
-	// Same reason as deleting: the default channel would come back on the next listing (ensureGeneral).
-	if req.Archived && ch.IsGeneral {
-		writeErr(w, http.StatusBadRequest, "chat.cannot_archive_general")
-		return
-	}
-	out, err := s.q.SetChannelArchived(r.Context(), db.SetChannelArchivedParams{ID: id, TenantID: mu.TenantID, Archived: req.Archived})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "chat.failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": out.ID, "archived": out.ArchivedAt.Valid})
-}
-
-// handleListArchivedChannels lists the archived channels the person can restore.
-func (s *Server) handleListArchivedChannels(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	isAdmin := mu.Role == "owner" || mu.Role == "admin" || mu.Role == "internal_admin"
-	list, err := s.q.ListArchivedChannels(r.Context(), db.ListArchivedChannelsParams{
-		TenantID: mu.TenantID, IsAdmin: isAdmin, UserID: mu.ID,
-	})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "chat.failed")
-		return
-	}
-	out := make([]map[string]any, 0, len(list))
-	for _, c := range list {
-		out = append(out, map[string]any{
-			"id": c.ID, "kind": c.Kind, "name": c.Name, "topic": c.Topic,
-			"is_general":  c.IsGeneral && c.Name == generalChannelName,
-			"archived_at": iso(c.ArchivedAt.Time),
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"channels": out})
-}
-
-func (s *Server) handleDeleteChannel(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
-		return
-	}
-	m, ok := s.managerOr403(w, r, id)
-	if !ok {
-		return
-	}
-	if m.Role != "owner" {
-		writeErr(w, http.StatusForbidden, "chat.not_owner")
-		return
-	}
-	// The default channel can't be deleted: it would be recreated on the next listing and the owner
-	// would be left looking at a channel that "came back". We say why instead of letting it happen.
-	if ch, err := s.q.GetChannel(r.Context(), db.GetChannelParams{ID: id, TenantID: mu.TenantID}); err == nil && ch.IsGeneral {
-		writeErr(w, http.StatusBadRequest, "chat.cannot_delete_general")
-		return
-	}
-	recipients := s.channelRecipients(r.Context(), id)
-	if err := s.q.DeleteChannel(r.Context(), db.DeleteChannelParams{ID: id, TenantID: mu.TenantID}); err != nil {
-		writeErr(w, http.StatusInternalServerError, "chat.failed")
-		return
-	}
-	s.publish(r.Context(), "channel_delete", id, recipients, map[string]any{"id": id.String()})
-	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
-}
-
-// handleMarkChannelUnread marks the channel as unread STARTING FROM a message: it rewinds last_read_at
-// to just before it, so the "new messages" divider shows up there the next time it's opened.
-func (s *Server) handleMarkChannelUnread(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	mid, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
-		return
-	}
-	msg, err := s.q.GetMessage(r.Context(), db.GetMessageParams{ID: mid, TenantID: mu.TenantID})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "chat.not_found")
-		return
-	}
-	if _, ok := s.memberOr403(w, r, msg.ChannelID); !ok {
-		return
-	}
-	_ = s.q.SetLastReadAt(r.Context(), db.SetLastReadAtParams{
-		ChannelID: msg.ChannelID, UserID: mu.ID, LastReadAt: msg.CreatedAt.Add(-time.Microsecond),
-	})
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func (s *Server) handleMarkChannelRead(w http.ResponseWriter, r *http.Request) {
-	mu := mailUserFrom(r.Context())
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "chat.invalid_id")
-		return
-	}
-	_ = s.q.UpdateLastRead(r.Context(), db.UpdateLastReadParams{ChannelID: id, UserID: mu.ID})
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

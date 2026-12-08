@@ -34,6 +34,10 @@ import { NotesView } from "./NotesView";
 import { useChatSocket } from "./useChatSocket";
 import { toastAction } from "./toast";
 import { ChatView } from "./ChatView";
+import { useChatLive } from "./useChatLive";
+import { chatUnreadTotal, titleWithCount } from "./chatRail";
+import type { ChatScope } from "./chatSearch";
+import { syncServiceWorkerStrings } from "./swStrings";
 import { AdminView, useAdminEnabled, useAssistantEnabled, useDisabledApps, useOnboardingOwner } from "./AdminView";
 import { SettingsView } from "./SettingsView";
 import { NotificationsBell } from "./NotificationsBell";
@@ -75,10 +79,12 @@ function AppShell({ session }: { session: WebmailSession }) {
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (mobSearch) setTimeout(() => searchRef.current?.focus(), 0); }, [mobSearch]);
   useEffect(() => { setMobSearch(false); }, [view]);
-  // Fills the search box above AND focuses the input (e.g. chat's "in:channel" button). Moves the cursor to the end.
-  const fillSearch = (v: string) => {
-    setSearch(v);
-    setTimeout(() => { const el = searchRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 0);
+  // Chat search restricted to one conversation: shown as a removable chip in the search box and
+  // sent to the server by id (names can repeat and contain spaces).
+  const [chatScope, setChatScope] = useState<ChatScope | null>(null);
+  const scopeSearch = (s: ChatScope | null) => {
+    setChatScope(s);
+    if (s) setTimeout(() => searchRef.current?.focus(), 0);
   };
 
   // Theme as state (so the icon can reflect and toggle it) + persistence across sessions.
@@ -132,7 +138,7 @@ function AppShell({ session }: { session: WebmailSession }) {
 
   // Switching areas clears the search: a term left behind would silently filter the new area —
   // the person would see an empty list without understanding why.
-  useEffect(() => { setSearch(""); }, [view]);
+  useEffect(() => { setSearch(""); setChatScope(null); }, [view]);
 
   // Clicking a desktop notification navigates to the ITEM that triggered it. Three sources, one
   // destination: service worker (web push), native app (Rust event), and the Notification
@@ -228,7 +234,13 @@ function AppShell({ session }: { session: WebmailSession }) {
     notifyEmail();
   });
   const unreadOf = (kind: string) => items.filter((n) => n.kind === kind && !n.read_at).length;
-  const chatUnread = (chatChansQ.data?.channels ?? []).reduce((s, c) => s + (c.unread ?? 0), 0);
+  const chatUnread = chatUnreadTotal(chatChansQ.data?.channels);
+  // Unread chat messages in the window title, e.g. "(3) Beskos"; the plain title at zero.
+  const baseTitle = brand?.name || "Beskos";
+  useEffect(() => { document.title = titleWithCount(baseTitle, chatUnread); }, [baseTitle, chatUnread]);
+  useEffect(() => () => { document.title = baseTitle; }, [baseTitle]);
+  // Translated notification titles for the service worker (it has no i18next).
+  useEffect(() => { syncServiceWorkerStrings(t, i18n.language); }, [t, i18n.language]);
   const badges: Partial<Record<View, number>> = {
     mail: boxesQ.data?.find((b) => b.role === "inbox")?.unreadEmails ?? 0,
     chat: chatUnread,
@@ -275,6 +287,8 @@ function AppShell({ session }: { session: WebmailSession }) {
     // so the gate appears without requiring a manual refresh.
     refetchOnWindowFocus: true, refetchInterval: 60_000,
   });
+  // Chat realtime for the whole app: live caches (badge, title), resync after a drop, alerts.
+  useChatLive({ myId: meGateQ.data?.id ?? "", presence: meGateQ.data?.presence ?? "active", channels: chatChansQ.data?.channels });
   // Invalid/expired session detected in the startup check (and the 60s / focus refetches): clears
   // local state and returns to login, even if the wrapper's global handling did not fire.
   const gateErr = meGateQ.error as { status?: number } | null;
@@ -309,8 +323,15 @@ function AppShell({ session }: { session: WebmailSession }) {
           {SEARCHABLE.includes(view) && (
             <label className={"search" + (mobSearch ? " mob-open" : "")}>
               <IcSearch size={16} />
-              <input ref={searchRef} placeholder={t(`webmail.searchIn.${view}`)} value={search}
-                onChange={(e) => setSearch(e.target.value)} />
+              {view === "chat" && chatScope && (
+                <span className="search-scope">
+                  {t("chat.search.in", { name: chatScope.name })}
+                  <button title={t("chat.search.clearScope")} aria-label={t("chat.search.clearScope")} onClick={() => setChatScope(null)}>×</button>
+                </span>
+              )}
+              <input ref={searchRef} placeholder={view === "chat" && chatScope ? t("chat.searchChannelPh") : t(`webmail.searchIn.${view}`)} value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Backspace" && !search && chatScope) setChatScope(null); }} />
               {search && <button className="clear" title={t("webmail.clearSearch")} onClick={() => setSearch("")}>×</button>}
               {view === "mail" && <button className="adv-toggle" title={t("adv.title")} onClick={() => setAdvOpen((v) => !v)}><IcChevron size={16} /></button>}
             </label>
@@ -346,7 +367,7 @@ function AppShell({ session }: { session: WebmailSession }) {
           {view === "mail" && <MailOrDomainNotice>
             <MailView session={session} search={search} sub={sub} sub2={sub2} advOpen={advOpen} onAdvClose={() => setAdvOpen(false)} />
           </MailOrDomainNotice>}
-          {view === "chat" && <ChatView search={search} onSearch={fillSearch} session={session} channelParam={sub} onChannel={(id) => nav(`/mail/chat/${id}`)} />}
+          {view === "chat" && <ChatView search={search} scope={chatScope} onScope={scopeSearch} session={session} channelParam={sub} onChannel={(id) => nav(`/mail/chat/${id}`)} />}
           {view === "kanban" && <KanbanView search={search} boardParam={sub} cardParam={sub2} onBoard={(id) => nav(`/mail/kanban/${id}`)} onCard={(bid, cid) => nav(cid ? `/mail/kanban/${bid}/${cid}` : `/mail/kanban/${bid}`)} />}
           {view === "cal" && <CalendarView search={search} eventParam={sub} />}
           {/* "file" and "m" are reserved segments: /mail/files/file/<id> opens the file and

@@ -18,10 +18,36 @@ import (
 
 const sessionTTL = 7 * 24 * time.Hour
 
-// redactSensitiveQuery returns the URL with credential parameters masked (for logs).
+// tokenPathPrefixes are the routes whose next path segment is a bearer credential: whoever
+// reads it in a log can post to the channel or open the file.
+var tokenPathPrefixes = []string{"/public/chat/hook/", "/public/files/", "/invites/", "/meet/presentation-src/"}
+
+// redactSensitivePath masks the credential segment of a token-in-path route.
+func redactSensitivePath(path string) string {
+	for _, p := range tokenPathPrefixes {
+		i := strings.Index(path, p)
+		if i < 0 {
+			continue
+		}
+		start := i + len(p)
+		end := strings.IndexByte(path[start:], '/')
+		if end < 0 {
+			end = len(path) - start
+		}
+		if end == 0 {
+			return path
+		}
+		return path[:start] + "REDACTED" + path[start+end:]
+	}
+	return path
+}
+
+// redactSensitiveQuery returns the URL with credential path segments and query parameters
+// masked (for logs).
 func redactSensitiveQuery(u *url.URL) string {
+	path := redactSensitivePath(u.Path)
 	if u.RawQuery == "" {
-		return u.Path
+		return path
 	}
 	q := u.Query()
 	redacted := false
@@ -32,9 +58,9 @@ func redactSensitiveQuery(u *url.URL) string {
 		}
 	}
 	if !redacted {
-		return u.Path + "?" + u.RawQuery
+		return path + "?" + u.RawQuery
 	}
-	return u.Path + "?" + q.Encode()
+	return path + "?" + q.Encode()
 }
 
 // csrfGuard protects session routes against CSRF. State-changing requests need either an
