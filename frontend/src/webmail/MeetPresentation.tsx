@@ -12,30 +12,13 @@ import { IcX, IcTrash, IcPencil, IcPresent, IcChevron, IcExternal, IcMaximize, I
 import { onTauriEvent } from "./tauriNotify";
 import { GrantMenu } from "./MeetPresentationGrantMenu";
 import { Picker } from "./MeetPresentationPicker";
+import { acceptPresMsg, strokeBatches, type PresMsg as Msg, type Stroke } from "./MeetPresentationProtocol";
 
 // Presentation in Meet (BBB style). The presenter picks a PDF/PPTX (upload or Drive); everyone
 // renders the PDF locally (pdf.js) and the slide/pen/laser sync over the LiveKit data channel.
 // Works on web and desktop (same code; the PDF comes via a public URL with a token).
 
-type Stroke = { pts: number[]; color: string; w: number }; // normalized pts (0..1), x,y pairs
-type Msg =
-  | { t: "hello" }
-  | { t: "start"; id: string; token: string; by: string; slide: number; granted: string[] }
-  | { t: "slide"; n: number }
-  | { t: "stroke"; page: number; s: Stroke }
-  /** Snapshot of a page's strokes, for someone joining mid-way. `reset` marks the first batch:
-   *  replaces whatever is there; the following ones append (a long drawing doesn't fit in a single packet). */
-  | { t: "strokes"; page: number; list: Stroke[]; reset: boolean }
-  | { t: "clear"; page: number }
-  | { t: "laser"; x: number; y: number }
-  | { t: "laserOff" }
-  | { t: "grant"; id: string }
-  | { t: "revoke"; id: string }
-  | { t: "stop" };
-
 const COLORS = ["#e53935", "#1e88e5", "#43a047", "#fdd835", "#111"];
-/** Cap per packet when resending strokes. LiveKit cuts off near 15 KB; we keep margin. */
-const MAX_SNAPSHOT_BYTES = 8000;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const DEBUG = false; // presentation diagnostic panel (turn on only to debug)
@@ -109,6 +92,7 @@ export function PresentationLayer({ room, viewerOnly }: { room: string; viewerOn
 
   // --- message reception ---
   function onMsg(m: Msg, from?: string) {
+    if (!acceptPresMsg(m, from, pres?.by, granted)) return;
     switch (m.t) {
       case "hello":
         // Only the presenter responds, re-emitting the state to whoever just joined (includes guests).
@@ -230,23 +214,9 @@ export function PresentationLayer({ room, viewerOnly }: { room: string; viewerOn
     post({ t: "start", id: pres.id, token: pres.token, by: myId, slide: pageRef.current, granted: [...granted] }, true, to);
     // ...and the strokes already drawn. Without this, someone joining midway sees a blank presentation: the
     // annotations only existed as live events, never as state.
+    // A LiveKit data packet is limited (~15 KB), so each page goes in several batches.
     for (const [pg, list] of strokes.current) {
-      if (!list.length) continue;
-      let batch: Stroke[] = [];
-      let bytes = 0;
-      let reset = true;
-      const flush = () => {
-        if (!batch.length) return;
-        post({ t: "strokes", page: pg, list: batch, reset }, true, to);
-        reset = false; batch = []; bytes = 0;
-      };
-      for (const s of list) {
-        // A LiveKit data packet is limited (~15 KB); it gets split before reaching that.
-        const size = s.pts.length * 8 + 40;
-        if (bytes + size > MAX_SNAPSHOT_BYTES) flush();
-        batch.push(s); bytes += size;
-      }
-      flush();
+      strokeBatches(list).forEach((batch, i) => post({ t: "strokes", page: pg, list: batch, reset: i === 0 }, true, to));
     }
   };
 

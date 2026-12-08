@@ -272,6 +272,16 @@ func (s *Server) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "cards.invalid")
 		return
 	}
+	// The column must be on this board; the new card goes below the column's last card.
+	if col, cerr := s.q.GetColumn(r.Context(), db.GetColumnParams{ID: colID, TenantID: mu.TenantID}); cerr != nil || col.BoardID != boardID {
+		writeErr(w, http.StatusBadRequest, "cards.invalid")
+		return
+	}
+	pos, err := s.q.NextCardPosition(r.Context(), db.NextCardPositionParams{ColumnID: colID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "cards.create_failed")
+		return
+	}
 	// Number per board (QUA-12): the board's sequence is the source of truth, never MAX+1.
 	seq, err := s.q.NextCardNumber(r.Context(), boardID)
 	if err != nil {
@@ -281,7 +291,7 @@ func (s *Server) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 	card, err := s.q.CreateCard(r.Context(), db.CreateCardParams{
 		TenantID: mu.TenantID, BoardID: boardID, ColumnID: colID, Title: req.Title,
 		Description: req.Description, Label: req.Label,
-		Due: req.Due, Priority: normalizePriority(req.Priority), SourceEmailID: req.SourceEmail, Position: 0,
+		Due: req.Due, Priority: normalizePriority(req.Priority), SourceEmailID: req.SourceEmail, Position: pos,
 		AssigneeID: s.resolveUser(r.Context(), mu, req.AssigneeID),
 		CreatedBy:  pgtype.UUID{Bytes: mu.ID, Valid: true},
 		ContactID:  s.resolveContact(r.Context(), mu, req.ContactID),
@@ -349,7 +359,7 @@ func (s *Server) handleMoveCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if entering {
-		s.applyAutomations(r.Context(), mu.TenantID, colID, card.ID)
+		s.applyAutomations(r.Context(), mu, colID, card.ID)
 	}
 	s.logCard(r.Context(), mu.TenantID, card.ID, mu.ID, "moved", req.ColumnID)
 	s.publishBoard(r.Context(), mu.TenantID, card.BoardID)
@@ -440,6 +450,7 @@ func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "cards.not_found")
 		return
 	}
+	s.notifyAssigned(r.Context(), mu, card, cur.AssigneeID, card.AssigneeID)
 	s.logCard(r.Context(), mu.TenantID, card.ID, mu.ID, "updated", "")
 	s.publishBoard(r.Context(), mu.TenantID, card.BoardID)
 	writeJSON(w, http.StatusOK, card)

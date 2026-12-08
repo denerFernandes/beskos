@@ -90,6 +90,7 @@ func (s *Service) PublicPage(ctx context.Context, slug, pageSlug string) (db.Wik
 	if err != nil || page.Status != "published" {
 		return db.WikiSpace{}, db.WikiPage{}, ErrNotFound
 	}
+	page.BodyHtml = freshHTML(page.BodyJson, page.BodyHtml)
 	return sp, page, nil
 }
 

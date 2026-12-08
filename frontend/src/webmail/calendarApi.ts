@@ -21,6 +21,9 @@ export interface Slot { starts_at: string; ends_at: string }
 // Schedule conflict error (server responds 409 with the colliding events).
 export class ConflictError extends Error { conflicts: CalEvent[]; constructor(c: CalEvent[]) { super("conflict"); this.conflicts = c; } }
 
+// The browser's IANA time zone ("America/Sao_Paulo").
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export const calendarApi = {
   events: (from: string, to: string) =>
     req<CalEvent[]>(`/api/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
@@ -61,13 +64,15 @@ export const calendarApi = {
   tagUpsert: (name: string, color: string) => req<Tag>("/api/tags", { method: "POST", body: JSON.stringify({ name, color }) }),
   tagDelete: (id: string) => req<{ status: string }>(`/api/tags/${id}`, { method: "DELETE" }),
   // Sends the browser's timezone so the AI can interpret "tomorrow 10am" in the user's own time.
-  aiParseEvent: (text: string) => req<EventDraft>("/api/ai/calendar/parse", { method: "POST", body: JSON.stringify({ text, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) }),
+  aiParseEvent: (text: string) => req<EventDraft>("/api/ai/calendar/parse", { method: "POST", body: JSON.stringify({ text, tz: browserZone() }) }),
   aiSuggestSlots: (duration_min: number, from: string, to: string) => req<{ slots: Slot[] }>("/api/ai/calendar/suggest", { method: "POST", body: JSON.stringify({ duration_min, from, to }) }),
-  // Export/import the calendar as iCalendar (.ics).
-  eventsExportUrl: () => mediaUrl("/api/events/export"),
+  // Export/import the calendar as iCalendar (.ics). The browser's time zone travels along: all-day
+  // dates and times without a zone are read and written in it.
+  eventsExportUrl: () => mediaUrl(`/api/events/export?tz=${encodeURIComponent(browserZone())}`),
   importEvents: async (file: File): Promise<{ imported: number }> => {
     const fd = new FormData();
     fd.append("file", file);
+    fd.append("tz", browserZone());
     const res = await fetch(apiUrl("/api/events/import"), { method: "POST", credentials: "include", headers: authHeaders(), body: fd });
     if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(translateError(b.error_code, b.error, res.status)); }
     return res.json();

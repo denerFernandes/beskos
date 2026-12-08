@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { WebmailSession } from "./auth";
 import type { Mailbox, EmailAttachment, EmailSummary, UploadedBlob } from "../jmap/types";
+import type { ListSort } from "../jmap/mailSort";
 import { MailReader } from "./MailReader";
 import { Compose, type ComposeInit } from "./Compose";
 import { addressNames, joinEmails } from "./replyAddressing";
@@ -15,7 +16,6 @@ import { EventModal } from "./EventModal";
 import { ExtractTasksModal } from "./ExtractTasksModal";
 import { toast } from "./toast";
 import { backend, contactsApi, labelKeyword } from "./backend";
-import { displayName } from "./util";
 import { IcFolder, IcChevron } from "../panel/icons";
 import { MailAdvancedSearch } from "./MailAdvancedSearch";
 import { sortFolders, folderLabel } from "./mailFolders";
@@ -31,16 +31,22 @@ import { useMailActions } from "./useMailActions";
 import type { MailOp } from "./mailActions";
 import { addressFilter, filterKey, selectAllFilter } from "./mailListFilter";
 import { useMailFolderAdmin } from "./useMailFolderAdmin";
+import { useDebouncedValue } from "./useDebouncedValue";
+import { QueryError } from "./QueryError";
+import { useUnreadOverride } from "./useUnreadOverride";
+import "./mail.css";
 
-export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClose }: { session: WebmailSession; search: string; sub?: string; sub2?: string; advOpen?: boolean; onAdvClose?: () => void }) {
+export function MailView({ session, search: typed, sub, sub2, advOpen = false, onAdvClose }: { session: WebmailSession; search: string; sub?: string; sub2?: string; advOpen?: boolean; onAdvClose?: () => void }) {
   const { t, i18n } = useTranslation();
   const svc = session.service;
   const qc = useQueryClient();
+  // The search box queries once the person stops typing, not once per keystroke.
+  const search = useDebouncedValue(typed.trim(), 300);
   // Real-time JMAP push lives in App (global). Here just the refetchInterval as a fallback.
 
   // Auto-refreshes the folder counters (new emails / read) every 20s and on window focus.
   const boxesQ = useQuery({
-    queryKey: ["mailboxes"], queryFn: () => svc.mailboxes(),
+    queryKey: ["mailboxes"], queryFn: () => svc.mailboxes(), retry: false,
     refetchInterval: 20000, refetchOnWindowFocus: true,
   });
   // Multiple compose windows at once (new ones and drafts), stacked at the bottom — like Gmail.
@@ -71,7 +77,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   const starred = sub === "starred";
   // View by label: /mail/mail/label:<id>. Like Starred, filters by keyword, without changing folder.
   const labelId = !rules && !starred && sub?.startsWith("label:") ? sub.slice("label:".length) : null;
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels() });
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels(), retry: false });
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   // Batch selection. Set (not array): checking/unchecking 50 rows has to be O(1).
@@ -145,6 +151,8 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     if (lastView.current && viewKey && lastView.current !== viewKey) setAdvFilter(null);
     if (viewKey) lastView.current = viewKey;
   }, [viewKey]);
+  // A new term typed in the search box replaces the advanced search: otherwise the box would do nothing.
+  useEffect(() => { if (search) setAdvFilter(null); }, [search]);
 
   // The list reloads on its own (new emails without reloading the page). Search doesn't stay in polling.
   // Separation by address (Mac Mail style): an alias delivers to the SAME mailbox, so "separating"
@@ -163,7 +171,11 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   // A new search term or filter shows its results from the first page: the page number of the
   // previous result set would point past the end of a shorter one. The render that sees the change
   // already queries page 1; the effect then drops ?p= from the URL.
-  const listFilterKey = filterKey({ search, advFilter, addrFilter, unreadOnly });
+  // List order (date | sender | subject), applied by the server to the whole view, not to one page.
+  const [sortBy, setSortBy] = useState<"date" | "from" | "subject">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const sort: ListSort = { property: sortBy === "date" ? "receivedAt" : sortBy, isAscending: sortDir === "asc" };
+  const listFilterKey = filterKey({ search, advFilter, addrFilter, unreadOnly }) + `|${sortBy}:${sortDir}`;
   const lastFilterKey = useRef(listFilterKey);
   const filterChanged = lastFilterKey.current !== listFilterKey;
   const page = filterChanged ? 1 : urlPage;
@@ -175,44 +187,29 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listFilterKey]);
 
+  // The search box leaves Trash and Spam out, unless one of them is the folder being looked at.
+  const excludeBoxes = folders.filter((f) => (f.role === "trash" || f.role === "junk") && f.id !== activeFolder).map((f) => f.id);
   const listQ = useQuery({
-    queryKey: ["emails", advFilter ? `adv:${JSON.stringify(advFilter)}` : search ? `s:${search}` : starred ? "starred" : labelId ? `label:${labelId}` : activeFolder, addrFilter, unreadOnly, page],
-    queryFn: () => (advFilter ? svc.searchAdvanced(advFilter, position)
-      : search ? svc.search(search, position)
-      : starred ? svc.listStarred(position)
-      : labelId ? svc.listByLabel(labelKeyword(labelId), position)
+    queryKey: ["emails", advFilter ? `adv:${JSON.stringify(advFilter)}` : search ? `s:${search}:${excludeBoxes.join(",")}` : starred ? "starred" : labelId ? `label:${labelId}` : activeFolder, addrFilter, unreadOnly, page, sortBy, sortDir],
+    queryFn: () => (advFilter ? svc.searchAdvanced(advFilter, position, 50, true, sort)
+      : search ? svc.search(search, position, 50, { sort, exclude: excludeBoxes })
+      : starred ? svc.listStarred(position, 50, sort)
+      : labelId ? svc.listByLabel(labelKeyword(labelId), position, 50, sort)
       // No collapsing when unread ones are requested: collapsed, the conversation shows the most
       // recent message and the filter would stop finding the old unread reply.
-      : addrJmapFilter ? svc.searchAdvanced(addrJmapFilter, position, 50, !unreadOnly)
-      : svc.listEmails(activeFolder!, position)),
+      : addrJmapFilter ? svc.searchAdvanced(addrJmapFilter, position, 50, !unreadOnly, sort)
+      : svc.listEmails(activeFolder!, position, 50, sort)),
     enabled: advFilter ? true : search ? search.length > 1 : starred || !!labelId || !!activeFolder,
-    refetchInterval: (search || advFilter) ? false : 20000, refetchOnWindowFocus: true,
+    refetchInterval: (search || advFilter) ? false : 20000, refetchOnWindowFocus: true, retry: false,
   });
-  const rawEmails = listQ.data?.items ?? [];
+  const emails = useMemo(() => listQ.data?.items ?? [], [listQ.data]);
   const total = listQ.data?.total ?? 0;
+  const searchTooShort = !advFilter && search.length === 1;
 
-  // List ordering (on the current page; the server already delivers by date). date | sender | subject.
-  const [sortBy, setSortBy] = useState<"date" | "from" | "subject">("date");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const emails = useMemo(() => {
-    const dir = sortDir === "asc" ? 1 : -1;
-    return [...rawEmails].sort((a, b) => {
-      if (sortBy === "from") return dir * displayName(a.from).localeCompare(displayName(b.from), undefined, { sensitivity: "base" });
-      if (sortBy === "subject") return dir * (a.subject || "").localeCompare(b.subject || "", undefined, { sensitivity: "base" });
-      return dir * (a.receivedAt || "").localeCompare(b.receivedAt || "");
-    });
-  }, [rawEmails, sortBy, sortDir]);
-
-  // The server counter can diverge from the actual content: a folder has shown "1 unread" with
-  // nothing unread in it. When "unread only" mode runs, the query total is the REAL count — we
-  // store it, and from then on it drives that folder's badge.
-  const [realUnread, setRealUnread] = useState<Record<string, number>>({});
-  useEffect(() => {
-    if (!unreadOnly || !activeFolder || listQ.data === undefined || addrFilter) return;
-    setRealUnread((v) => (v[activeFolder] === listQ.data!.total ? v : { ...v, [activeFolder]: listQ.data!.total }));
-  }, [unreadOnly, activeFolder, addrFilter, listQ.data]);
-  // unreadOf returns the number to show: the real count when we have it, otherwise the server's.
-  const unreadOf = (f: Mailbox) => realUnread[f.id] ?? f.unreadEmails;
+  // Folder badge: the server count, or the real count measured by "unread only" (useUnreadOverride).
+  const { unreadOf } = useUnreadOverride({
+    folders, activeFolder, total: listQ.data?.total, measuring: unreadOnly && !addrFilter,
+  });
 
   // Unread messages the address filter hides: the folder counter counts the WHOLE mailbox, so
   // with an address chosen it can say "1" without the list showing anything unread. Only
@@ -221,11 +218,11 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
   const hiddenUnread = useMemo(() => {
     if (!addrFilter || page > 1 || search || starred || labelId) return 0;
     const fo = folders.find((f) => f.id === activeFolder);
-    const folderUnread = fo ? (realUnread[fo.id] ?? fo.unreadEmails) : 0;
+    const folderUnread = fo ? unreadOf(fo) : 0;
     if (folderUnread === 0) return 0;
     const visible = emails.filter((m) => !m.keywords?.$seen).length;
     return Math.max(0, folderUnread - visible);
-  }, [addrFilter, page, search, starred, labelId, folders, activeFolder, emails, realUnread]);
+  }, [addrFilter, page, search, starred, labelId, folders, activeFolder, emails, unreadOf]);
 
   // Switching folder/page/search resets the selection: a batch marked in a list that's no longer
   // visible would apply actions to messages outside the view.
@@ -360,7 +357,9 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     // so the schedule is canceled first and the person is told.
     const rel = await backend.outboxReleaseDraft(id).catch(() => ({ canceled: false }));
     if (rel.canceled) { toast(t("webmail.scheduled.canceledForEdit")); void qc.invalidateQueries({ queryKey: ["outbox"] }); }
-    const m = await svc.getEmail(id);
+    let m: Awaited<ReturnType<typeof svc.getEmail>>;
+    try { m = await svc.getEmail(id); }
+    catch { toast(t("webmail.actionFailed")); refresh(); return; }
     const part = m.textBody?.[0]?.partId;
     const body = part ? m.bodyValues[part]?.value ?? "" : m.preview;
     // Preserves the draft's HTML (formatting, inline images) instead of only reloading the text.
@@ -395,7 +394,10 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
     }
   }
 
-  const listTitle = search ? t("webmail.searchResults") : starred ? t("webmail.starred") : folderLabel(t, folders.find((f) => f.id === activeFolder));
+  const listTitle = search || advFilter ? t("webmail.searchResults") : starred ? t("webmail.starred")
+    : labelId ? (labelsQ.data?.find((l) => l.id === labelId)?.name ?? t("webmail.labels.label"))
+    : folderLabel(t, folders.find((f) => f.id === activeFolder));
+  const listFailed = listQ.isError || (boxesQ.isError && !boxesQ.data);
 
   return (
     <div className={"mailgrid" + (rules ? " rules-mode" : "") + (selected ? " reading" : "")}
@@ -417,9 +419,9 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
       {rules ? <RulesView session={session} /> : (<>
       <section className="list">
         <div className={"list-resizer" + (resizing ? " dragging" : "")} onPointerDown={startResize}
-          role="separator" aria-orientation="vertical" aria-label="resize" />
+          role="separator" aria-orientation="vertical" aria-label={t("webmail.list.resize")} />
         <div className="mobtop">
-          <button className="ib" onClick={() => setFolderMenu(true)} aria-label="menu"><IcFolder size={18} /></button>
+          <button className="ib" onClick={() => setFolderMenu(true)} aria-label={t("webmail.list.folders")}><IcFolder size={18} /></button>
           <b>{listTitle}</b>
         </div>
         {/* Action bar: select-all, batch actions, empty (Trash/Spam), and pagination — like
@@ -452,7 +454,9 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
           </div>
         )}
 
-        {listQ.isLoading ? <div className="loading">…</div>
+        {listFailed ? <QueryError message={t("webmail.list.loadFailed")} onRetry={() => { void boxesQ.refetch(); void listQ.refetch(); }} />
+          : searchTooShort ? <div className="empty">{t("webmail.list.searchMinChars")}</div>
+          : listQ.isLoading ? <div className="loading">…</div>
           : emails.length === 0 ? <div className="empty">{t("webmail.emptyFolder")}</div>
           : emails.map((m) => (
             <MailListRow key={m.id} m={m} outgoing={outgoing} selected={selected} focusedId={focusedId}
@@ -465,7 +469,7 @@ export function MailView({ session, search, sub, sub2, advOpen = false, onAdvClo
       <section className="reader">
         {selected && (
           <div className="mobtop">
-            <button className="ib" onClick={closeEmail} aria-label="back"><IcChevron size={18} className="left" /></button>
+            <button className="ib" onClick={closeEmail} aria-label={t("common.back")}><IcChevron size={18} className="left" /></button>
             <b>{t("webmail.apps.mail")}</b>
           </div>
         )}

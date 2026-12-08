@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
@@ -64,7 +63,7 @@ func (s *Server) requireNote(w http.ResponseWriter, r *http.Request, need int) (
 
 func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	rows, err := s.q.ListNotes(r.Context(), db.ListNotesParams{
+	rows, err := s.q.ListNoteSummaries(r.Context(), db.ListNoteSummariesParams{
 		UserID: mu.ID, TenantID: mu.TenantID, Lim: 500,
 	})
 	if err != nil {
@@ -158,12 +157,11 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 			UpdatedBy: pgtype.UUID{Bytes: mu.ID, Valid: true},
 		})
 	} else {
-		n, err = s.q.UpdateNoteIfCurrent(r.Context(), db.UpdateNoteIfCurrentParams{
-			NoteID: id, TenantID: mu.TenantID, ExpectedUpdatedAt: *req.ExpectedUpdatedAt,
-			Title: strings.TrimSpace(req.Title), BodyJson: body, BodyText: noteText(body),
-			UpdatedBy: pgtype.UUID{Bytes: mu.ID, Valid: true},
+		n, err = s.saveNoteIfCurrent(r.Context(), noteSave{
+			NoteID: id, TenantID: mu.TenantID, UserID: mu.ID, Expected: *req.ExpectedUpdatedAt,
+			Title: req.Title, Body: body,
 		})
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, errNoteConflict) {
 			writeErr(w, http.StatusConflict, "notes.conflict")
 			return
 		}
@@ -172,7 +170,9 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "notes.save_failed")
 		return
 	}
-	s.publishMeetingNote(r.Context(), n, mu.ID)
+	if req.ExpectedUpdatedAt == nil {
+		s.publishMeetingNote(r.Context(), n, mu.ID)
+	}
 	writeJSON(w, http.StatusOK, n)
 }
 

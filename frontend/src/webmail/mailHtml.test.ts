@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanStyle, neutralize, mailCsp } from "./mailHtml";
+import { cleanStyle, neutralize, mailCsp, splitLinks } from "./mailHtml";
 
 // Vitest runs in node here (no jsdom/happy-dom installed), so DOMPurify itself cannot run. The
 // hook logic is pure over a tiny element stand-in, which is what these tests drive.
@@ -96,5 +96,18 @@ describe("mailCsp", () => {
     expect(blocked).not.toContain("https:");
     expect(blocked).not.toContain("script-src");
     expect(mailCsp(true)).toContain("img-src data: blob: https:");
+  });
+});
+
+describe("splitLinks", () => {
+  it("cuts web addresses out of plain text, leaving trailing punctuation as text", () => {
+    expect(splitLinks("See https://example.com/a?b=1. Thanks")).toEqual([
+      { text: "See " }, { text: "https://example.com/a?b=1", url: "https://example.com/a?b=1" }, { text: ". Thanks" },
+    ]);
+    expect(splitLinks("(http://x.org)")).toEqual([{ text: "(" }, { text: "http://x.org", url: "http://x.org" }, { text: ")" }]);
+  });
+  it("leaves text without addresses and non-web schemes alone", () => {
+    expect(splitLinks("no links here")).toEqual([{ text: "no links here" }]);
+    expect(splitLinks("javascript:alert(1)")).toEqual([{ text: "javascript:alert(1)" }]);
   });
 });

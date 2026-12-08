@@ -100,6 +100,15 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
     onError: (e) => toast((e as Error).message),
   });
 
+  // The form's times must be complete and the end after the start; saving waits until they are.
+  const timeError = (() => {
+    if (!date || (allDay ? !endDate : !start || !end)) return "cal.dateRequired";
+    const s0 = new Date(allDay ? `${date}T00:00` : `${date}T${start}`);
+    const e0 = new Date(allDay ? `${endDate}T23:59:59` : `${date}T${end}`);
+    if (isNaN(s0.getTime()) || isNaN(e0.getTime())) return "cal.dateRequired";
+    return e0 > s0 ? "" : "cal.endBeforeStart";
+  })();
+
   // Suggest a free time slot (AI): uses the current duration and searches within the day's
   // business window.
   const durationMin = () => Math.max(15, (new Date(`${date}T${end}`).getTime() - new Date(`${date}T${start}`).getTime()) / 60000);
@@ -156,8 +165,12 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
         footer={<><div className="grow" /><button className="chipbtn" onClick={onClose}>{t("common.close")}</button></>}>
         <div className="meet-form">
           <h3 style={{ margin: "0 0 2px" }}>{initial.title}</h3>
-          <div className="rsvp-when">{new Date(initial.starts_at).toLocaleString(i18n.language, { weekday: "long", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+          <div className="rsvp-when">{whenLabel(initial, i18n.language, t("cal.allDay"))}</div>
           {initial.location && <div className="rsvp-loc">{initial.location}</div>}
+          {(initial.attendees ?? []).length > 0 && (
+            <dl className="tk-meta"><Row label={t("cal.invitees")}><GuestList attendees={initial.attendees ?? []} /></Row></dl>
+          )}
+          {initial.meeting_room && <a className="chipbtn" href={`/mail/meet/${initial.meeting_room}`}><IcVideo size={15} /> {t("cal.joinMeet")}</a>}
           {initial.description && <p className="rsvp-desc">{initial.description}</p>}
           <div className="rsvp-block">
             <span className="rsvp-q">{t("cal.yourResponse")}</span>
@@ -174,10 +187,8 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
 
   // Owner, existing event, in READ mode: an event summary with the pencil to edit.
   if (initial && !editing) {
-    const s = new Date(initial.starts_at), e = new Date(initial.ends_at);
-    const when = initial.all_day
-      ? `${s.toLocaleDateString(i18n.language, { weekday: "long", day: "2-digit", month: "long" })} · ${t("cal.allDay")}`
-      : `${s.toLocaleDateString(i18n.language, { weekday: "long", day: "2-digit", month: "long" })} · ${s.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}–${e.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}`;
+    const whenRaw = whenLabel(initial, i18n.language, t("cal.allDay"));
+    const when = whenRaw.charAt(0).toLocaleUpperCase(i18n.language) + whenRaw.slice(1);
     const calName = (calsQ.data ?? []).find((c) => c.id === initial.calendar_id)?.name;
     return (
       <Drawer title={initial.title} onClose={onClose}
@@ -193,19 +204,7 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
             {initial.location && <Row label={t("cal.location")}>{initial.location}</Row>}
             {(initial.attendees ?? guests).length > 0 && (
               <Row label={t("cal.invitees")}>
-                <span className="ev-guests">
-                  {(initial.attendees ?? []).map((a) => (
-                    <span key={a.email} className="tk-who" title={a.email}>
-                      {a.avatar
-                        ? <img className="av" src={a.avatar} alt="" style={{ objectFit: "cover" }} />
-                        : <span className="av" style={{ background: hueFor(a.email) }}>{initials(a.name || a.email)}</span>}
-                      {a.name || a.email}
-                      {a.status === "organizer" && <span className="rsvp-tag maybe">{t("cal.organizer")}</span>}
-                      {a.status === "external" && <span className="rsvp-tag">{t("invp.external")}</span>}
-                      {a.status && !["organizer", "external", "pending", "invited"].includes(a.status) && <span className={"rsvp-tag " + a.status}>{t("cal.rsvp_" + a.status)}</span>}
-                    </span>
-                  ))}
-                </span>
+                <GuestList attendees={initial.attendees ?? []} />
               </Row>
             )}
             {initial.recur && <Row label={t("cal.repeat")}>{t("cal.repeat" + initial.recur.charAt(0).toUpperCase() + initial.recur.slice(1))}</Row>}
@@ -229,7 +228,7 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
         {initial && <button className="chipbtn" disabled={duplicate.isPending} onClick={() => duplicate.mutate()}><IcCopy size={14} /> {t("cal.duplicate")}</button>}
         <div className="grow" />
         <button className="chipbtn" onClick={() => (initial ? setEditing(false) : onClose())}>{t("common.cancel")}</button>
-        <button className="add" disabled={!title.trim() || save.isPending || !canSave} onClick={() => save.mutate(false)}>{t("contacts.save")}</button>
+        <button className="add" disabled={!title.trim() || save.isPending || !canSave || !!timeError} onClick={() => save.mutate(false)}>{t("contacts.save")}</button>
       </>}>
       <div className="meet-form">
           {isSeries && <p className="ev-note">{t("cal.seriesNote")}</p>}
@@ -259,14 +258,15 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
               <label>{t("cal.end")}<input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
             </div>
           )}
-          <button className="ai-suggest" onClick={() => suggest.mutate()} disabled={suggest.isPending}>
+          {timeError && <p className="ev-note err" role="alert">{t(timeError)}</p>}
+          <button className="ai-suggest" onClick={() => suggest.mutate()} disabled={suggest.isPending || !date}>
             {suggest.isPending ? <Spinner size={14} /> : <IcSparkle size={14} />} {suggest.isPending ? t("webmail.ai.thinking") : t("cal.suggestSlots")}
           </button>
           {slots && slots.length > 0 && (
             <div className="slot-chips">
               {slots.map((s, i) => (
                 <button key={i} type="button" className="slot-chip" onClick={() => pickSlot(s)}>
-                  {new Date(s.starts_at).toLocaleDateString(undefined, { weekday: "short", day: "2-digit", month: "short" })} · {new Date(s.starts_at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                  {new Date(s.starts_at).toLocaleDateString(i18n.language, { weekday: "short", day: "2-digit", month: "short" })} · {new Date(s.starts_at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
                 </button>
               ))}
             </div>
@@ -319,16 +319,46 @@ export function EventModal({ initial, day, prefillTitle, onClose, onSaved }: {
           {conflicts && (
             <div className="ev-conflict">
               <b>{t("cal.conflictTitle")}</b>
-              <ul>{conflicts.map((c) => <li key={c.id}>{c.title} · {new Date(c.starts_at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</li>)}</ul>
+              <ul>{conflicts.map((c) => <li key={c.id + c.starts_at}>{c.title} · {new Date(c.starts_at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}</li>)}</ul>
               <div className="ev-conflict-act">
                 <button className="chipbtn" onClick={() => setConflicts(null)}>{t("common.cancel")}</button>
                 <button className="chipbtn" onClick={() => suggest.mutate()} disabled={suggest.isPending}>{suggest.isPending ? <Spinner size={13} /> : <IcSparkle size={13} />} {t("cal.suggestAlt")}</button>
-                <button className="add" disabled={!canSave} onClick={() => { setConflicts(null); save.mutate(true); }}>{t("cal.continueAnyway")}</button>
+                <button className="add" disabled={!canSave || !!timeError} onClick={() => { setConflicts(null); save.mutate(true); }}>{t("cal.continueAnyway")}</button>
               </div>
             </div>
           )}
       </div>
     </Drawer>
+  );
+}
+
+// whenLabel describes when an event happens: one day or a range, with times unless all-day.
+function whenLabel(ev: CalEvent, lang: string, allDayLabel: string): string {
+  const s = new Date(ev.starts_at), e = new Date(ev.ends_at);
+  const day = (d: Date) => d.toLocaleDateString(lang, { weekday: "long", day: "2-digit", month: "long" });
+  const time = (d: Date) => d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  const oneDay = s.toDateString() === e.toDateString();
+  if (ev.all_day) return oneDay ? `${day(s)} · ${allDayLabel}` : `${day(s)} – ${day(e)} · ${allDayLabel}`;
+  return oneDay ? `${day(s)} · ${time(s)}–${time(e)}` : `${day(s)} ${time(s)} – ${day(e)} ${time(e)}`;
+}
+
+// GuestList shows the organizer and the guests of an event with their response.
+function GuestList({ attendees }: { attendees: NonNullable<CalEvent["attendees"]> }) {
+  const { t } = useTranslation();
+  return (
+    <span className="ev-guests">
+      {attendees.map((a) => (
+        <span key={a.email} className="tk-who" title={a.email}>
+          {a.avatar
+            ? <img className="av" src={a.avatar} alt="" style={{ objectFit: "cover" }} />
+            : <span className="av" style={{ background: hueFor(a.email) }}>{initials(a.name || a.email)}</span>}
+          {a.name || a.email}
+          {a.status === "organizer" && <span className="rsvp-tag maybe">{t("cal.organizer")}</span>}
+          {a.status === "external" && <span className="rsvp-tag">{t("invp.external")}</span>}
+          {a.status && !["organizer", "external", "pending", "invited"].includes(a.status) && <span className={"rsvp-tag " + a.status}>{t("cal.rsvp_" + a.status)}</span>}
+        </span>
+      ))}
+    </span>
   );
 }
 

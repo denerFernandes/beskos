@@ -3,17 +3,18 @@ import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { backend } from "./backend";
 import { toast } from "./toast";
+import { composeErrorText } from "./composeErrors";
 import { Spinner } from "./Spinner";
 import { IcSparkle, IcX } from "../panel/icons";
 
-// Inline "Write with AI" panel: generates the body from scratch based on an instruction.
+// Inline "Write with AI" panel: generates text from an instruction; the composer inserts it.
 export function AICompose({ onUse, onClose }: { onUse: (text: string) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [instruction, setInstruction] = useState("");
   const gen = useMutation({
     mutationFn: (tone: string) => backend.draft("", instruction, tone),
     onSuccess: (r) => onUse(r.draft),
-    onError: (e) => toast((e as Error).message),
+    onError: (e) => toast(composeErrorText(t, e)),
   });
   return (
     <div className="cmp-ai">

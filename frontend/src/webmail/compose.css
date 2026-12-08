@@ -1,0 +1,6 @@
+/* Composer additions. Selectors carry one extra class so they win over webmail.css regardless of load order. */
+.wm .rcpt-sugg button.active{background:var(--surface-2);}
+.wm .sig-editor .cmp-prompt{border-bottom:none;padding:6px 0;background:none;}
+@media (max-width:720px){
+  .wm .cmp-bg .cmp{min-width:0;}
+}

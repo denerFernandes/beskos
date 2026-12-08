@@ -31,8 +31,15 @@ export function AdminView({ section: param, detail, onSection, onDetail }: {
   // means "on the list". On desktop the side rail always shows everything, defaulting to Overview.
   const sel: Section | null = SECTIONS.includes(param as Section) ? (param as Section) : null;
 
-  if (me.isLoading) return <div className="loading">…</div>;
-  if (me.isError || !me.data) return <div className="empty">{(me.error as Error)?.message ?? "—"}</div>;
+  // Until the account loads, the console keeps its frame and title; only the body waits.
+  if (!me.data) return (
+    <div className="adm">
+      <aside className="adm-rail"><div className="adm-title">{t("panel.adminConsole")}</div></aside>
+      <section className="adm-main">
+        {me.isError ? <div className="pnl-empty pnl-err">{t("panel.loadFailed")}</div> : <div className="pnl-empty">…</div>}
+      </section>
+    </div>
+  );
   const d: Me = me.data;
 
   const items: { id: Section; label: string; icon: JSX.Element; show: boolean }[] = [

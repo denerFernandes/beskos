@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "Publikováno {{ok}} z {{total}} povinných",
     "dnsOptionalCount": "Volitelné: {{n}}",
     "dnsShow": "Zobrazit ({{n}})",
-    "dnsHide": "Skrýt"
+    "dnsHide": "Skrýt",
+    "loadFailed": "Domény se nepodařilo načíst.",
+    "detailLoadFailed": "Tuto doménu se nepodařilo načíst.",
+    "dnsCheckFailed": "Kontrolu DNS se nepodařilo dokončit."
   },
   "webmail": {
     "list": {
       "to": "Komu: {{who}}",
       "toMany": "Komu: {{who}} a +{{n}}",
-      "toNobody": "Komu: (bez příjemce)"
+      "toNobody": "Komu: (bez příjemce)",
+      "loadFailed": "Zprávy se nepodařilo načíst.",
+      "searchMinChars": "Pro hledání zadejte alespoň dva znaky.",
+      "resize": "Změnit velikost seznamu zpráv",
+      "folders": "Složky"
     },
     "searchPlaceholder": "Hledat v poště, lidech a přílohách",
     "searchResults": "Výsledky hledání",
@@ -319,7 +326,18 @@
         "overQuota": "Schránka nemá volné místo. Uvolněte místo a zkuste to znovu.",
         "forbiddenFrom": "Vybraná adresa odesílatele nemá oprávnění tuto zprávu odeslat.",
         "notFound": "Koncept již na serveru neexistuje. Uložte zprávu znovu."
-      }
+      },
+      "fmt": {
+        "bold": "Tučné",
+        "italic": "Kurzíva",
+        "underline": "Podtržené",
+        "bulletList": "Seznam s odrážkami",
+        "numberedList": "Číslovaný seznam",
+        "quote": "Citace",
+        "clear": "Vymazat formátování"
+      },
+      "linkInvalid": "Zadejte webovou adresu (https://) nebo e-mailovou adresu.",
+      "templatesError": "Šablony se nepodařilo načíst."
     },
     "reader": {
       "none": "Vyberte zprávu, kterou chcete číst.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Obrázky zablokovány ({{n}}) — zpráva je v nevyžádané poště.",
       "showImages": "Zobrazit obrázky",
       "spamTitle": "Proč je tato zpráva v nevyžádané poště?",
-      "spamWhy": "Podobá se zprávám označeným jako spam. Odkazy a obrázky jsou z bezpečnostních důvodů zablokovány."
+      "spamWhy": "Podobá se zprávám označeným jako spam. Odkazy a obrázky jsou z bezpečnostních důvodů zablokovány.",
+      "loadFailed": "Konverzaci se nepodařilo načíst.",
+      "notFound": "Tato zpráva již není k dispozici. Mohla být odstraněna nebo přesunuta.",
+      "replyOptions": "Další možnosti odpovědi",
+      "bodyFrame": "Obsah zprávy",
+      "attachmentFailed": "Přílohu se nepodařilo načíst."
     },
     "apps": {
       "today": "Dnes",
@@ -518,7 +541,23 @@
       "deleteColumnConfirm_many": "Odstranit sloupec {{name}} včetně {{count}} úkolu a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
       "deleteColumnConfirm_other": "Odstranit sloupec {{name}} včetně {{count}} úkolů a archivovaných úkolů v něm? Tuto akci nelze vrátit.",
       "deleteColumnConfirmEmpty": "Odstranit sloupec {{name}}? Archivované úkoly v tomto sloupci budou také odstraněny. Tuto akci nelze vrátit.",
-      "deleteCardConfirm": "Odstranit úkol {{key}} včetně komentářů, kontrolního seznamu a historie? Tuto akci nelze vrátit."
+      "deleteCardConfirm": "Odstranit úkol {{key}} včetně komentářů, kontrolního seznamu a historie? Tuto akci nelze vrátit.",
+      "boardsLoadFailed": "Nástěnky se nepodařilo načíst.",
+      "boardLoadFailed": "Nástěnku se nepodařilo načíst.",
+      "cardNotFound": "Tento úkol na nástěnce není. Mohl být archivován, odstraněn nebo přesunut na jinou nástěnku.",
+      "viewerHint": "Přístup pouze pro čtení. Změny na této nástěnce vyžadují přístup editora.",
+      "archivedTitle": "Archivované",
+      "archivedCards": "Archivované úkoly této nástěnky",
+      "archivedBoards": "Archivované nástěnky",
+      "noArchivedCards": "Na této nástěnce nejsou žádné archivované úkoly.",
+      "noArchivedBoards": "Nejsou k dispozici žádné archivované nástěnky.",
+      "archivedLoadFailed": "Archivované položky se nepodařilo načíst.",
+      "restore": "Obnovit",
+      "cardRestored": "Úkol obnoven",
+      "boardRestored": "Nástěnka obnovena",
+      "automationsLoadFailed": "Automatizace se nepodařilo načíst.",
+      "checklistLoadFailed": "Kontrolní seznam se nepodařilo načíst.",
+      "attachmentsLoadFailed": "Přílohy se nepodařilo načíst."
     },
     "calendar": {
       "newEvent": "Nová událost",
@@ -534,7 +573,13 @@
       "emails": "Vyžaduje pozornost",
       "noEvents": "Na dnešek není nic naplánováno.",
       "noTasks": "Žádné nevyřízené úkoly.",
-      "noAI": "Asistent AI není k dispozici."
+      "noAI": "Asistent AI není k dispozici.",
+      "loading": "Načítání…",
+      "loadError": "Tyto informace se nepodařilo načíst.",
+      "sourcesError": "Část dnešních informací se nepodařilo načíst, proto shrnutí nebylo vytvořeno.",
+      "aiError": "Shrnutí se nepodařilo vytvořit.",
+      "allDay": "Celý den",
+      "noEmails": "Doručená pošta neobsahuje žádné zprávy."
     },
     "files": {
       "title": "Soubory",
@@ -561,7 +606,8 @@
       "retrying": "Odeslání se nezdařilo. Je naplánován další pokus.",
       "openDraft": "Otevřít koncept",
       "dismiss": "Odebrat",
-      "canceledForEdit": "Naplánované odeslání této zprávy bylo zrušeno, protože byla otevřena k úpravám."
+      "canceledForEdit": "Naplánované odeslání této zprávy bylo zrušeno, protože byla otevřena k úpravám.",
+      "loadFailed": "Naplánované zprávy se nepodařilo načíst."
     },
     "templates": {
       "title": "Šablony odpovědí",
@@ -636,7 +682,8 @@
     "pwHintCommon": "Obsahuje slovo, které se v heslech vyskytuje velmi často.",
     "pwHintRepeat": "Vyhněte se opakování („abcabcabc“ není o mnoho silnější než „abc“).",
     "pwHintSequence": "Vyhněte se řadám znaků z klávesnice nebo abecedy.",
-    "pwHintWeak": "Přidejte další slovo nebo kombinujte velká písmena, číslice a symboly."
+    "pwHintWeak": "Přidejte další slovo nebo kombinujte velká písmena, číslice a symboly.",
+    "openSearch": "Hledat"
   },
   "settings": {
     "title": "Nastavení",
@@ -774,7 +821,8 @@
   "errors": {
     "generic": "Došlo k chybě",
     "unauthorized": "Neplatné přihlašovací údaje",
-    "http": "Chyba komunikace (HTTP {{status}})"
+    "http": "Chyba komunikace (HTTP {{status}})",
+    "network": "Chyba sítě. Zkontrolujte připojení a zkuste to znovu."
   },
   "server": {
     "chat.cannot_delete_general": "Výchozí kanál nelze odstranit.",
@@ -846,6 +894,32 @@
         "archived": "Kanál {{channel}} je archivován.",
         "not_member": "Autor již není členem kanálu {{channel}}.",
         "failed": "Odeslání do {{channel}} se nezdařilo."
+      },
+      "booking_new": {
+        "t": "Nová rezervace: {{name}}",
+        "b": "{{name}} ({{email}}) si rezervoval(a) schůzku na {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} se chce připojit",
+        "b": "{{name}} čeká na schválení připojení ke schůzce {{title}}"
+      },
+      "event_reminder": {
+        "t": "Připomenutí: {{title}}",
+        "b": "Začátek: {{when}}"
+      },
+      "event_updated": {
+        "t": "Událost přesunuta: {{title}}",
+        "b": "{{actor}} změnil(a) čas · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Událost zrušena: {{title}}",
+        "b": "{{actor}} zrušil(a) událost naplánovanou na {{when}}"
+      },
+      "task_due_soon": {
+        "t": "Blíží se termín: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Po termínu: {{card}}"
       }
     },
     "rsvp": {
@@ -1264,8 +1338,6 @@
     "profile.failed": "Profil nelze uložit",
     "security.invalid_method": "Neplatná metoda MFA",
     "mfa.org_required": "Vaše organizace vyžaduje dvoufázové ověření — nelze je vypnout",
-    "notif.booking_new.t": "Nová rezervace: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) si rezervoval(a) schůzku na {{when}}",
     "booking.not_found": "Rezervační stránka nebyla nalezena",
     "booking.slot_taken": "Termín je již obsazen",
     "booking.save_failed": "Uložení nastavení se nezdařilo",
@@ -1273,14 +1345,10 @@
     "timeoff.invalid_date": "Neplatné datum",
     "timeoff.create_failed": "Označení nepřítomnosti se nezdařilo",
     "timeoff.invalid_body": "Neplatný požadavek",
-    "notif.event_cancelled.t": "Událost zrušena: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} zrušil(a) událost z {{when}}",
     "billing.no_subscription": "Žádné aktivní předplatné",
     "billing.cancel_failed": "Zrušení se nezdařilo",
     "billing.resume_failed": "Obnovení se nezdařilo",
     "billing.portal_failed": "Otevření fakturačního portálu se nezdařilo",
-    "notif.meet_knock.t": "{{name}} se chce připojit",
-    "notif.meet_knock.b": "{{name}} čeká na schválení připojení ke schůzce {{title}}",
     "chat.cannot_archive_general": "Výchozí kanál nelze archivovat.",
     "chat.channel_archived": "Tento kanál je archivován — je pouze pro čtení.",
     "rbac.cannot_grant": "Nemůžete udělit ani odebrat oprávnění, které sami nemáte.",
@@ -1357,7 +1425,11 @@
     "meet.removed": "Hostitel odebral tento účet ze schůzky. Znovu se připojit lze po skončení schůzky.",
     "meet.cannot_kick_owner": "Vlastníka schůzky nelze ze schůzky odebrat.",
     "meet.recording_active": "V této schůzce již probíhá nahrávání.",
-    "notes.conflict": "Poznámku změnila jiná osoba."
+    "notes.conflict": "Poznámku změnila jiná osoba.",
+    "events.end_before_start": "Konec události musí následovat po jejím začátku.",
+    "contacts.import_error": "Kontakty se nepodařilo importovat. Zkuste to znovu za chvíli.",
+    "storage.file_in_use": "Tento soubor se stále používá v chatu, na wiki nebo v úkolech a nelze jej trvale odstranit. Nejprve jej odeberte z těchto míst.",
+    "meet.invalid_time": "Čas ukončení musí následovat po čase zahájení."
   },
   "members": {
     "title": "Členové",
@@ -1396,7 +1468,8 @@
     "phone": "Telefon",
     "sendCode": "Odeslat kód",
     "enabled": "Zapnuto",
-    "disabled": "Dvoufázové ověření vypnuto"
+    "disabled": "Dvoufázové ověření vypnuto",
+    "phonePh": "+420 601 234 567"
   },
   "billing": {
     "title": "Tarif a využití",
@@ -1518,7 +1591,10 @@
     "groups": "Týmy",
     "apps": "Aplikace",
     "appsHint": "Zapněte nebo vypněte aplikace organizace. Vypnuté aplikace zmizí z nabídky pro všechny uživatele, jejich integrace se přeruší a asistent AI k nim ztratí přístup (nástroje i agent).",
-    "appsSaved": "Aplikace aktualizovány"
+    "appsSaved": "Aplikace aktualizovány",
+    "loadFailed": "Konzoli pro správu se nepodařilo načíst.",
+    "overviewLoadFailed": "Některé údaje se nepodařilo načíst.",
+    "appsLoadFailed": "Seznam aplikací se nepodařilo načíst."
   },
   "branding": {
     "subtitle": "Přizpůsobte barvu a logo své organizace. Zobrazují se v horní části a na přihlašovací obrazovce.",
@@ -1553,7 +1629,8 @@
     "logoWhiteDark": "V tmavém režimu vynutit bílé logo",
     "previewLight": "světlý",
     "previewDark": "tmavý",
-    "logoWhiteDarkHint": "Vhodné pro tmavá loga, která na tmavém pozadí zanikají — logo se zobrazí jako bílá silueta."
+    "logoWhiteDarkHint": "Vhodné pro tmavá loga, která na tmavém pozadí zanikají — logo se zobrazí jako bílá silueta.",
+    "loadFailed": "Uložený vzhled se nepodařilo načíst. Změny nejsou k dispozici, dokud se nenačte."
   },
   "pro": {
     "upsellTitle": "K dispozici v edici Pro",
@@ -1659,7 +1736,12 @@
     "notOwnerHint": "Tento kontakt vidíte, protože s Vámi byla sdílena jedna z jeho skupin. Upravovat jej může pouze vlastník.",
     "deleteConfirm": "Odstranit {{name}}? Kontakt a všechny jeho poznámky budou trvale odstraněny.",
     "deleteGroupConfirm": "Odstranit skupinu {{name}}? Kontakty ve skupině zůstanou zachovány; skupina a její sdílení budou odstraněny.",
-    "sharesLoadFailed": "Aktuální sdílení této skupiny se nepodařilo načíst. Ukládání není k dispozici, dokud se nenačte."
+    "sharesLoadFailed": "Aktuální sdílení této skupiny se nepodařilo načíst. Ukládání není k dispozici, dokud se nenačte.",
+    "loadFailed": "Kontakty se nepodařilo načíst.",
+    "groupsLoadFailed": "Skupiny kontaktů se nepodařilo načíst.",
+    "sharedMark": "Sdíleno",
+    "sharedBy": "Sdílí {{name}}",
+    "domainPh": "firma.cz"
   },
   "files": {
     "title": "Soubory",
@@ -1819,7 +1901,8 @@
     "aiUnavailable": "AI není v tomto nasazení k dispozici.",
     "ai_base_url": "URL",
     "ai_api_key": "Klíč",
-    "ai_model": "Model"
+    "ai_model": "Model",
+    "scriptFailed": "Editor dokumentů se nepodařilo načíst."
   },
   "meet": {
     "prejoin": {
@@ -2005,12 +2088,25 @@
     "presNext": "Další snímek",
     "presBarHide": "Sbalit panel",
     "presBarShow": "Zobrazit panel",
-    "permissions": "Oprávnění"
+    "permissions": "Oprávnění",
+    "windowTitle": "Beskos — Zasedací místnost",
+    "roomLockedTitle": "Místnost je uzamčena",
+    "guestRemoved": "Hostitel odebral tohoto účastníka ze schůzky.",
+    "knockExpired": "Žádost o připojení vypršela bez odpovědi. Lze ji odeslat znovu.",
+    "loadingList": "Načítání schůzek…",
+    "peopleLoading": "Načítání účastníků…",
+    "peopleLoadFailed": "Seznam účastníků se nepodařilo načíst.",
+    "recDeleteConfirm": "Záznam bude trvale odstraněn.",
+    "cancelConfirm": "Schůzka bude zrušena pro všechny účastníky.",
+    "cancelMeeting": "Zrušit schůzku",
+    "endBeforeStart": "Čas ukončení musí následovat po čase zahájení."
   },
   "notif": {
     "title": "Oznámení",
     "readAll": "Označit vše jako přečtené",
-    "empty": "Žádná oznámení."
+    "empty": "Žádná oznámení.",
+    "loadError": "Oznámení se nepodařilo načíst.",
+    "actionError": "Oznámení se nepodařilo aktualizovat."
   },
   "cal": {
     "view_month": "Měsíc",
@@ -2109,7 +2205,17 @@
     "editSeries": "Upravit sérii",
     "deleteSeries": "Odstranit sérii",
     "seriesNote": "Změny se použijí na všechny výskyty této opakované události.",
-    "loadFailedNoSave": "Podrobnosti události se nepodařilo načíst. Ukládání je vypnuto, dokud se stránka znovu nenačte."
+    "loadFailedNoSave": "Podrobnosti události se nepodařilo načíst. Ukládání je vypnuto, dokud se stránka znovu nenačte.",
+    "loadFailed": "Kalendář se nepodařilo načíst.",
+    "prevPeriod": "Předchozí",
+    "nextPeriod": "Další",
+    "showMore_one": "Zobrazit {{count}} další událost",
+    "showMore_few": "Zobrazit {{count}} další události",
+    "showMore_many": "Zobrazit {{count}} další události",
+    "showMore_other": "Zobrazit {{count}} dalších událostí",
+    "endBeforeStart": "Konec musí následovat po začátku.",
+    "dateRequired": "Zadejte datum a časy události.",
+    "deleteCategoryConfirm": "Odstranit kategorii „{{name}}“? Bude odebrána pro celou organizaci."
   },
   "chat": {
     "youSuffix": " (Vy)",
@@ -2484,7 +2590,12 @@
     "multiHint": "Uživatel může být členem více týmů. Připojením k týmu se připojí i k jeho kanálu v chatu.",
     "save": "Uložit",
     "saved": "Týmy aktualizovány",
-    "noneYet": "Zatím nebyly vytvořeny žádné týmy."
+    "noneYet": "Zatím nebyly vytvořeny žádné týmy.",
+    "loadFailed": "Skupiny se nepodařilo načíst.",
+    "membersLoadFailed": "Členy této skupiny se nepodařilo načíst.",
+    "peopleLoadFailed": "Seznam osob se nepodařilo načíst.",
+    "deleteConfirm": "Odstranit skupinu {{name}}? Chatovací kanál a jeho historie zůstanou zachovány.",
+    "removeMemberConfirm": "Odebrat {{name}} z této skupiny a jejího kanálu?"
   },
   "crm": {
     "transfer": "Převést",
@@ -2557,7 +2668,12 @@
     "stOfTotal": "z {{n}}",
     "searchContact": "Hledat kontakt…",
     "linkContact": "Propojený kontakt",
-    "mergeConfirm": "Sloučit {{dup}} do kontaktu {{keep}}? Kontakt {{dup}} bude odstraněn. Jeho e-mailové adresy, telefonní čísla, štítky, skupiny, poznámky a úkoly přejdou do kontaktu {{keep}}; pokud mají oba kontakty jméno, pracovní pozici nebo společnost, zachovají se údaje kontaktu {{keep}}."
+    "mergeConfirm": "Sloučit {{dup}} do kontaktu {{keep}}? Kontakt {{dup}} bude odstraněn. Jeho e-mailové adresy, telefonní čísla, štítky, skupiny, poznámky a úkoly přejdou do kontaktu {{keep}}; pokud mají oba kontakty jméno, pracovní pozici nebo společnost, zachovají se údaje kontaktu {{keep}}.",
+    "notesLoadFailed": "Poznámky se nepodařilo načíst.",
+    "tasksLoadFailed": "Úkoly se nepodařilo načíst.",
+    "deleteNote": "Odstranit poznámku",
+    "deleteNoteConfirm": "Odstranit tuto poznámku? Bude trvale odebrána.",
+    "noteDeleted": "Poznámka odstraněna"
   },
   "comments": {
     "title": "Komentáře",
@@ -2566,7 +2682,8 @@
     "send": "Komentovat",
     "reply": "Odpovědět",
     "replyingTo": "Odpověď pro {{who}}",
-    "hint": "⌘/Ctrl + Enter odešle. Zmíněné osoby obdrží e-mail."
+    "hint": "⌘/Ctrl + Enter odešle. Zmíněné osoby obdrží e-mail.",
+    "loadFailed": "Komentáře se nepodařilo načíst."
   },
   "vacation": {
     "title": "Automatická odpověď v nepřítomnosti",
@@ -2640,7 +2757,11 @@
     "replyHint": "Automatická odpověď se každé osobě odesílá nejvýše jednou denně, aby nevznikla nekonečná výměna mezi dvěma automatickými odpověďmi.",
     "folderGone": "Složka tohoto pravidla již neexistuje. Server by bez upozornění vytvořil novou — vyberte jinou.",
     "on": "Zapnuto",
-    "off": "Vypnuto"
+    "off": "Vypnuto",
+    "loadFailed": "Pravidla se nepodařilo načíst.",
+    "saveFailed": "Pravidla se nepodařilo uložit. Nebyla použita žádná změna.",
+    "deleteConfirm": "Odstranit pravidlo „{{name}}“?",
+    "forwardPh": "jmeno@firma.cz"
   },
   "announce": {
     "title": "Oznámení organizace",
@@ -2827,7 +2948,8 @@
       "trabalho": "Práce"
     },
     "auditTitle": "Co asistent provedl",
-    "auditHint": "Každá provedená akce s popisem, co bylo provedeno a s čím."
+    "auditHint": "Každá provedená akce s popisem, co bylo provedeno a s čím.",
+    "loadFailed": "Paměť se nepodařilo načíst."
   },
   "public": {
     "guest": "Host",
@@ -3014,7 +3136,10 @@
       "question": "Tato stránka obsahuje neuložené změny. Při odchodu ze stránky budou zahozeny.",
       "discard": "Zahodit změny"
     },
-    "commentDeleteConfirm": "Tento komentář bude trvale odstraněn."
+    "commentDeleteConfirm": "Tento komentář bude trvale odstraněn.",
+    "loading": "Načítání…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Odebrat přístup uživatele {{name}}?"
   },
   "drivePicker": {
     "title": "Vybrat z Disku",
@@ -3042,7 +3167,10 @@
     "methodDesc": "Který druhý faktor splňuje zásadu.",
     "methodShort_any": "TOTP nebo SMS",
     "methodShort_totp": "Pouze TOTP",
-    "methodShort_sms": "Pouze SMS"
+    "methodShort_sms": "Pouze SMS",
+    "loadFailed": "Zásady zabezpečení se nepodařilo načíst. Změny nejsou k dispozici.",
+    "confirmOn": "Uložení těchto zásad ukončí všechny aktivní relace v organizaci kromě této.",
+    "confirmOnAction": "Uložit a ukončit relace"
   },
   "mfaGate": {
     "title": "Vaše organizace vyžaduje dvoufázové ověření",
@@ -3190,7 +3318,10 @@
     "deliversTo": "doručuje se: {{who}}",
     "remove": "Odebrat alias",
     "created": "Alias vytvořen.",
-    "removed": "Alias odebrán."
+    "removed": "Alias odebrán.",
+    "loadFailed": "Aliasy se nepodařilo načíst.",
+    "peopleLoadFailed": "Seznam osob se nepodařilo načíst. Nové aliasy nelze vytvořit.",
+    "removeConfirm": "Odebrat alias {{address}}? Zprávy zaslané na tuto adresu již nebudou doručovány."
   },
   "subscribe": {
     "title": "Předplatné Beskos",
@@ -3346,7 +3477,8 @@
     "loadLatest": "Načíst nejnovější verzi",
     "keepMine": "Ponechat tuto verzi",
     "richInPanel": "Tato poznámka obsahuje formátování, které v panelu schůzky nelze upravit. Upravit ji lze v Poznámkách.",
-    "openInNotes": "Otevřít v Poznámkách"
+    "openInNotes": "Otevřít v Poznámkách",
+    "draftConflict": "Toto zařízení uchovává neuložené změny této poznámky z dřívější návštěvy a poznámka se mezitím změnila."
   },
   "accountBanner": {
     "domainUnpublished": "Doména {{domain}} ještě není publikována v DNS. Do té doby nebude přicházet žádná pošta a odesílání je zablokováno.",
@@ -3368,7 +3500,9 @@
     "new": "Nový",
     "empty": "Zatím žádné dokumenty. Vytvořený dokument se zobrazí zde — a na Disku, kde je uložen.",
     "noMatch": "Žádný dokument s tímto názvem.",
-    "sharedWithMe": "sdíleno s Vámi"
+    "sharedWithMe": "sdíleno s Vámi",
+    "loadFailed": "Dokumenty se nepodařilo načíst.",
+    "openLocation": "Zobrazit na Disku"
   },
   "migration": {
     "title": "Import pošty",
@@ -3483,6 +3617,20 @@
     "emptyTrashConfirm_other": "Trvale odstranit {{count}} souborů v koši? Tuto akci nelze vrátit.",
     "linkExpiryCurrent": "Aktuálně: do {{date}}",
     "linkRemovePassword": "Odebrat heslo",
-    "linkPasswordWillClear": "Heslo bude odebráno při použití změn"
+    "linkPasswordWillClear": "Heslo bude odebráno při použití změn",
+    "storageUsedUnlimited": "Využito {{used}} · úložiště bez omezení",
+    "trashKept_one": "{{count}} soubor se stále používá v chatu, na wiki nebo v úkolech a zůstává v koši.",
+    "trashKept_few": "{{count}} soubory se stále používají v chatu, na wiki nebo v úkolech a zůstávají v koši.",
+    "trashKept_many": "{{count}} souboru se stále používá v chatu, na wiki nebo v úkolech a zůstává v koši.",
+    "trashKept_other": "{{count}} souborů se stále používá v chatu, na wiki nebo v úkolech a zůstává v koši.",
+    "loadFailed": "Soubory se nepodařilo načíst.",
+    "searchFailed": "Hledání se nepodařilo dokončit.",
+    "sharedLoadFailed": "Soubory sdílené s Vámi se nepodařilo načíst.",
+    "trashLoadFailed": "Koš se nepodařilo načíst.",
+    "versionsLoadFailed": "Historii verzí se nepodařilo načíst.",
+    "sharesLoadFailed": "Seznam osob s přístupem se nepodařilo načíst.",
+    "shareExternalConfirm": "{{email}} nepatří do organizace. Vytvoří se veřejný odkaz na tento soubor a odešle se e-mailem na tuto adresu. Kdokoli s odkazem může soubor otevřít.",
+    "shareExternalAction": "Sdílet odkazem",
+    "externalRemovedLinkActive": "Přístup odebrán. Veřejný odkaz odeslaný e-mailem zůstává aktivní, dokud není Obecný přístup nastaven na Omezený."
   }
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { backend } from "./backend";
 import { Spinner, AiThinking } from "./Spinner";
+import { apiErrorText } from "./mailErrors";
 
 // "Write with AI" drawer: generates a real reply draft (backend.draft) and lets it be used.
 export function AIDrawer({
@@ -34,7 +35,7 @@ export function AIDrawer({
             {gen.isPending ? <><Spinner size={14} /> {t("webmail.ai.generating")}</> : "✦ " + t("webmail.ai.generate")}
           </button>
           {gen.isPending && <div className="ai-think-row"><AiThinking /></div>}
-          {gen.isError && <p className="err">{(gen.error as Error).message}</p>}
+          {gen.isError && <p className="err">{apiErrorText(gen.error, t("errors.generic"))}</p>}
           {draft && (
             <>
               <div className="draft"><div className="lbl">✦ {t("webmail.ai.draftGenerated")}</div>{draft}</div>

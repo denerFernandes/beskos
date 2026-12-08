@@ -51,6 +51,10 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "groups.invalid")
 		return
 	}
+	members, ok := s.tenantMemberIDs(w, r, mu.TenantID, req.Members)
+	if !ok {
+		return
+	}
 	// The group's channel carries the group's name, and channel names are unique per tenant.
 	if s.channelNameTakenOr409(w, r, name, uuid.Nil) {
 		return
@@ -71,12 +75,28 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	// The creator joins the group; the rest, if they came in the request.
 	s.addMember(r.Context(), g, mu.TenantID, mu.ID)
-	for _, id := range req.Members {
-		if uid, perr := uuid.Parse(id); perr == nil {
-			s.addMember(r.Context(), g, mu.TenantID, uid)
-		}
+	for _, uid := range members {
+		s.addMember(r.Context(), g, mu.TenantID, uid)
 	}
 	writeJSON(w, http.StatusCreated, groupDTO{ID: g.ID.String(), Name: g.Name, ChannelID: uuidStr(g.ChannelID)})
+}
+
+// tenantMemberIDs parses the requested member ids and checks that each one belongs to the
+// caller's tenant (never trust an id coming from the request). On failure it writes the error.
+func (s *Server) tenantMemberIDs(w http.ResponseWriter, r *http.Request, tenantID uuid.UUID, raw []string) ([]uuid.UUID, bool) {
+	out := make([]uuid.UUID, 0, len(raw))
+	for _, id := range raw {
+		uid, err := uuid.Parse(id)
+		if err == nil {
+			_, err = s.q.GetMailUserInTenant(r.Context(), db.GetMailUserInTenantParams{ID: uid, TenantID: tenantID})
+		}
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "members.not_found")
+			return nil, false
+		}
+		out = append(out, uid)
+	}
+	return out, true
 }
 
 // addMember puts the user in the group AND in the group's channel (the two go together).
@@ -154,7 +174,11 @@ func (s *Server) handleListGroupMembers(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "groups.not_found")
 		return
 	}
-	members, _ := s.q.ListGroupMembers(r.Context(), id)
+	members, err := s.q.ListGroupMembersInTenant(r.Context(), db.ListGroupMembersInTenantParams{GroupID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "groups.failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(members))
 }
 
@@ -202,7 +226,11 @@ func (s *Server) handleUserGroups(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "members.not_found")
 		return
 	}
-	groups, _ := s.q.ListGroupsForUser(r.Context(), id)
+	groups, err := s.q.ListGroupsForUserInTenant(r.Context(), db.ListGroupsForUserInTenantParams{UserID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "groups.failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(groups))
 }
 
@@ -226,7 +254,11 @@ func (s *Server) handleSetUserGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncUserGroups(r.Context(), mu.TenantID, id, req.GroupIDs)
-	groups, _ := s.q.ListGroupsForUser(r.Context(), id)
+	groups, err := s.q.ListGroupsForUserInTenant(r.Context(), db.ListGroupsForUserInTenantParams{UserID: id, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "groups.failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(groups))
 }
 
@@ -246,7 +278,7 @@ func (s *Server) syncUserGroups(ctx context.Context, tenantID, userID uuid.UUID,
 		target[gid] = true
 		s.addMember(ctx, g, tenantID, userID)
 	}
-	current, _ := s.q.ListGroupsForUser(ctx, userID)
+	current, _ := s.q.ListGroupsForUserInTenant(ctx, db.ListGroupsForUserInTenantParams{UserID: userID, TenantID: tenantID})
 	for _, c := range current {
 		if target[c.ID] {
 			continue

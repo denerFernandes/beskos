@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { BlockNoteSchema, defaultInlineContentSpecs, filterSuggestionItems, PartialBlock } from "@blocknote/core";
-import * as locales from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/mantine";
 import {
   useCreateBlockNote, SuggestionMenuController, getDefaultReactSlashMenuItems,
@@ -16,6 +15,7 @@ import { backend, colleaguesApi } from "./backend";
 import { apiBase } from "../apiBase";
 import { toast } from "./toast";
 import { WikiCollabProvider } from "./WikiCollabProvider";
+import { blockNoteDictionary } from "./wikiDictionary";
 import { IcSparkle } from "../panel/icons";
 
 // WikiEditor is the wiki's rich editor — BlockNote (core MPL-2.0; B2). body_json is the ARRAY of blocks
@@ -28,6 +28,12 @@ function textToBlocks(text: string): PartialBlock[] {
   if (paras.length === 0) return [{ type: "paragraph" }];
   return paras.map((p) => ({ type: "paragraph", content: p }));
 }
+
+// The relay's hello arrives in milliseconds when the socket is up; a peer answers our sync request
+// about as fast. The waits are long enough for a slow link and short enough that a lone editor
+// with a dead socket is not left looking at an empty page.
+const HELLO_WAIT_MS = 1500;
+const PEER_SYNC_WAIT_MS = 5000;
 
 // Stable color per name for the collaborative cursor.
 const CURSOR_COLORS = ["#e07a5f", "#3d84a8", "#81b29a", "#f2a154", "#9b5de5", "#00afb9", "#ef476f", "#118ab2"];
@@ -87,7 +93,7 @@ export function WikiEditor({ value, bodyText, onChange, pageId, pages, readOnly 
     return textToBlocks(bodyText ?? "");
   };
 
-  const dictionary = i18n.language.toLowerCase().startsWith("pt") ? locales.pt : locales.en;
+  const dictionary = blockNoteDictionary(i18n.language);
   // Images/files inserted into the page: upload to DRIVE + a public link for the file (the page's
   // reader — including the public route — needs a reachable URL). The warning that these links
   // are public lives in the public-access toggle (WikiShareDrawer).
@@ -112,25 +118,33 @@ export function WikiEditor({ value, bodyText, onChange, pageId, pages, readOnly 
   );
 
   // Seed rule (B10): only the FIRST one in the room loads the body_json; the rest sync up.
-  // Safety net: if the hello doesn't arrive (WS blocked/offline), seed anyway after a
-  // moment — editing alone must never open blank; the optimistic 409 protects the rest.
+  // Safety nets: with no hello (WS blocked/offline) it seeds after HELLO_WAIT_MS, so editing alone
+  // never opens blank; with peers in the room it waits for their state and seeds only if none
+  // arrives within PEER_SYNC_WAIT_MS (a peer whose connection is dead). Once a peer's state has
+  // arrived it never seeds: two independently seeded docs merge into doubled content.
   const seeded = useRef(false);
   useEffect(() => {
     if (!collab) return;
+    const provider = collab.provider;
     const docEmpty = () => editor.document.length === 0 ||
       (editor.document.length === 1 && !(editor.document[0] as { content?: unknown[] }).content?.length);
     const seed = () => {
-      if (seeded.current) return;
+      if (seeded.current || provider.remoteSynced) return;
       seeded.current = true;
       if (docEmpty()) editor.replaceBlocks(editor.document, seedBlocks());
     };
-    collab.provider.onHello = (peers) => {
-      if (peers === 0) seed();
-      // peers>0: the content comes from syncing with peers; the fallback below covers phantom connections.
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const armFallback = (ms: number) => {
+      clearTimeout(fallback);
+      fallback = setTimeout(() => { if (docEmpty()) seed(); }, ms);
     };
-    // 600ms: the local hello arrives in ~10ms; if the WS is down, the content can't wait.
-    const fallback = setTimeout(() => { if (docEmpty()) seed(); }, 600);
-    return () => clearTimeout(fallback);
+    armFallback(HELLO_WAIT_MS);
+    provider.onRemoteSync = () => clearTimeout(fallback);
+    provider.onHello = (peers) => {
+      if (peers === 0) { clearTimeout(fallback); seed(); }
+      else if (!provider.remoteSynced) armFallback(PEER_SYNC_WAIT_MS);
+    };
+    return () => { clearTimeout(fallback); provider.onHello = undefined; provider.onRemoteSync = undefined; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collab, editor]);
 

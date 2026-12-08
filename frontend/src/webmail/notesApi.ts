@@ -15,6 +15,10 @@ export interface Note {
   role_rank: number;
 }
 
+// A list entry: the note without its body. preview is the start of the plain text; the body comes
+// from the single-note fetch.
+export type NoteSummary = Omit<Note, "body_json" | "body_text"> & { preview: string };
+
 export const NOTE_RANK_EDITOR = 3;
 export const NOTE_RANK_OWNER = 4;
 
@@ -39,7 +43,7 @@ export const notesApi = {
   // invited or simply present. Fetching it again re-runs the sharing, so whoever arrives late is
   // added too.
   forMeeting: (meetingId: string) => req<Note>(`/api/meet/meetings/${meetingId}/note`),
-  list: () => req<{ notes: Note[] }>("/api/notes"),
+  list: () => req<{ notes: NoteSummary[] }>("/api/notes"),
   get: (id: string) => req<Note>(`/api/notes/${id}`),
   create: (body: NoteInput) => req<Note>("/api/notes", { method: "POST", body: JSON.stringify(body) }),
   // keepalive lets the request finish while the page is being closed (bodies under 64 KB only).

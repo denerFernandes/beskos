@@ -70,17 +70,22 @@ export function GroupsSidebar({ active, onSelect, allCount, count }: {
         <InlineConfirm key={g.id} question={t("contacts.deleteGroupConfirm", { name: g.name })} actionLabel={t("contacts.delete")}
           busy={del.isPending} onConfirm={() => del.mutate(g.id)} onCancel={() => setConfirmDel(null)} />
       ) : (
-        <div key={g.id} className={"grp-item" + (active === g.id ? " on" : "")} onClick={() => onSelect(g.id)}>
+        <div key={g.id} className={"grp-item" + (active === g.id ? " on" : "")} onClick={() => onSelect(g.id)}
+          title={g.shared ? t("contacts.sharedBy", { name: g.owner_name }) : undefined}>
           <span className="dot" style={{ background: g.color }} />
-          <span className="gn">{g.name}</span>
+          <span className="gn">{g.name}{g.shared && <span className="grp-owner">{g.owner_name}</span>}</span>
           <span className="cc">{count(g.id)}</span>
-          <span className="acts">
-            <button title={t("contacts.shareGroup")} onClick={(e) => { e.stopPropagation(); setSharing(g); }}><IcUsers size={14} /></button>
-            <button title={t("contacts.rename")} onClick={(e) => { e.stopPropagation(); start(g); }}><IcPencil size={14} /></button>
-            <button title={t("contacts.delete")} onClick={(e) => { e.stopPropagation(); setConfirmDel(g.id); }}><IcTrash size={14} /></button>
-          </span>
+          {/* A group shared with me is read-only: only its owner shares, renames or deletes it. */}
+          {!g.shared && (
+            <span className="acts">
+              <button title={t("contacts.shareGroup")} onClick={(e) => { e.stopPropagation(); setSharing(g); }}><IcUsers size={14} /></button>
+              <button title={t("contacts.rename")} onClick={(e) => { e.stopPropagation(); start(g); }}><IcPencil size={14} /></button>
+              <button title={t("contacts.delete")} onClick={(e) => { e.stopPropagation(); setConfirmDel(g.id); }}><IcTrash size={14} /></button>
+            </span>
+          )}
         </div>
       ))}
+      {q.isError && <p className="cd-empty err" role="alert">{t("contacts.groupsLoadFailed")}</p>}
 
       {adding ? editor(() => create.mutate())
         : <button className="newg" onClick={() => { setAdding(true); setName(""); setColor(PALETTE[0]); }}>+ {t("contacts.newGroup")}</button>}

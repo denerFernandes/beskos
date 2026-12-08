@@ -156,17 +156,6 @@ WHERE id = $1 AND tenant_id = $2 AND owner_user_id = $10 RETURNING *;
 -- Owner's recurring masters (recur <> ''); the backend expands the occurrences within the requested range.
 SELECT * FROM events WHERE owner_user_id = $1 AND recur <> '' AND deleted_at IS NULL ORDER BY starts_at;
 
--- name: EventsToRemind :many
--- Events whose reminder should fire now: start within the lead time (remind_minutes), still in
--- the future, with the reminder on and not yet notified. Brings along the owner, to notify them.
-SELECT id, owner_user_id, tenant_id, title, starts_at FROM events
-WHERE remind_minutes > 0 AND NOT reminded AND owner_user_id IS NOT NULL AND deleted_at IS NULL
-  AND starts_at > now() AND starts_at - make_interval(mins => remind_minutes) <= now()
-ORDER BY starts_at LIMIT 200;
-
--- name: MarkEventReminded :exec
-UPDATE events SET reminded = true WHERE id = $1;
-
 -- name: DeleteEvent :exec
 -- Soft-delete: sets deleted_at (can be undone via RestoreEvent). Owner only, within their tenant.
 UPDATE events SET deleted_at = now() WHERE id = $1 AND tenant_id = $2 AND owner_user_id = $3 AND deleted_at IS NULL;
@@ -424,9 +413,6 @@ SELECT * FROM file_versions WHERE id = $1 AND file_id = $2 AND tenant_id = $3;
 -- name: ListVersionBlobs :many
 SELECT DISTINCT blob_key FROM file_versions WHERE file_id = $1 AND tenant_id = $2;
 
--- name: MaxVersionByName :one
-SELECT COALESCE(max(version), 0)::int FROM storage_files WHERE tenant_id = $1 AND name = $2;
-
 -- name: CreateShare :one
 -- Upsert: sharing again with the same person CHANGES the permission instead of creating another
 -- row — this is how "reader" is swapped for "editor" without deleting and redoing the share.
@@ -582,9 +568,6 @@ VALUES ($1, $2, $3, $4) RETURNING *;
 -- name: DeleteCrmNote :exec
 DELETE FROM crm_notes WHERE id = $1 AND author_id = $2;
 
--- name: ListContactGroups :many
-SELECT * FROM contact_groups WHERE owner_user_id = $1 ORDER BY name;
-
 -- name: CreateContactGroup :one
 INSERT INTO contact_groups (tenant_id, owner_user_id, name, color) VALUES ($1, $2, $3, $4) RETURNING *;
 
@@ -604,11 +587,6 @@ SELECT c.name, c.email FROM contact_group_members m
 JOIN contacts c ON c.id = m.contact_id
 WHERE m.group_id = $1 AND c.owner_user_id = $2 AND c.email <> '' ORDER BY c.name;
 
--- name: ListContactMemberships :many
-SELECT m.contact_id, m.group_id FROM contact_group_members m
-JOIN contacts c ON c.id = m.contact_id
-WHERE c.owner_user_id = $1;
-
 -- ===== Billing and quotas =====
 
 -- name: CountMailboxesByTenant :one
@@ -619,8 +597,8 @@ SELECT (SELECT count(*) FROM mail_users u WHERE u.tenant_id = $1)
      + (SELECT count(*) FROM email_aliases a WHERE a.tenant_id = $1);
 
 -- name: SumStorageBytes :one
-SELECT COALESCE(sum(size), 0)::bigint
-FROM (SELECT DISTINCT ON (blob_key) size FROM storage_files WHERE tenant_id = $1) t;
+SELECT COALESCE(sum(size), 0)::bigint FROM (SELECT DISTINCT ON (blob_key) size FROM (SELECT blob_key, size FROM storage_files WHERE storage_files.tenant_id = $1
+  UNION ALL SELECT blob_key, size FROM file_versions WHERE file_versions.tenant_id = $1) b) t; -- distinct blobs of files and versions
 
 -- name: UpdateTenantPlan :exec
 UPDATE tenants SET plan = $2 WHERE id = $1;
@@ -715,9 +693,6 @@ VALUES ($1, $2, $3, $4, $5) RETURNING *;
 -- name: GetKnock :one
 SELECT * FROM meeting_lobby WHERE id = $1;
 
--- name: ListPendingKnocks :many
-SELECT * FROM meeting_lobby WHERE meeting_id = $1 AND status = 'pending' ORDER BY created_at;
-
 -- name: SetKnockStatus :one
 UPDATE meeting_lobby SET status = $2 WHERE id = $1 RETURNING *;
 
@@ -732,13 +707,6 @@ ON CONFLICT (tenant_id, name) DO UPDATE SET color = EXCLUDED.color RETURNING *;
 
 -- name: DeleteTag :exec
 DELETE FROM tags WHERE id = $1 AND tenant_id = $2;
-
--- name: EventsOverlapping :many
-SELECT * FROM events WHERE owner_user_id = $1 AND starts_at < $3 AND ends_at > $2 ORDER BY starts_at;
-
--- name: EventsOverlappingExcept :many
--- Like EventsOverlapping, but ignores one event (the one being edited) so it doesn't conflict with itself.
-SELECT * FROM events WHERE owner_user_id = $1 AND starts_at < $3 AND ends_at > $2 AND id <> $4 ORDER BY starts_at;
 
 -- name: CreateUserGroup :one
 INSERT INTO user_groups (tenant_id, name, created_by) VALUES ($1, $2, $3) RETURNING *;
@@ -765,15 +733,6 @@ ON CONFLICT (group_id, user_id) DO NOTHING;
 
 -- name: RemoveUserFromGroup :exec
 DELETE FROM user_group_members WHERE group_id = $1 AND user_id = $2;
-
--- name: ListGroupMembers :many
-SELECT u.id, u.email, u.name, u.role
-FROM user_group_members m JOIN mail_users u ON u.id = m.user_id
-WHERE m.group_id = $1 ORDER BY u.name, u.email;
-
--- name: ListGroupsForUser :many
-SELECT g.id, g.name FROM user_group_members m JOIN user_groups g ON g.id = m.group_id
-WHERE m.user_id = $1 ORDER BY g.name;
 
 -- name: UpdateChannelName :one
 UPDATE channels SET name = $3 WHERE id = $1 AND tenant_id = $2 RETURNING *;
@@ -857,11 +816,10 @@ SELECT f.*, l.password_hash, l.permission, l.allow_download FROM file_links l JO
 WHERE l.token = $1 AND (l.expires_at IS NULL OR l.expires_at > now()) AND f.deleted_at IS NULL;
 
 -- name: ListFilesSharedWithMe :many
--- Files another person in the tenant shared with me (principal = my email). DISTINCT because
--- the same person may have shared the file more than once.
-SELECT DISTINCT f.* FROM storage_shares sh
-JOIN storage_files f ON f.id = sh.file_id
-WHERE sh.tenant_id = $1 AND sh.principal = $2 AND f.deleted_at IS NULL
+-- Files others shared with me directly (my email) or with the whole organization ('@org').
+SELECT DISTINCT f.* FROM storage_shares sh JOIN storage_files f ON f.id = sh.file_id
+WHERE sh.tenant_id = @tenant_id AND f.tenant_id = @tenant_id AND (lower(sh.principal) = lower(@email::text) OR sh.principal = '@org')
+  AND f.owner_user_id IS DISTINCT FROM @user_id AND f.deleted_at IS NULL
 ORDER BY f.created_at DESC;
 
 -- name: GetFileIfSharedWithMe :one
@@ -992,13 +950,6 @@ UPDATE calendars SET name = $3, color = $4 WHERE id = $1 AND owner_user_id = $2 
 
 -- name: DeleteCalendar :exec
 DELETE FROM calendars WHERE id = $1 AND owner_user_id = $2;
-
--- name: FreeBusy :many
--- A colleague's busy blocks (start/end only, no details) within a range. The handler validates
--- that the target is in the same tenant. Ignores trashed events.
-SELECT starts_at, ends_at FROM events
-WHERE owner_user_id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND all_day = false
-  AND starts_at < $4 AND ends_at > $3 ORDER BY starts_at;
 
 -- name: GetCalendar :one
 SELECT * FROM calendars WHERE id = $1 AND owner_user_id = $2;

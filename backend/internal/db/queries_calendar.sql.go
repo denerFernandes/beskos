@@ -7,9 +7,54 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const cancelEventMeetings = `-- name: CancelEventMeetings :exec
+UPDATE meetings SET status = 'canceled'
+WHERE event_id = $1 AND tenant_id = $2 AND status = 'scheduled'
+`
+
+type CancelEventMeetingsParams struct {
+	EventID  pgtype.UUID `json:"event_id"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+}
+
+// Cancels the scheduled meetings linked to a deleted event.
+func (q *Queries) CancelEventMeetings(ctx context.Context, arg CancelEventMeetingsParams) error {
+	_, err := q.db.Exec(ctx, cancelEventMeetings, arg.EventID, arg.TenantID)
+	return err
+}
+
+const claimEventReminder = `-- name: ClaimEventReminder :execrows
+INSERT INTO event_reminder_sends (event_id, tenant_id, user_id, occurs_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (event_id, user_id, occurs_at) DO NOTHING
+`
+
+type ClaimEventReminderParams struct {
+	EventID  uuid.UUID `json:"event_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	OccursAt time.Time `json:"occurs_at"`
+}
+
+// Records that a recipient was reminded of one occurrence; 0 rows means it was already sent.
+func (q *Queries) ClaimEventReminder(ctx context.Context, arg ClaimEventReminderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimEventReminder,
+		arg.EventID,
+		arg.TenantID,
+		arg.UserID,
+		arg.OccursAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const deleteEventInvite = `-- name: DeleteEventInvite :exec
 
@@ -22,13 +67,44 @@ type DeleteEventInviteParams struct {
 	UserID   uuid.UUID `json:"user_id"`
 }
 
-// Calendar: invitee diffing and access checks.
+// Calendar: invitee diffing, access checks, busy time, reminders and the linked meeting.
 //
 // Every query filters tenant_id (law 5.1).
 // Removes one invitee from an event, leaving the others (and their RSVP) untouched.
 func (q *Queries) DeleteEventInvite(ctx context.Context, arg DeleteEventInviteParams) error {
 	_, err := q.db.Exec(ctx, deleteEventInvite, arg.EventID, arg.TenantID, arg.UserID)
 	return err
+}
+
+const importedEventExists = `-- name: ImportedEventExists :one
+SELECT EXISTS (
+  SELECT 1 FROM events
+  WHERE owner_user_id = $1::uuid AND tenant_id = $2 AND deleted_at IS NULL
+    AND title = $3 AND starts_at = $4 AND ends_at = $5
+)::bool AS found
+`
+
+type ImportedEventExistsParams struct {
+	OwnerUserID uuid.UUID `json:"owner_user_id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	Title       string    `json:"title"`
+	StartsAt    time.Time `json:"starts_at"`
+	EndsAt      time.Time `json:"ends_at"`
+}
+
+// Reports whether the user already has a live event with this title and these times (used to
+// skip duplicates when the same calendar file is imported again).
+func (q *Queries) ImportedEventExists(ctx context.Context, arg ImportedEventExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, importedEventExists,
+		arg.OwnerUserID,
+		arg.TenantID,
+		arg.Title,
+		arg.StartsAt,
+		arg.EndsAt,
+	)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const isEventInvitee = `-- name: IsEventInvitee :one
@@ -49,4 +125,227 @@ func (q *Queries) IsEventInvitee(ctx context.Context, arg IsEventInviteeParams) 
 	var invited bool
 	err := row.Scan(&invited)
 	return invited, err
+}
+
+const listBusyEvents = `-- name: ListBusyEvents :many
+SELECT e.id, e.tenant_id, e.owner_user_id, e.title, e.description, e.location, e.color, e.starts_at, e.ends_at, e.source_email_id, e.created_at, e.tags, e.meeting_room, e.remind_minutes, e.reminded, e.all_day, e.recur, e.recur_until, e.deleted_at, e.calendar_id, e.booking_id, e.kind FROM events e
+WHERE e.tenant_id = $1 AND e.deleted_at IS NULL
+  AND ($2::bool OR e.all_day = false)
+  AND (e.owner_user_id = $3::uuid OR EXISTS (
+        SELECT 1 FROM event_invites i
+        WHERE i.event_id = e.id AND i.tenant_id = e.tenant_id AND i.user_id = $3::uuid AND i.status = 'accepted'))
+  AND e.starts_at < $4
+  AND (e.ends_at > $5 OR (e.recur <> '' AND (e.recur_until IS NULL OR e.recur_until >= $5)))
+ORDER BY e.starts_at
+`
+
+type ListBusyEventsParams struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	IncludeAllDay bool      `json:"include_all_day"`
+	UserID        uuid.UUID `json:"user_id"`
+	ToTs          time.Time `json:"to_ts"`
+	FromTs        time.Time `json:"from_ts"`
+}
+
+// The user's live events that may occupy time in [from_ts, to_ts): their own and those they
+// accepted. One-off events overlap the range; recurring masters start before its end and have
+// not finished before its start (the caller expands them). All-day events only when asked.
+func (q *Queries) ListBusyEvents(ctx context.Context, arg ListBusyEventsParams) ([]Event, error) {
+	rows, err := q.db.Query(ctx, listBusyEvents,
+		arg.TenantID,
+		arg.IncludeAllDay,
+		arg.UserID,
+		arg.ToTs,
+		arg.FromTs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OwnerUserID,
+			&i.Title,
+			&i.Description,
+			&i.Location,
+			&i.Color,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.SourceEmailID,
+			&i.CreatedAt,
+			&i.Tags,
+			&i.MeetingRoom,
+			&i.RemindMinutes,
+			&i.Reminded,
+			&i.AllDay,
+			&i.Recur,
+			&i.RecurUntil,
+			&i.DeletedAt,
+			&i.CalendarID,
+			&i.BookingID,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventReminderCandidates = `-- name: ListEventReminderCandidates :many
+SELECT id, tenant_id, owner_user_id, title, starts_at, ends_at, remind_minutes, recur, recur_until, created_at
+FROM events
+WHERE remind_minutes > 0 AND deleted_at IS NULL AND owner_user_id IS NOT NULL
+  AND starts_at - make_interval(mins => remind_minutes) <= now()
+  AND ((recur = '' AND starts_at > now() AND NOT reminded
+        AND GREATEST(starts_at - make_interval(mins => remind_minutes), created_at) > now() - interval '15 minutes')
+       OR (recur <> '' AND (recur_until IS NULL OR recur_until > now())))
+ORDER BY (recur <> ''), starts_at
+LIMIT 2000
+`
+
+type ListEventReminderCandidatesRow struct {
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	OwnerUserID   pgtype.UUID        `json:"owner_user_id"`
+	Title         string             `json:"title"`
+	StartsAt      time.Time          `json:"starts_at"`
+	EndsAt        time.Time          `json:"ends_at"`
+	RemindMinutes int32              `json:"remind_minutes"`
+	Recur         string             `json:"recur"`
+	RecurUntil    pgtype.Timestamptz `json:"recur_until"`
+	CreatedAt     time.Time          `json:"created_at"`
+}
+
+// Live events whose reminder may be due now: one-off events that have not started and whose
+// reminder moment (or creation, when created after that moment) falls in the last 15 minutes,
+// and recurring series that have begun and not ended. The worker computes the occurrence, applies
+// the same window to it and skips the ones already sent. `reminded` marks one-off events reminded
+// before per-occurrence records existed. One-off events come first so series never crowd them out.
+func (q *Queries) ListEventReminderCandidates(ctx context.Context) ([]ListEventReminderCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listEventReminderCandidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventReminderCandidatesRow
+	for rows.Next() {
+		var i ListEventReminderCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OwnerUserID,
+			&i.Title,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.RemindMinutes,
+			&i.Recur,
+			&i.RecurUntil,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventReminderRecipients = `-- name: ListEventReminderRecipients :many
+SELECT u.id, u.language FROM mail_users u
+WHERE u.tenant_id = $1
+  AND (u.id = (SELECT e.owner_user_id FROM events e WHERE e.id = $2 AND e.tenant_id = $1)
+       OR u.id IN (SELECT i.user_id FROM event_invites i
+                   WHERE i.event_id = $2 AND i.tenant_id = $1 AND i.status <> 'declined'))
+`
+
+type ListEventReminderRecipientsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	EventID  uuid.UUID `json:"event_id"`
+}
+
+type ListEventReminderRecipientsRow struct {
+	ID       uuid.UUID `json:"id"`
+	Language string    `json:"language"`
+}
+
+// Who is reminded of an event: the owner and every invitee who has not declined.
+func (q *Queries) ListEventReminderRecipients(ctx context.Context, arg ListEventReminderRecipientsParams) ([]ListEventReminderRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listEventReminderRecipients, arg.TenantID, arg.EventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventReminderRecipientsRow
+	for rows.Next() {
+		var i ListEventReminderRecipientsRow
+		if err := rows.Scan(&i.ID, &i.Language); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeEventReminderSends = `-- name: PurgeEventReminderSends :exec
+DELETE FROM event_reminder_sends WHERE occurs_at < now() - interval '30 days'
+`
+
+// Drops reminder records of occurrences long past (they can no longer be due again).
+func (q *Queries) PurgeEventReminderSends(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, purgeEventReminderSends)
+	return err
+}
+
+const reopenEventMeetings = `-- name: ReopenEventMeetings :exec
+UPDATE meetings SET status = 'scheduled'
+WHERE event_id = $1 AND tenant_id = $2 AND status = 'canceled' AND actual_start IS NULL
+`
+
+type ReopenEventMeetingsParams struct {
+	EventID  pgtype.UUID `json:"event_id"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+}
+
+// Undoes CancelEventMeetings when the event is restored.
+func (q *Queries) ReopenEventMeetings(ctx context.Context, arg ReopenEventMeetingsParams) error {
+	_, err := q.db.Exec(ctx, reopenEventMeetings, arg.EventID, arg.TenantID)
+	return err
+}
+
+const syncEventMeetingTimes = `-- name: SyncEventMeetingTimes :exec
+UPDATE meetings SET scheduled_start = $1, scheduled_end = $2, title = $3
+WHERE event_id = $4 AND tenant_id = $5 AND status = 'scheduled'
+`
+
+type SyncEventMeetingTimesParams struct {
+	StartsAt pgtype.Timestamptz `json:"starts_at"`
+	EndsAt   pgtype.Timestamptz `json:"ends_at"`
+	Title    string             `json:"title"`
+	EventID  pgtype.UUID        `json:"event_id"`
+	TenantID uuid.UUID          `json:"tenant_id"`
+}
+
+// Moves the meeting linked to an event to the event's new times (scheduled meetings only).
+func (q *Queries) SyncEventMeetingTimes(ctx context.Context, arg SyncEventMeetingTimesParams) error {
+	_, err := q.db.Exec(ctx, syncEventMeetingTimes,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Title,
+		arg.EventID,
+		arg.TenantID,
+	)
+	return err
 }

@@ -26,3 +26,11 @@ export function dropOrder(columnCardIds: string[], dragged: string, beforeId: st
   if (at >= 0) ids.splice(at, 0, dragged); else ids.push(dragged);
   return { ids, movedId: columnCardIds.includes(dragged) ? undefined : dragged };
 }
+
+// cardPersonKey identifies a card's primary assignee: the user id, or "legacy:<text>" for an assignee
+// who was never a user (migration 00026), or "" when unassigned. Two people with the same name stay
+// apart because the key is the id, not the name.
+export function cardPersonKey(c: Pick<Card, "assignee_id" | "assignee">): string {
+  if (c.assignee_id) return c.assignee_id;
+  return c.assignee ? "legacy:" + c.assignee : "";
+}

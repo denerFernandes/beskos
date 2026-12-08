@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { type Calendar, type Tag } from "./backend";
 import { Drawer } from "./Drawer";
 import { Avatar } from "./Avatar";
+import { InlineConfirm } from "./InlineConfirm";
 import { IcTrash, IcSearch } from "../panel/icons";
 
 // Fixed pastel palette for categories: the user picks among these four; the event card gets a
@@ -21,28 +22,45 @@ export function CalendarSidebar({ cals, hiddenCals, onToggleCal, onAddCal, onDel
   colleagues: { id: string; name: string; email: string }[]; fbUser: string; setFbUser: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  // Deleting asks first, inline under the row (calendars and categories have no undo).
+  const [confirm, setConfirm] = useState<{ kind: "cal"; item: Calendar } | { kind: "cat"; item: Tag } | null>(null);
+  const confirmRow = (kind: "cal" | "cat", id: string) => confirm?.kind === kind && confirm.item.id === id && (
+    <div className="csw-confirm">
+      <InlineConfirm
+        question={t(kind === "cal" ? "cal.deleteCalendarConfirm" : "cal.deleteCategoryConfirm", { name: confirm.item.name })}
+        actionLabel={t("common.delete")}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => { if (confirm.kind === "cal") onDeleteCal(confirm.item); else onDeleteCat(confirm.item); setConfirm(null); }} />
+    </div>
+  );
   return (
     <aside className="csw-side">
       <div className="rlabel" style={{ margin: "0 0 7px" }}>{t("cal.myCalendars")}</div>
       {cals.map((c) => (
-        <div key={c.id} className={"grp-item" + (hiddenCals.has(c.id) ? " dim" : "")} onClick={() => onToggleCal(c.id)}>
-          <span className="dot" style={{ background: c.color }} />
-          <span className="gn">{c.name}</span>
-          <span className="acts">
-            <button title={t("cal.deleteCalendar")} onClick={(e) => { e.stopPropagation(); onDeleteCal(c); }}><IcTrash size={14} /></button>
-          </span>
+        <div key={c.id}>
+          <div className={"grp-item" + (hiddenCals.has(c.id) ? " dim" : "")} onClick={() => onToggleCal(c.id)}>
+            <span className="dot" style={{ background: c.color }} />
+            <span className="gn">{c.name}</span>
+            <span className="acts">
+              <button title={t("cal.deleteCalendar")} aria-label={t("cal.deleteCalendar")} onClick={(e) => { e.stopPropagation(); setConfirm({ kind: "cal", item: c }); }}><IcTrash size={14} /></button>
+            </span>
+          </div>
+          {confirmRow("cal", c.id)}
         </div>
       ))}
       <button className="newg" onClick={onAddCal}>+ {t("cal.addCalendar")}</button>
 
       <div className="rlabel">{t("cal.categories")}</div>
       {cats.map((c) => (
-        <div key={c.id} className={"grp-item" + (hiddenCats.has(c.name) ? " dim" : "")} onClick={() => onToggleCat(c.name)}>
-          <span className="dot" style={{ background: c.color }} />
-          <span className="gn">{c.name}</span>
-          <span className="acts">
-            <button title={t("cal.deleteCategory")} onClick={(e) => { e.stopPropagation(); onDeleteCat(c); }}><IcTrash size={14} /></button>
-          </span>
+        <div key={c.id}>
+          <div className={"grp-item" + (hiddenCats.has(c.name) ? " dim" : "")} onClick={() => onToggleCat(c.name)}>
+            <span className="dot" style={{ background: c.color }} />
+            <span className="gn">{c.name}</span>
+            <span className="acts">
+              <button title={t("cal.deleteCategory")} aria-label={t("cal.deleteCategory")} onClick={(e) => { e.stopPropagation(); setConfirm({ kind: "cat", item: c }); }}><IcTrash size={14} /></button>
+            </span>
+          </div>
+          {confirmRow("cat", c.id)}
         </div>
       ))}
       <button className="newg" onClick={onAddCat}>+ {t("cal.addCategory")}</button>

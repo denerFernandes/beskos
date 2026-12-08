@@ -6,7 +6,7 @@
 
 -- name: ListBoards :many
 -- Per-user visibility: owner, legacy (no owner and no grants = whole org), a grant (org/user/group),
--- or a card assigned to the user on the board (automatic access).
+-- or a card assigned to the user on the board, as primary or additional assignee (automatic access).
 SELECT b.* FROM boards b WHERE b.tenant_id = @tenant_id AND b.archived_at IS NULL AND (
     b.owner_user_id = @user_id
     OR (b.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM board_grants g WHERE g.board_id = b.id))
@@ -18,6 +18,8 @@ SELECT b.* FROM boards b WHERE b.tenant_id = @tenant_id AND b.archived_at IS NUL
                 SELECT 1 FROM user_group_members ugm
                 WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))))
     OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = @user_id)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = @user_id)
 ) ORDER BY b.created_at;
 -- name: ListArchivedBoards :many
 SELECT * FROM boards WHERE tenant_id = $1 AND archived_at IS NOT NULL ORDER BY archived_at DESC;
@@ -34,6 +36,8 @@ SELECT b.* FROM boards b WHERE b.tenant_id = @tenant_id AND b.archived_at IS NOT
                 SELECT 1 FROM user_group_members ugm
                 WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))))
     OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = @user_id)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = @user_id)
 ) ORDER BY b.archived_at DESC;
 -- name: SetBoardArchived :one
 -- Archives (true) or restores (false) a board. Only within the same tenant.
@@ -67,7 +71,8 @@ ORDER BY c.n
 LIMIT 1
 RETURNING *;
 -- name: BoardRole :one
--- Effective role (rank) on the board: 0=no access, 1=viewer, 3=editor, 4=manager. Assigned card = 3.
+-- Effective role (rank) on the board: 0=no access, 1=viewer, 3=editor, 4=manager. A card assigned
+-- to the user, as primary or additional assignee, gives 3.
 SELECT COALESCE(MAX(rank), 0)::int AS role_rank FROM (
     SELECT CASE WHEN b.owner_user_id = @user_id THEN 4
                 WHEN b.owner_user_id IS NULL AND NOT EXISTS (
@@ -85,7 +90,10 @@ SELECT COALESCE(MAX(rank), 0)::int AS role_rank FROM (
             WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id)))
     UNION ALL
     SELECT 3 FROM cards c
-    WHERE c.board_id = @board_id AND c.tenant_id = @tenant_id AND c.assignee_id = @user_id LIMIT 1
+    WHERE c.board_id = @board_id AND c.tenant_id = @tenant_id AND c.assignee_id = @user_id
+    UNION ALL
+    SELECT 3 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+    WHERE c.board_id = @board_id AND c.tenant_id = @tenant_id AND ca.user_id = @user_id
 ) t;
 -- name: ListBoardGrants :many
 SELECT * FROM board_grants WHERE tenant_id = @tenant_id AND board_id = @board_id
@@ -164,6 +172,8 @@ WHERE c.tenant_id = @tenant_id AND c.archived_at IS NULL AND b.archived_at IS NU
                   SELECT 1 FROM user_group_members ugm
                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))))
       OR EXISTS (SELECT 1 FROM cards c2 WHERE c2.board_id = b.id AND c2.assignee_id = @user_id)
+      OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c3 ON c3.id = ca.card_id
+                 WHERE c3.board_id = b.id AND ca.user_id = @user_id)
   )
 -- Exact key first (whoever types "QUA-12" wants that specific task), then the most recent.
 ORDER BY (upper(b.prefix || '-' || c.number) = upper(@q::text)) DESC, c.created_at DESC
@@ -207,11 +217,13 @@ SELECT count(*) FROM cards WHERE column_id = $1 AND tenant_id = $2;
 -- name: DeleteCard :exec
 DELETE FROM cards WHERE id = $1 AND tenant_id = $2;
 -- name: CardsDueForNotify :many
--- Cards with a due date (due 'YYYY-MM-DD') up to the cutoff, with an assignee, not yet notified
+-- Live cards (card and board not archived) with a due date (due 'YYYY-MM-DD') up to the cutoff,
+-- with an assignee, not yet notified
 -- for THIS due date. ISO dates compare lexicographically, so <= $1 catches overdue and due-by cards.
-SELECT * FROM cards
-WHERE due <> '' AND due <= $1 AND assignee_id IS NOT NULL AND due_notified_for <> due
-ORDER BY due LIMIT 200;
+SELECT c.* FROM cards c JOIN boards b ON b.id = c.board_id
+WHERE c.due <> '' AND c.due <= $1 AND c.assignee_id IS NOT NULL AND c.due_notified_for <> c.due
+  AND c.archived_at IS NULL AND b.archived_at IS NULL
+ORDER BY c.due LIMIT 200;
 -- name: MarkCardDueNotified :exec
 UPDATE cards SET due_notified_for = due WHERE id = $1;
 
@@ -285,7 +297,30 @@ SELECT * FROM cards WHERE id = $1 AND tenant_id = $2;
 -- ===== Kanban planning: WIP, multiple assignees, dependencies =====
 -- name: CountCardsInColumn :one
 SELECT count(*) FROM cards WHERE column_id = $1 AND archived_at IS NULL;
--- name: AddCardAssignee :exec
+-- name: ListCardAssignees :many
+SELECT user_id FROM card_assignees WHERE card_id = $1;
+-- name: NextCardPosition :one
+-- Position after the last card of the column, so a new card lands at the bottom.
+SELECT (COALESCE(max(position), 0) + 1)::int FROM cards WHERE column_id = $1 AND tenant_id = $2;
+-- name: BoardAudience :many
+-- Tenant users who can see the board: org admins plus everyone ListBoards would show it to.
+SELECT u.id FROM mail_users u JOIN boards b ON b.id = @board_id AND b.tenant_id = u.tenant_id
+WHERE u.tenant_id = @tenant_id AND (
+    u.role IN ('owner', 'admin', 'internal_admin')
+    OR b.owner_user_id = u.id
+    OR (b.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM board_grants g WHERE g.board_id = b.id))
+    OR EXISTS (
+        SELECT 1 FROM board_grants g WHERE g.board_id = b.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = u.id)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = u.id))))
+    OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = u.id)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = u.id)
+);
+-- name: AddCardAssignee :execrows
 INSERT INTO card_assignees (card_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 -- name: RemoveCardAssignee :exec
 DELETE FROM card_assignees WHERE card_id = $1 AND user_id = $2;

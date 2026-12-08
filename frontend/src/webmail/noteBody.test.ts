@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPlainBody, paragraphs } from "./noteBody";
+import { isPlainBody, paragraphs, plainText } from "./noteBody";
 
 describe("isPlainBody", () => {
   it("accepts what the panel writes", () => {
@@ -24,5 +24,12 @@ describe("paragraphs", () => {
   it("writes one block per line", () => {
     expect(paragraphs("a\nb")).toHaveLength(2);
     expect(paragraphs("")).toEqual([{ type: "paragraph", content: [] }]);
+  });
+});
+
+describe("plainText", () => {
+  it("reverses paragraphs", () => {
+    expect(plainText(paragraphs("one\n\ntwo"))).toBe("one\n\ntwo");
+    expect(plainText(null)).toBe("");
   });
 });

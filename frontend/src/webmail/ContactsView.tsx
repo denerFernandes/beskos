@@ -10,6 +10,8 @@ import { initials, hueFor } from "./util";
 import { toast } from "./toast";
 import { triggerDownload } from "../apiBase";
 import { IcPlus, IcUpload, IcDownload, IcGlobe } from "../panel/icons";
+import "./contacts.css";
+import { matches } from "./contactSearch";
 
 // CONTACTS: a single list — companies and people together, the person showing the company alongside.
 // Viewing is governed by GROUP (shared with teams); editing belongs to the owner.
@@ -58,12 +60,7 @@ function ContactList({ search, onOpen }: { search: string; onOpen: (id: string) 
     if (kind !== "all") cs = cs.filter((c) => c.kind === kind);
     if (group) cs = cs.filter((c) => c.group_ids.includes(group));
     const s = search.trim().toLowerCase();
-    if (s) {
-      cs = cs.filter((c) => c.name.toLowerCase().includes(s) || (c.email ?? "").toLowerCase().includes(s)
-        || (c.company_name ?? c.company ?? "").toLowerCase().includes(s)
-        || (c.domain ?? "").toLowerCase().includes(s)
-        || (c.title ?? "").toLowerCase().includes(s));
-    }
+    if (s) cs = cs.filter((c) => matches(c, s));
     return cs;
   }, [q.data, search, kind, group]);
 
@@ -108,6 +105,12 @@ function ContactList({ search, onOpen }: { search: string; onOpen: (id: string) 
             </div>
 
             {q.isLoading ? <div className="loading">…</div>
+              : q.isError ? (
+                <div className="empty err" role="alert">
+                  <p>{t("contacts.loadFailed")}</p>
+                  <button className="chipbtn" onClick={() => void q.refetch()}>{t("common.retry")}</button>
+                </div>
+              )
               : list.length === 0 ? <div className="empty">{t("contacts.empty")}</div>
               : (
                 <div className="cts-grid">
@@ -132,7 +135,9 @@ function Card({ c, onOpen }: { c: Contact; onOpen: () => void }) {
     <div className="ctc" onClick={onOpen}>
       <div className={"av" + (c.kind === "company" ? " sq" : "")} style={{ background: hueFor(c.domain || c.email || c.name) }}>{initials(c.name)}</div>
       <div className="info">
-        <div className="nm">{c.name}<span className={"ctc-kind " + c.kind}>{t(c.kind === "company" ? "contacts.kind_company" : "contacts.kind_person")}</span></div>
+        <div className="nm">{c.name}<span className={"ctc-kind " + c.kind}>{t(c.kind === "company" ? "contacts.kind_company" : "contacts.kind_person")}</span>
+          {c.is_owner === false && <span className="ctc-shared" title={t("contacts.notOwnerHint")}>{t("contacts.sharedMark")}</span>}
+        </div>
         {c.email && <div className="em">{c.email}</div>}
         {sub && <div className="em" style={{ fontFamily: "inherit" }}>{sub}</div>}
         {c.tags?.length > 0 && <div className="tags">{c.tags.map((tg) => <span className="tag-pill" key={tg}>{tg}</span>)}</div>}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -17,21 +18,22 @@ import (
 // Board real-time + archive card/board + edit comment.
 //
 // Real-time reuses the same hub (Redis pub/sub) and WebSocket as chat — the same path meeting
-// notes already use. A "board" event is published to every user in the tenant after each
-// mutation; the frontend, on receiving it, revalidates the board. It's coarse invalidation (not
-// incremental): a board changes far less often than a busy channel, so this is enough.
+// notes already use. A "board" event is published after each mutation to the tenant users who can
+// see the board; the frontend, on receiving it, revalidates the board. It's coarse invalidation
+// (not incremental): a board changes far less often than a busy channel, so this is enough.
 
 func (s *Server) publishBoard(ctx context.Context, tenantID, boardID uuid.UUID) {
 	if s.hub == nil {
 		return
 	}
-	people, err := s.q.ListColleagues(ctx, tenantID)
+	ids, err := s.q.BoardAudience(ctx, db.BoardAudienceParams{BoardID: boardID, TenantID: tenantID})
 	if err != nil {
+		slog.Error("board realtime: audience query failed", "board", boardID, "err", err)
 		return
 	}
-	rcpt := make([]string, 0, len(people))
-	for _, p := range people {
-		rcpt = append(rcpt, p.ID.String())
+	rcpt := make([]string, 0, len(ids))
+	for _, id := range ids {
+		rcpt = append(rcpt, id.String())
 	}
 	if len(rcpt) == 0 {
 		return

@@ -63,13 +63,15 @@ export function MeetReactions() {
   }, [myId, myName, post]);
 
   // Receives reactions from others. Kept in a ref so the handler sees the current state without resubscribing.
-  const onMsgRef = useRef<(m: RMsg) => void>(() => {});
-  onMsgRef.current = (m) => {
-    if (m.by === myId) return; // already shown locally
+  // Who raised a hand comes from the sending participant LiveKit reports, never from the payload,
+  // so nobody can raise or lower a hand in someone else's name.
+  const onMsgRef = useRef<(m: RMsg, from: { identity: string; name?: string }) => void>(() => {});
+  onMsgRef.current = (m, from) => {
+    if (from.identity === myId) return; // already shown locally
     if (m.t === "emoji") { showEmoji(m.e); return; }
     setHands((h) => {
-      const rest = h.filter((x) => x.id !== m.by);
-      return m.up ? [...rest, { id: m.by, name: m.name || m.by }] : rest;
+      const rest = h.filter((x) => x.id !== from.identity);
+      return m.up ? [...rest, { id: from.identity, name: from.name || from.identity }] : rest;
     });
   };
   const handRef = useRef(myHand);
@@ -77,9 +79,10 @@ export function MeetReactions() {
 
   useEffect(() => {
     if (!roomCtx) return;
-    const onData = (payload: Uint8Array, _p?: unknown, _k?: unknown, topic?: string) => {
+    const onData = (payload: Uint8Array, p?: { identity?: string; name?: string }, _k?: unknown, topic?: string) => {
       if (topic && topic !== "react") return;
-      try { onMsgRef.current(JSON.parse(dec.decode(payload)) as RMsg); } catch { /* invalid */ }
+      if (!p?.identity) return; // no known sender (server-sent data): not a reaction
+      try { onMsgRef.current(JSON.parse(dec.decode(payload)) as RMsg, { identity: p.identity, name: p.name }); } catch { /* invalid */ }
     };
     // A newcomer joined: if my hand is raised, re-announce it so they see it.
     const onJoin = () => { if (handRef.current) setTimeout(() => post({ t: "hand", up: true, by: myId, name: myName }), 900); };

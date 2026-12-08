@@ -9,6 +9,19 @@ export function paragraphs(text: string): unknown[] {
   }));
 }
 
+// The text of a plain body (see isPlainBody): one line per paragraph. The inverse of paragraphs.
+export function plainText(body: unknown): string {
+  if (!Array.isArray(body)) return "";
+  return body.map((b: unknown) => {
+    const content = (b as { content?: unknown } | null)?.content;
+    if (!Array.isArray(content)) return "";
+    return content.map((c: unknown) => {
+      const text = (c as { text?: unknown } | null)?.text;
+      return typeof text === "string" ? text : "";
+    }).join("");
+  }).join("\n");
+}
+
 // True when the body holds only unstyled paragraphs, i.e. when the textarea can edit it without
 // dropping anything. Anything richer is edited in the Notes app.
 export function isPlainBody(body: unknown): boolean {

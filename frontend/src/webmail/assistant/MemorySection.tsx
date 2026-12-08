@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assistantApi, type MemoryFact, type AuditEntry } from "./api";
 import { ToolCard } from "./ToolCard";
+import { InlineConfirm } from "../InlineConfirm";
 
 // Memory management screen (§3.5, §8.4). The user sees everything the app knows about them,
 // where it came from (the category), and deletes it item by item or all at once. Without this,
@@ -14,6 +15,7 @@ export function MemorySection() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [draft, setDraft] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const q = useQuery({ queryKey: ["assistant-memory"], queryFn: () => assistantApi.memory(), retry: false });
   const refresh = () => qc.invalidateQueries({ queryKey: ["assistant-memory"] });
@@ -28,7 +30,7 @@ export function MemorySection() {
   });
   const clear = useMutation({
     mutationFn: () => assistantApi.memoryClear(),
-    onSuccess: refresh,
+    onSuccess: () => { setConfirmClear(false); refresh(); },
   });
 
   const items = q.data?.items ?? [];
@@ -57,10 +59,12 @@ export function MemorySection() {
           {add.isError && <p className="pnl-err">{(add.error as Error).message}</p>}
         </div></div>
 
-        {q.isError && <p className="desc">{(q.error as Error).message}</p>}
-
         <div className="pnl-card"><div className="pnl-card-b">
-          {items.length === 0 ? (
+          {q.isPending ? (
+            <div className="pnl-empty">…</div>
+          ) : q.isError ? (
+            <div className="pnl-empty pnl-err">{t("memory.loadFailed")}</div>
+          ) : items.length === 0 ? (
             <div className="pnl-empty">{t("memory.empty")}</div>
           ) : items.map((m: MemoryFact) => (
             <div className="pnl-row" key={m.id}>
@@ -74,12 +78,14 @@ export function MemorySection() {
           ))}
         </div></div>
 
-        {items.length > 0 && (
-          <button className="pnl-btn ghost" disabled={clear.isPending}
-            onClick={() => { if (confirm(t("memory.confirmClear"))) clear.mutate(); }}>
-            {t("memory.clearAll")}
-          </button>
+        {items.length > 0 && (confirmClear
+          ? <InlineConfirm question={t("memory.confirmClear")} actionLabel={t("memory.clearAll")}
+              busy={clear.isPending} onConfirm={() => clear.mutate()} onCancel={() => setConfirmClear(false)} />
+          : <button className="pnl-btn ghost" disabled={clear.isPending} onClick={() => setConfirmClear(true)}>
+              {t("memory.clearAll")}
+            </button>
         )}
+        {clear.isError && <p className="pnl-err">{(clear.error as Error).message}</p>}
 
         <AuditLog />
       </div>

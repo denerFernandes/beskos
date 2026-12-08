@@ -161,10 +161,9 @@ func (s *Server) handleSyncCreateFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, ecode)
 		return
 	}
-	prevMax, _ := s.q.MaxVersionByName(r.Context(), db.MaxVersionByNameParams{TenantID: mu.TenantID, Name: name})
 	rec, err := s.q.CreateStorageFile(r.Context(), db.CreateStorageFileParams{
 		TenantID: mu.TenantID, OwnerUserID: ownerPg(mu),
-		Name: name, BlobKey: blobKey, Hash: hash, Size: size, Version: prevMax + 1, FolderID: folderID,
+		Name: name, BlobKey: blobKey, Hash: hash, Size: size, Version: 1, FolderID: folderID,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.record_failed")

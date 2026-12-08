@@ -55,6 +55,8 @@ export const kanbanApi = {
     req<{ status: string }>(`/api/boards/${boardId}/columns/reorder`, { method: "POST", body: JSON.stringify({ column_ids: columnIds }) }),
   deleteCard: (cardId: string) => req<{ status: string }>(`/api/cards/${cardId}`, { method: "DELETE" }),
   archiveCard: (cardId: string, archived: boolean) => req<Card>(`/api/cards/${cardId}/archive`, { method: "POST", body: JSON.stringify({ archived }) }),
+  archivedCards: (boardId: string) => req<Card[]>(`/api/boards/${boardId}/archived-cards`),
+  archivedBoards: () => req<Board[]>("/api/boards/archived"),
   archiveBoard: (boardId: string, archived: boolean) => req<Board>(`/api/boards/${boardId}/archive`, { method: "POST", body: JSON.stringify({ archived }) }),
   automations: (boardId: string) => req<Automation[]>(`/api/boards/${boardId}/automations`),
   createAutomation: (boardId: string, a: { trigger_column_id: string; action: string; action_value: string }) => req<Automation>(`/api/boards/${boardId}/automations`, { method: "POST", body: JSON.stringify(a) }),

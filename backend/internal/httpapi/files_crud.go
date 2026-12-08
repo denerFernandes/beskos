@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"strings"
 
@@ -106,11 +105,10 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Versioning by name (same name → new version).
-	prevMax, _ := s.q.MaxVersionByName(r.Context(), db.MaxVersionByNameParams{TenantID: mu.TenantID, Name: name})
+	// A new file starts at version 1; later saves of the same file bump it.
 	rec, err := s.q.CreateStorageFile(r.Context(), db.CreateStorageFileParams{
 		TenantID: mu.TenantID, OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true},
-		Name: name, BlobKey: blobKey, Hash: hash, Size: header.Size, Version: prevMax + 1, FolderID: folderID,
+		Name: name, BlobKey: blobKey, Hash: hash, Size: header.Size, Version: 1, FolderID: folderID,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.record_failed")
@@ -269,7 +267,7 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	obj, err := s.storage.Get(r.Context(), f.BlobKey)
+	obj, err := s.storage.GetSeek(r.Context(), f.BlobKey)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "storage.download_failed")
 		return
@@ -279,7 +277,7 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// inline=1 is only honored for types safe to preview (image/pdf/audio/video). An .html/.svg
 	// served inline would execute JS on our origin (stored XSS) — for those, force a download.
-	ct := mime.TypeByExtension("." + extOf(f.Name))
+	ct := contentTypeFor(f.Name)
 	if r.URL.Query().Get("inline") == "1" && safeInlineType(ct) {
 		w.Header().Set("Content-Type", ct)
 		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", f.Name))
@@ -287,7 +285,8 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", f.Name))
 	}
-	_, _ = io.Copy(w, obj)
+	// ServeContent answers Range requests (206), so a video or audio preview can seek.
+	http.ServeContent(w, r, f.Name, f.UpdatedAt, obj)
 }
 
 // safeInlineType reports whether a Content-Type can be shown inline without risk of script execution.

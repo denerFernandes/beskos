@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend, type Meeting, type RsvpStatus, type Recording } from "./backend";
-import { InviteePicker, type Invitee } from "./InviteePicker";
 import { openRoom } from "./MeetRoom";
+import { ScheduleModal } from "./MeetScheduleModal";
+import { InlineConfirm } from "./InlineConfirm";
+import { roomFromCode } from "./meetCode";
 import { toast } from "./toast";
 import { MeetAgenda, useAgendaNav, agendaLabel } from "./MeetAgenda";
 import { IcVideo, IcPlus, IcCalendar, IcCheck, IcX, IcUsers, IcList, IcDownload, IcTrash, IcChevron, IcLink } from "../panel/icons";
@@ -87,8 +89,8 @@ export function MeetView({ roomParam, meetingParam }: {
           <button className="chipbtn" onClick={() => setSchedule(true)}><IcCalendar size={15} /> {t("meet.schedule")}</button>
           <div className="meet-join">
             <input value={code} placeholder={t("meet.codePlaceholder")} onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) openRoom(code.trim()); }} />
-            <button className="chipbtn" disabled={!code.trim()} onClick={() => openRoom(code.trim())}>{t("meet.join")}</button>
+              onKeyDown={(e) => { if (e.key === "Enter" && roomFromCode(code)) openRoom(roomFromCode(code)); }} />
+            <button className="chipbtn" disabled={!roomFromCode(code)} onClick={() => openRoom(roomFromCode(code))}>{t("meet.join")}</button>
           </div>
         </div>
 
@@ -114,19 +116,23 @@ export function MeetView({ roomParam, meetingParam }: {
           <>
             <section className="meet-sec">
               <div className="meet-sec-h"><h2>{t("meet.upcoming")}</h2><Pager page={upPage} total={upQ.data?.total ?? 0} per={PER} onPage={setUpPage} /></div>
-              {upcoming.length === 0 ? <div className="meet-empty">{t("meet.noUpcoming")}</div>
+              {upQ.isPending ? <div className="meet-empty">{t("meet.loadingList")}</div>
+                : upQ.isError ? <LoadError error={upQ.error} onRetry={() => void upQ.refetch()} />
+                : upcoming.length === 0 ? <div className="meet-empty">{t("meet.noUpcoming")}</div>
                 : upcoming.map((m) => <MeetingCard key={m.id} m={m} onJoin={() => openRoom(m.room)} />)}
             </section>
-            {(pastQ.data?.total ?? 0) > 0 && (
+            {((pastQ.data?.total ?? 0) > 0 || pastQ.isError) && (
               <section className="meet-sec">
                 <div className="meet-sec-h"><h2>{t("meet.past")}</h2><Pager page={pastPage} total={pastQ.data?.total ?? 0} per={PER} onPage={setPastPage} /></div>
-                {past.map((m) => <MeetingCard key={m.id} m={m} past onJoin={() => openRoom(m.room)} />)}
+                {pastQ.isError ? <LoadError error={pastQ.error} onRetry={() => void pastQ.refetch()} />
+                  : past.map((m) => <MeetingCard key={m.id} m={m} past onJoin={() => openRoom(m.room)} />)}
               </section>
             )}
-            {(recs.data?.total ?? 0) > 0 && (
+            {((recs.data?.total ?? 0) > 0 || recs.isError) && (
               <section className="meet-sec">
                 <div className="meet-sec-h"><h2>{t("meet.recordings")}</h2><Pager page={recPage} total={recs.data?.total ?? 0} per={PER} onPage={setRecPage} /></div>
-                {(recs.data?.recordings ?? []).map((rc) => <RecordingRow key={rc.id} rc={rc} onPlay={() => setPlaying(rc)} />)}
+                {recs.isError ? <LoadError error={recs.error} onRetry={() => void recs.refetch()} />
+                  : (recs.data?.recordings ?? []).map((rc) => <RecordingRow key={rc.id} rc={rc} onPlay={() => setPlaying(rc)} />)}
               </section>
             )}
           </>
@@ -140,6 +146,17 @@ export function MeetView({ roomParam, meetingParam }: {
       {playing && <PlayModal rc={playing} onClose={() => setPlaying(null)} />}
     </div>
   );
+
+  // A section whose list failed to load: the server's (translated) reason and a retry, so it never
+  // reads as an empty list.
+  function LoadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+    return (
+      <div className="meet-empty">
+        {error.message}{" "}
+        <button className="chipbtn" onClick={onRetry}>{t("common.retry")}</button>
+      </div>
+    );
+  }
 
   // Compact section pager (‹ x-y of N ›) — same design as the mail pager.
   function Pager({ page, total, per, onPage }: { page: number; total: number; per: number; onPage: (p: number) => void }) {
@@ -157,6 +174,7 @@ export function MeetView({ roomParam, meetingParam }: {
 
   function RecordingRow({ rc, onPlay }: { rc: Recording; onPlay: () => void }) {
     const dur = rc.duration_seconds ? fmtDuration(rc.duration_seconds) : "";
+    const [confirming, setConfirming] = useState(false);
     const del = useMutation({
       mutationFn: () => backend.meetRecordingDelete(rc.id),
       onSuccess: () => { qc.invalidateQueries({ queryKey: ["recordings"] }); toast(t("meet.recDeleted")); },
@@ -174,8 +192,12 @@ export function MeetView({ roomParam, meetingParam }: {
         <div className="mc-actions">
           {rc.status === "ready" && <button className="mc-join" onClick={onPlay}><IcVideo size={15} /> {t("meet.play")}</button>}
           {rc.status === "ready" && <a className="mc-cancel" href={backend.recordingPlayUrl(rc.id)} download><IcDownload size={13} /> {t("files.download")}</a>}
-          <button className="mc-cancel" disabled={del.isPending} onClick={() => del.mutate()}><IcTrash size={13} /> {t("meet.recDelete")}</button>
+          {!confirming && <button className="mc-cancel" disabled={del.isPending} onClick={() => setConfirming(true)}><IcTrash size={13} /> {t("meet.recDelete")}</button>}
         </div>
+        {confirming && (
+          <InlineConfirm question={t("meet.recDeleteConfirm")} actionLabel={t("meet.recDelete")} busy={del.isPending}
+            onConfirm={() => del.mutate(undefined, { onSettled: () => setConfirming(false) })} onCancel={() => setConfirming(false)} />
+        )}
       </div>
     );
   }
@@ -192,7 +214,13 @@ export function MeetView({ roomParam, meetingParam }: {
 
   function MeetingCard({ m, past, onJoin }: { m: Meeting; past?: boolean; onJoin: () => void }) {
     const confirmed = m.participants.filter((p) => p.rsvp === "accepted").length;
-    const cancel = useMutation({ mutationFn: () => backend.meetCancel(m.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["meetings"] }); toast(t("meet.canceled")); } });
+    const [confirming, setConfirming] = useState(false);
+    const cancel = useMutation({
+      mutationFn: () => backend.meetCancel(m.id),
+      onSuccess: () => { qc.invalidateQueries({ queryKey: ["meetings"] }); toast(t("meet.canceled")); },
+      onError: (e) => toast((e as Error).message),
+      onSettled: () => setConfirming(false),
+    });
     return (
       <div className={"meet-card" + (past ? " past" : "")}>
         <div className="mc-main">
@@ -215,8 +243,12 @@ export function MeetView({ roomParam, meetingParam }: {
           {!past && m.status !== "canceled" && <button className="mc-join" onClick={onJoin}><IcVideo size={15} /> {t("meet.enter")}</button>}
           {!past && !m.is_owner && <RsvpButtons m={m} />}
           {!past && m.is_owner && m.scheduled_start && <button className="mc-cancel" onClick={() => setEditMeeting(m)}>{t("meet.edit")}</button>}
-          {!past && m.is_owner && <button className="mc-cancel" onClick={() => cancel.mutate()}>{t("meet.cancel")}</button>}
+          {!past && m.is_owner && !confirming && <button className="mc-cancel" onClick={() => setConfirming(true)}>{t("meet.cancel")}</button>}
         </div>
+        {confirming && (
+          <InlineConfirm question={t("meet.cancelConfirm")} actionLabel={t("meet.cancelMeeting")} busy={cancel.isPending}
+            onConfirm={() => cancel.mutate()} onCancel={() => setConfirming(false)} />
+        )}
       </div>
     );
   }
@@ -238,7 +270,12 @@ export function MeetView({ roomParam, meetingParam }: {
   // Meeting detail (opened by clicking an agenda block): participants, who confirmed/
   // was notified, join, RSVP (guest), and cancel (owner).
   function MeetingDetail({ m, onClose, onJoin }: { m: Meeting; onClose: () => void; onJoin: () => void }) {
-    const cancel = useMutation({ mutationFn: () => backend.meetCancel(m.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["meetings"] }); toast(t("meet.canceled")); onClose(); } });
+    const [confirming, setConfirming] = useState(false);
+    const cancel = useMutation({
+      mutationFn: () => backend.meetCancel(m.id),
+      onSuccess: () => { qc.invalidateQueries({ queryKey: ["meetings"] }); toast(t("meet.canceled")); onClose(); },
+      onError: (e) => { setConfirming(false); toast((e as Error).message); },
+    });
     return (
       <div className="tk-bg open" onMouseDown={onClose}>
         <div className="tk" onMouseDown={(e) => e.stopPropagation()} style={{ width: 440 }}>
@@ -255,9 +292,13 @@ export function MeetView({ roomParam, meetingParam }: {
               </div>
             ))}
           </div>
+          {confirming && (
+            <InlineConfirm question={t("meet.cancelConfirm")} actionLabel={t("meet.cancelMeeting")} busy={cancel.isPending}
+              onConfirm={() => cancel.mutate()} onCancel={() => setConfirming(false)} />
+          )}
           <footer>
             {m.status !== "canceled" && <CopyGuestLink room={m.room} />}
-            {m.is_owner && m.status !== "canceled" && <button className="mc-cancel" onClick={() => cancel.mutate()}>{t("meet.cancel")}</button>}
+            {m.is_owner && m.status !== "canceled" && !confirming && <button className="mc-cancel" onClick={() => setConfirming(true)}>{t("meet.cancel")}</button>}
             {!m.is_owner && <RsvpButtons m={m} />}
             {/* A canceled meeting is not a room: the server refuses the join for everyone. */}
             {m.status === "canceled"
@@ -296,59 +337,6 @@ function PlayModal({ rc, onClose }: { rc: Recording; onClose: () => void }) {
       </header>
       <div className="viewer-stage">
         <video className="viewer-media" src={backend.recordingPlayUrl(rc.id)} controls autoPlay />
-      </div>
-    </div>
-  );
-}
-
-function ScheduleModal({ onClose, onDone, edit }: { onClose: () => void; onDone: () => void; edit?: Meeting }) {
-  const { t } = useTranslation();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const initD = edit?.scheduled_start ? new Date(edit.scheduled_start) : null;
-  const initE = edit?.scheduled_end ? new Date(edit.scheduled_end) : null;
-  const [title, setTitle] = useState(edit?.title ?? "");
-  const [date, setDate] = useState(initD ? `${initD.getFullYear()}-${pad(initD.getMonth() + 1)}-${pad(initD.getDate())}` : "");
-  const [start, setStart] = useState(initD ? `${pad(initD.getHours())}:${pad(initD.getMinutes())}` : "09:00");
-  const [end, setEnd] = useState(initE ? `${pad(initE.getHours())}:${pad(initE.getMinutes())}` : "10:00");
-  // Guests use the shared pattern (colleagues + contacts + external email).
-  const [guests, setGuests] = useState<Invitee[]>([]);
-  const invitees = guests.map((g) => g.email);
-  const [access, setAccess] = useState<"public" | "approval">("approval");
-  const create = useMutation({
-    mutationFn: () => {
-      const s = date ? new Date(`${date}T${start}`).toISOString() : "";
-      const e = date ? new Date(`${date}T${end}`).toISOString() : "";
-      if (edit) return backend.meetUpdate(edit.id, { title: title.trim(), scheduled_start: s, scheduled_end: e });
-      return backend.meetCreate({ title: title.trim(), scheduled_start: s, scheduled_end: e, participants: invitees, add_to_calendar: true, access });
-    },
-    onSuccess: () => { toast(t(edit ? "meet.updated" : "meet.scheduled")); onDone(); },
-    onError: (e) => toast((e as Error).message),
-  });
-
-  return (
-    <div className="tk-bg open" onMouseDown={onClose}>
-      <div className="tk" onMouseDown={(e) => e.stopPropagation()} style={{ width: 480 }}>
-        <header><span>{edit ? t("meet.editMeeting") : t("meet.schedule")}</span><button className="ib" title={t("common.close")} onClick={onClose}>✕</button></header>
-        <div className="body meet-form">
-          <label>{t("meet.fTitle")}<input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("meet.fTitlePh")} /></label>
-          <div className="row3">
-            <label>{t("meet.fDate")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-            <label>{t("meet.fStart")}<input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-            <label>{t("meet.fEnd")}<input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
-          </div>
-          {!edit && <label>{t("meet.fAccess")}
-            <div className="access-toggle wide">
-              <button type="button" className={access === "public" ? "on" : ""} onClick={() => setAccess("public")}>{t("meet.accessPublic")}</button>
-              <button type="button" className={access === "approval" ? "on" : ""} onClick={() => setAccess("approval")}>{t("meet.accessApproval")}</button>
-            </div>
-          </label>}
-          {!edit && <label>{t("meet.fInvitees")}</label>}
-          {!edit && <InviteePicker value={guests} onChange={setGuests} />}
-        </div>
-        <footer>
-          <button className="chipbtn" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="add" disabled={!title.trim() || !date || create.isPending} onClick={() => create.mutate()}>{t(edit ? "contacts.save" : "meet.scheduleBtn")}</button>
-        </footer>
       </div>
     </div>
   );

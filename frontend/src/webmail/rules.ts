@@ -86,6 +86,7 @@ function requiresFor(rules: Rule[]): string[] {
       if (a.kind === "move") need.add("fileinto");
       if (a.kind === "flag" || a.kind === "read" || a.kind === "keyword") need.add("imap4flags");
       if (a.kind === "reply") need.add("vacation");
+      if (a.kind === "forward" && a.value) need.add("copy");
     }
   }
   return [...need].sort();
@@ -107,7 +108,8 @@ function actionsFor(actions: Action[]): string[] {
   for (const a of rest) {
     switch (a.kind) {
       case "move": if (a.value) out.push(`fileinto ${q(a.value)};`); break;
-      case "forward": if (a.value) out.push(`redirect ${q(a.value)};`); break;
+      // :copy keeps the implicit delivery: forwarding must not remove the message from the mailbox.
+      case "forward": if (a.value) out.push(`redirect :copy ${q(a.value)};`); break;
       case "reply":
         // :days 1 avoids replying to the same person in a loop on the same day — an auto-response
         // without this is how a storm of emails between two autoresponders gets created.
@@ -236,4 +238,48 @@ export function outboundBcc(rules: Rule[], d: Draft): string[] {
     }
   }
   return bcc;
+}
+
+// --- Loading -----------------------------------------------------------------
+
+export interface RuleSet { rules: Rule[]; vacation: VacationConfig | null; foreign: boolean }
+
+interface ScriptSource {
+  list(): Promise<{ name: string; blobId?: string }[]>;
+  download(blobId: string): Promise<string>;
+}
+
+// loadRuleSet reads the account's rules script. One loader for every screen that shares the
+// ["sieve"] query, so the cached value always has the same shape. `foreign` marks a script
+// that exists without our marker (written by hand): it is reported, never overwritten silently.
+export async function loadRuleSet(api: ScriptSource, scriptName: string): Promise<RuleSet> {
+  const s = (await api.list()).find((x) => x.name === scriptName);
+  if (!s?.blobId) return { rules: [], vacation: null, foreign: false };
+  const body = await api.download(s.blobId);
+  const rules = parse(body);
+  if (rules === null) return { rules: [], vacation: null, foreign: true };
+  return { rules, vacation: parseVacation(body), foreign: false };
+}
+
+// --- Folders -----------------------------------------------------------------
+
+interface FolderNode { id: string; name: string; parentId?: string | null }
+
+// folderPaths maps each mailbox id to the name `fileinto` needs: the full path from the root,
+// joined with "/", so a subfolder is not confused with (or recreated as) a top-level folder.
+export function folderPaths(boxes: FolderNode[]): Map<string, string> {
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+  const out = new Map<string, string>();
+  for (const b of boxes) {
+    const parts: string[] = [];
+    const seen = new Set<string>();
+    let cur: FolderNode | undefined = b;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      parts.unshift(cur.name);
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+    out.set(b.id, parts.join("/"));
+  }
+  return out;
 }

@@ -1,0 +1,11 @@
+/* Documents list: a row (open) with the owner's actions beside it. */
+.wm .docs-item{position:relative;display:flex;align-items:center;gap:4px;border-radius:9px;}
+.wm .docs-item:hover{background:var(--surface-2);}
+.wm .docs-item .docs-row{flex:1;min-width:0;}
+.wm .docs-item .docs-row:hover{background:none;}
+.wm .docs-acts{display:flex;gap:2px;padding-inline-end:6px;visibility:hidden;}
+.wm .docs-item:hover .docs-acts,.wm .docs-item:focus-within .docs-acts{visibility:visible;}
+.wm .docs-acts button{border:none;background:none;color:var(--muted);width:28px;height:28px;border-radius:8px;display:grid;place-items:center;cursor:pointer;}
+.wm .docs-acts button:hover{background:var(--border);color:var(--ink);}
+.wm .docs-acts button:disabled{opacity:.5;cursor:default;}
+.wm .docs-new .docs-new-menu{z-index:41;} /* above the outside-click backdrop (.menu-backdrop) */

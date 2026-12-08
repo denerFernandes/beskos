@@ -9,7 +9,122 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const listGroupMembersInTenant = `-- name: ListGroupMembersInTenant :many
+SELECT u.id, u.email, u.name, u.role
+FROM user_group_members m JOIN mail_users u ON u.id = m.user_id
+WHERE m.group_id = $1 AND m.tenant_id = $2 AND u.tenant_id = $2
+ORDER BY u.name, u.email
+`
+
+type ListGroupMembersInTenantParams struct {
+	GroupID  uuid.UUID `json:"group_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+type ListGroupMembersInTenantRow struct {
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+	Role  string    `json:"role"`
+}
+
+// Members of one group, limited to people of the caller's tenant.
+func (q *Queries) ListGroupMembersInTenant(ctx context.Context, arg ListGroupMembersInTenantParams) ([]ListGroupMembersInTenantRow, error) {
+	rows, err := q.db.Query(ctx, listGroupMembersInTenant, arg.GroupID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupMembersInTenantRow
+	for rows.Next() {
+		var i ListGroupMembersInTenantRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupsForUserInTenant = `-- name: ListGroupsForUserInTenant :many
+SELECT g.id, g.name FROM user_group_members m JOIN user_groups g ON g.id = m.group_id
+WHERE m.user_id = $1 AND g.tenant_id = $2 ORDER BY g.name
+`
+
+type ListGroupsForUserInTenantParams struct {
+	UserID   uuid.UUID `json:"user_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+type ListGroupsForUserInTenantRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// Groups one person belongs to, limited to groups of the caller's tenant.
+func (q *Queries) ListGroupsForUserInTenant(ctx context.Context, arg ListGroupsForUserInTenantParams) ([]ListGroupsForUserInTenantRow, error) {
+	rows, err := q.db.Query(ctx, listGroupsForUserInTenant, arg.UserID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupsForUserInTenantRow
+	for rows.Next() {
+		var i ListGroupsForUserInTenantRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replaceMemberPermissions = `-- name: ReplaceMemberPermissions :exec
+WITH removed AS (
+    DELETE FROM member_permissions
+    WHERE tenant_id = $1 AND user_id = $2
+      AND NOT (permission = ANY($5::text[]))
+)
+INSERT INTO member_permissions (tenant_id, user_id, permission, allow, created_by)
+SELECT $1, $2, t.permission, ($3::bool[])[t.ord], $4
+FROM unnest($5::text[]) WITH ORDINALITY AS t(permission, ord)
+ON CONFLICT (user_id, permission) DO UPDATE SET allow = EXCLUDED.allow, created_by = EXCLUDED.created_by
+`
+
+type ReplaceMemberPermissionsParams struct {
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	UserID      uuid.UUID   `json:"user_id"`
+	Allows      []bool      `json:"allows"`
+	CreatedBy   pgtype.UUID `json:"created_by"`
+	Permissions []string    `json:"permissions"`
+}
+
+// Sets a member's permission exceptions to exactly the given list in one statement, so a failure
+// leaves the previous set intact. The delete and the upsert touch disjoint permissions.
+func (q *Queries) ReplaceMemberPermissions(ctx context.Context, arg ReplaceMemberPermissionsParams) error {
+	_, err := q.db.Exec(ctx, replaceMemberPermissions,
+		arg.TenantID,
+		arg.UserID,
+		arg.Allows,
+		arg.CreatedBy,
+		arg.Permissions,
+	)
+	return err
+}
 
 const revokeDeviceTokensForUser = `-- name: RevokeDeviceTokensForUser :exec
 UPDATE device_tokens SET revoked_at = now()

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { NOTE_RANK_EDITOR, NOTE_RANK_OWNER, type Note, type SavedNote } from "./notesApi";
+import { NOTE_RANK_EDITOR, NOTE_RANK_OWNER, type Note, type NoteSummary, type SavedNote } from "./notesApi";
 import { WikiEditor } from "./WikiEditor";
 import { NoteSaveStatus } from "./NoteSaveStatus";
 import { NoteConflictBar } from "./NoteConflictBar";
@@ -13,11 +13,14 @@ import "./notes.css";
 
 const SAVE_DEBOUNCE = 900; // ms of quiet before saving
 
-// Merges a saved or pushed copy into the cached note and into the list entry.
+// Merges a saved or pushed copy into the cached note and into the list entry. The list holds no
+// body, only its preview.
 export function mergeNoteCache(qc: ReturnType<typeof useQueryClient>, n: Partial<Note> & { id: string }) {
   qc.setQueryData<Note>(["note", n.id], (old) => (old ? { ...old, ...n } : old));
-  qc.setQueryData<{ notes: Note[] }>(["notes"], (old) =>
-    old ? { notes: old.notes.map((x) => (x.id === n.id ? { ...x, ...n } : x)) } : old);
+  const { body_json: _body, body_text: text, ...meta } = n;
+  const entry: Partial<NoteSummary> = text === undefined ? meta : { ...meta, preview: text.slice(0, 160) };
+  qc.setQueryData<{ notes: NoteSummary[] }>(["notes"], (old) =>
+    old ? { notes: old.notes.map((x) => (x.id === n.id ? { ...x, ...entry } : x)) } : old);
 }
 
 // One note open in the Notes app. Editors autosave; viewers get the same view without editing.
@@ -59,6 +62,16 @@ export function NoteEditor({ note, onPin, onShare, onExtract, onToChat, onDelete
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to a newer server copy only
   }, [note.updated_at]);
 
+  // An unsaved edit kept from an earlier visit replaces what is shown; the hook saves it.
+  useEffect(() => {
+    const r = autosave.restored;
+    if (!r) return;
+    titleRef.current = r.title;
+    body.current = r.body_json;
+    setTitle(r.title);
+    setSeed((s) => ({ rev: s.rev + 1, body: r.body_json, text: "" }));
+  }, [autosave.restored]);
+
   const queue = () => autosave.queue({ title: titleRef.current, body_json: body.current });
 
   return (
@@ -78,7 +91,7 @@ export function NoteEditor({ note, onPin, onShare, onExtract, onToChat, onDelete
         )}
       </header>
       {autosave.conflict && (
-        <NoteConflictBar onKeepMine={autosave.keepMine}
+        <NoteConflictBar onKeepMine={autosave.keepMine} fromDraft={!!autosave.restored}
           onTakeTheirs={async () => { const n = await autosave.takeTheirs(); if (n) { show(n); mergeNoteCache(qc, n); } }} />
       )}
       {!canEdit && <div className="notes-readonly">{t("notes.readOnly")}</div>}

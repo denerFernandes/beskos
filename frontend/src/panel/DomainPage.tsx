@@ -34,7 +34,7 @@ export function DomainPage({ id, canDelete, onBack }: { id: string; canDelete: b
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const q = useQuery<DomainDetail>({
-    queryKey: ["domain", id], queryFn: () => api.getDomain(id),
+    queryKey: ["domain", id], queryFn: () => api.getDomain(id), retry: false,
     refetchInterval: (query) => (query.state.data && query.state.data.provision_state !== "active" ? 5000 : false),
   });
   const check = useQuery<DNSCheckResult>({ queryKey: ["dns-check", id], queryFn: () => api.dnsCheck(id), retry: false });
@@ -64,18 +64,27 @@ export function DomainPage({ id, canDelete, onBack }: { id: string; canDelete: b
       <div className="pnl-top">
         <button className="pnl-icon-btn" title={t("common.back")} onClick={onBack}><IcArrowLeft size={16} /></button>
         <div>
-          <h1 className="mono">{d?.domain ?? "…"}</h1>
+          <h1 className="mono">{d?.domain ?? (q.isError ? t("panel.domains") : "…")}</h1>
           <div className="desc">{t("domains.dnsHint")}</div>
         </div>
       </div>
 
+      {!d && q.isError ? (
+        <div className="pnl-content dom-page">
+          <div className="pnl-card"><div className="pnl-card-b">
+            <div className="pnl-empty pnl-err">{t("domains.detailLoadFailed")}</div>
+            <button className="pnl-btn" disabled={q.isFetching} onClick={() => void q.refetch()}>{t("common.retry")}</button>
+          </div></div>
+        </div>
+      ) : (
       <div className="pnl-content dom-page">
         {/* Summary: how many are missing and whether what's missing is essential. It's the only line most people read. */}
         <div className="pnl-card">
           <div className="pnl-card-b dom-summary">
             <StatePill state={d?.provision_state ?? ""} />
             <span className={"dns-sum" + (essPending > 0 ? " warn" : check.data ? " ok" : "")}>
-              {check.data ? t("domains.dnsSummaryEssential", { ok: essOk, total: essential.length }) : "…"}
+              {check.data ? t("domains.dnsSummaryEssential", { ok: essOk, total: essential.length })
+                : check.isError ? t("domains.dnsCheckFailed") : "…"}
               {essPending > 0 && ` · ${t("domains.dnsRequiredPending", { n: essPending })}`}
               {sum && sum.total > essential.length && ` · ${t("domains.dnsOptionalCount", { n: sum.total - essential.length })}`}
             </span>
@@ -95,8 +104,8 @@ export function DomainPage({ id, canDelete, onBack }: { id: string; canDelete: b
 
         <ProviderGuide domain={d?.domain ?? ""} onExport={() => void api.dnsExport(id, "zone", d?.domain ?? "").catch((e) => toast((e as Error).message))} />
 
-        <RecordsCard title={t("domains.dnsRequiredTitle")} hint={t("domains.dnsRequiredHint")} records={essential} checks={byKey} />
-        <RecordsCard title={t("domains.dnsOptionalTitle")} hint={t("domains.dnsOptionalHint")} records={optional} checks={byKey} collapsible />
+        <RecordsCard title={t("domains.dnsRequiredTitle")} hint={t("domains.dnsRequiredHint")} records={essential} checks={byKey} checkFailed={!check.data && check.isError} />
+        <RecordsCard title={t("domains.dnsOptionalTitle")} hint={t("domains.dnsOptionalHint")} records={optional} checks={byKey} checkFailed={!check.data && check.isError} collapsible />
 
         {canDelete && d && (
           <div className="pnl-card danger">
@@ -112,6 +121,7 @@ export function DomainPage({ id, canDelete, onBack }: { id: string; canDelete: b
           </div>
         )}
       </div>
+      )}
     </>
   );
 }
@@ -163,8 +173,8 @@ function ProviderGuide({ domain, onExport }: { domain: string; onExport: () => v
 
 // Table of records with status. A page has room for the value to breathe; anything large scrolls
 // inside its own cell instead of pushing the table wider.
-function RecordsCard({ title, hint, records, checks, collapsible }: {
-  title: string; hint?: string; records: DNSRecord[]; checks: Map<string, DNSCheck>; collapsible?: boolean;
+function RecordsCard({ title, hint, records, checks, checkFailed, collapsible }: {
+  title: string; hint?: string; records: DNSRecord[]; checks: Map<string, DNSCheck>; checkFailed: boolean; collapsible?: boolean;
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(-1);
@@ -201,7 +211,7 @@ function RecordsCard({ title, hint, records, checks, collapsible }: {
               return (
                 <tr key={i}>
                   {/* data-label feeds the stacked mode (narrow screen), where the header disappears. */}
-                  <td data-label={t("domains.colStatus")}><span className={"dns-pill " + cls}>{c ? t(`domains.dnsStatus.${c.status}`) : "…"}</span></td>
+                  <td data-label={t("domains.colStatus")}><span className={"dns-pill " + cls}>{c ? t(`domains.dnsStatus.${c.status}`) : checkFailed ? "—" : "…"}</span></td>
                   <td data-label={t("domains.colPurpose")}><span className="pnl-pill muted">{t(`domains.purpose.${r.purpose}`, { defaultValue: r.purpose })}</span></td>
                   <td className="mono" data-label={t("domains.colType")}>{r.type}</td>
                   <td className="mono" data-label={t("domains.colHost")}>{r.host}</td>

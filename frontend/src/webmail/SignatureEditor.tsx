@@ -2,15 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SIGNATURE_TEMPLATES } from "./signatureTemplates";
 import { sanitizeRich } from "./mailHtml";
+import { escapeHtml, safeLinkUrl } from "./composeHtml";
+import { ComposePrompt } from "./ComposePrompt";
+import { toast } from "./toast";
 import { IcLink, IcImage } from "../panel/icons";
+import "./compose.css";
 
-// HTML signature editor: basic formatting, image upload (inline, data URI), and a gallery of
-// 10 templates that load into the editor for further editing. The value is the innerHTML.
+// HTML signature editor: basic formatting, images (stored as data URIs; the composer sends them
+// as inline parts), and a gallery of 10 templates that load into the editor for further editing.
+// The value is the innerHTML.
 export function SignatureEditor({ value, onChange }: { value: string; onChange: (html: string) => void }) {
   const { t } = useTranslation();
   const ed = useRef<HTMLDivElement>(null);
   const imgIn = useRef<HTMLInputElement>(null);
   const [gallery, setGallery] = useState(false);
+  const [linkAsk, setLinkAsk] = useState(false);
+  const savedRange = useRef<Range | null>(null);
 
   // Seeds the editor with the saved value only once (contentEditable is not controlled by React).
   useEffect(() => {
@@ -21,13 +28,25 @@ export function SignatureEditor({ value, onChange }: { value: string; onChange: 
   const emit = () => onChange(ed.current?.innerHTML ?? "");
   const exec = (e: React.MouseEvent, cmd: string, val?: string) => { e.preventDefault(); document.execCommand(cmd, false, val); ed.current?.focus(); emit(); };
 
-  const insertLink = () => {
-    const url = window.prompt(t("webmail.compose.linkPrompt"), "https://");
-    if (!url) return;
+  // The link address is asked inline; the selection is kept while the field has the focus.
+  const askLink = () => {
+    const sel = window.getSelection();
+    savedRange.current = sel && sel.rangeCount && ed.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    setLinkAsk(true);
+  };
+  const restoreSelection = () => {
     ed.current?.focus();
     const sel = window.getSelection();
+    if (savedRange.current && sel) { sel.removeAllRanges(); sel.addRange(savedRange.current); }
+  };
+  const insertLink = (raw: string) => {
+    const url = safeLinkUrl(raw);
+    if (!url) { toast(t("webmail.compose.linkInvalid")); return; }
+    setLinkAsk(false);
+    restoreSelection();
+    const sel = window.getSelection();
     if (sel && sel.toString()) document.execCommand("createLink", false, url);
-    else document.execCommand("insertHTML", false, `<a href="${url}">${url}</a>`);
+    else document.execCommand("insertHTML", false, `<a href="${escapeHtml(url)}">${escapeHtml(raw.trim())}</a>`);
     emit();
   };
   const onImg = (files: FileList | null) => {
@@ -36,25 +55,30 @@ export function SignatureEditor({ value, onChange }: { value: string; onChange: 
     r.onload = () => { ed.current?.focus(); document.execCommand("insertHTML", false, `<img src="${r.result}" style="max-width:220px">`); emit(); };
     r.readAsDataURL(f);
   };
-  const loadTemplate = (html: string) => { if (ed.current) { ed.current.innerHTML = html; emit(); } setGallery(false); };
+  const loadTemplate = (html: string) => { if (ed.current) { ed.current.innerHTML = sanitizeRich(html); emit(); } setGallery(false); };
 
   return (
     <div className="sig-editor">
       <div className="tools sig-tools">
-        <button title="Bold" onMouseDown={(e) => exec(e, "bold")}><b>B</b></button>
-        <button title="Italic" onMouseDown={(e) => exec(e, "italic")}><i>I</i></button>
-        <button title="Underline" onMouseDown={(e) => exec(e, "underline")} style={{ textDecoration: "underline" }}>U</button>
+        <button title={t("webmail.compose.fmt.bold")} onMouseDown={(e) => exec(e, "bold")}><b>B</b></button>
+        <button title={t("webmail.compose.fmt.italic")} onMouseDown={(e) => exec(e, "italic")}><i>I</i></button>
+        <button title={t("webmail.compose.fmt.underline")} onMouseDown={(e) => exec(e, "underline")} style={{ textDecoration: "underline" }}>U</button>
         <label className="color-btn" title={t("webmail.compose.textColor")}>
           <b style={{ borderBottom: "3px solid currentColor", lineHeight: 1 }}>A</b>
           <input type="color" onChange={(e) => { ed.current?.focus(); document.execCommand("foreColor", false, e.target.value); emit(); }} />
         </label>
         <span className="sep" />
-        <button title={t("webmail.compose.insertLink")} onMouseDown={(e) => { e.preventDefault(); insertLink(); }}><IcLink size={15} /></button>
+        <button title={t("webmail.compose.insertLink")} onMouseDown={(e) => { e.preventDefault(); askLink(); }}><IcLink size={15} /></button>
         <button title={t("webmail.compose.insertImage")} onMouseDown={(e) => { e.preventDefault(); imgIn.current?.click(); }}><IcImage size={15} /></button>
-        <button title="Clear" onMouseDown={(e) => exec(e, "removeFormat")}>⌫</button>
+        <button title={t("webmail.compose.fmt.clear")} onMouseDown={(e) => exec(e, "removeFormat")}>⌫</button>
         <span className="grow" />
         <button className={"chipbtn" + (gallery ? " on" : "")} onMouseDown={(e) => { e.preventDefault(); setGallery((v) => !v); }}>{t("settings.sigTemplates")}</button>
       </div>
+
+      {linkAsk && (
+        <ComposePrompt label={t("webmail.compose.linkPrompt")} initial="https://" confirmLabel={t("webmail.compose.insertLink")}
+          onConfirm={insertLink} onCancel={() => { setLinkAsk(false); restoreSelection(); }} />
+      )}
 
       {gallery && (
         <div className="sig-gallery">

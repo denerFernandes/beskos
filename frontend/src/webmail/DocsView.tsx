@@ -13,13 +13,18 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { backend, isOfficeFile } from "./backend";
-import { recentDocuments } from "./docsApi";
+import { backend, isOfficeFile, type StorageFile } from "./backend";
+import { recentDocuments, type RecentDoc } from "./docsApi";
 import { FileTypeIcon } from "./filetypes";
 import { openInWindow } from "./nativeWindow";
-import { toast } from "./toast";
-import { IcPlus, IcSearch } from "../panel/icons";
+import { toast, toastAction } from "./toast";
+import { IcFolder, IcPencil, IcPlus, IcSearch, IcShare, IcTrash } from "../panel/icons";
+import { QueryError } from "./QueryError";
+import { RenameModal } from "./FilesRenameModal";
+import { ShareModal } from "./ShareModal";
+import "./docs.css";
 
 const KINDS = [
   { kind: "document", ext: "a.docx", labelKey: "files.newDoc", nameKey: "files.untitledDoc" },
@@ -30,7 +35,20 @@ const KINDS = [
 export function DocsView({ search }: { search: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
+  const nav = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<RecentDoc | null>(null);
+  const [sharing, setSharing] = useState<RecentDoc | null>(null);
+  const refreshLists = () => { qc.invalidateQueries({ queryKey: ["docs-recent"] }); qc.invalidateQueries({ queryKey: ["files"] }); };
+  // Moving to the trash is reversible: the toast offers to undo it.
+  const trash = useMutation({
+    mutationFn: (d: RecentDoc) => backend.deleteFile(d.id),
+    onSuccess: (_r, d) => {
+      refreshLists();
+      toastAction(t("files.movedToTrash"), t("common.undo"), () => { void backend.restoreFile(d.id).then(refreshLists); });
+    },
+    onError: (e) => toast((e as Error).message),
+  });
 
   const docs = useQuery({ queryKey: ["docs-recent"], queryFn: recentDocuments, retry: false });
 
@@ -56,7 +74,7 @@ export function DocsView({ search }: { search: string }) {
   }, [docs.data, search]);
 
   function openEditor(id: string) {
-    if (!openInWindow(`editor-${id}`, `/mail/files/edit/${id}`, "Beskos — Editor")) {
+    if (!openInWindow(`editor-${id}`, `/mail/files/edit/${id}`, `Beskos — ${t("editor.title")}`)) {
       window.location.assign(`/mail/files/edit/${id}`);
     }
   }
@@ -73,6 +91,7 @@ export function DocsView({ search }: { search: string }) {
           <button className="docs-new-btn" onClick={() => setCreating((v) => !v)}>
             <IcPlus size={16} />{t("docs.new")}
           </button>
+          {creating && <div className="menu-backdrop" onClick={() => setCreating(false)} />}
           {creating && (
             <div className="docs-new-menu">
               {KINDS.map((k) => (
@@ -85,9 +104,11 @@ export function DocsView({ search }: { search: string }) {
         </div>
       </div>
 
-      {docs.isLoading && <div className="docs-empty">{t("common.loading")}</div>}
+      {docs.isLoading && <div className="docs-empty">{t("dashboard.loading")}</div>}
 
-      {!docs.isLoading && shown.length === 0 && (
+      {docs.isError && <QueryError message={t("docs.loadFailed")} onRetry={() => void docs.refetch()} />}
+
+      {!docs.isLoading && !docs.isError && shown.length === 0 && (
         <div className="docs-empty">
           {search.trim()
             ? <><IcSearch size={20} /><p>{t("docs.noMatch")}</p></>
@@ -97,16 +118,36 @@ export function DocsView({ search }: { search: string }) {
 
       <div className="docs-list">
         {shown.map((d) => (
-          <button key={d.id} className="docs-row" onClick={() => openEditor(d.id)}
-            disabled={!isOfficeFile(d.name)}>
-            <span className="ic"><FileTypeIcon name={d.name} size={22} /></span>
-            <span className="docs-name">{d.name}</span>
-            {/* Somebody who is not the owner should see it: theirs to edit, not theirs to delete. */}
-            {!d.owned && <span className="docs-tag">{t("docs.sharedWithMe")}</span>}
-            <span className="docs-date">{fmtDate(d.updated_at)}</span>
-          </button>
+          <div key={d.id} className="docs-item">
+            <button className="docs-row" onClick={() => openEditor(d.id)} disabled={!isOfficeFile(d.name)}>
+              <span className="ic"><FileTypeIcon name={d.name} size={22} /></span>
+              <span className="docs-name">{d.name}</span>
+              {/* Somebody who is not the owner should see it: theirs to edit, not theirs to delete. */}
+              {!d.owned && <span className="docs-tag">{t("docs.sharedWithMe")}</span>}
+              <span className="docs-date">{fmtDate(d.updated_at)}</span>
+            </button>
+            {d.owned && (
+              <span className="docs-acts">
+                <button title={t("docs.openLocation")} onClick={() => nav(d.folder_id ? `/mail/files/${d.folder_id}` : "/mail/files")}><IcFolder size={15} /></button>
+                <button title={t("files.share")} onClick={() => setSharing(d)}><IcShare size={15} /></button>
+                <button title={t("contacts.rename")} onClick={() => setRenaming(d)}><IcPencil size={15} /></button>
+                <button title={t("files.delete")} disabled={trash.isPending} onClick={() => trash.mutate(d)}><IcTrash size={15} /></button>
+              </span>
+            )}
+          </div>
         ))}
       </div>
+
+      {renaming && (
+        <RenameModal item={{ kind: "file", id: renaming.id, name: renaming.name }} onClose={() => setRenaming(null)}
+          onDone={() => { setRenaming(null); refreshLists(); }} />
+      )}
+      {sharing && <ShareModal file={asStorageFile(sharing)} onClose={() => setSharing(null)} />}
     </div>
   );
+}
+
+// The sharing dialog takes a Drive file; a recent document is the same file with fewer fields.
+function asStorageFile(d: RecentDoc): StorageFile {
+  return { id: d.id, name: d.name, hash: "", size: d.size, version: d.version, created_at: d.updated_at, updated_at: d.updated_at, starred: d.starred };
 }

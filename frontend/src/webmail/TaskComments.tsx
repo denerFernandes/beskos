@@ -11,7 +11,8 @@ import { IcTrash, IcReply, IcPencil } from "../panel/icons";
 
 // Comments on the task. Who gets notified (mention, reply, assignee, creator) is decided in the
 // backend — this only writes. The @ suggests COLLEAGUES: mentioning someone without an account notifies no one.
-export function TaskComments({ cardId, meId }: { cardId: string; meId?: string }) {
+// Without canComment (board viewer) the thread is read-only: no composer and no reply button.
+export function TaskComments({ cardId, meId, canComment }: { cardId: string; meId?: string; canComment: boolean }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [replyTo, setReplyTo] = useState<CardComment | null>(null);
@@ -44,7 +45,7 @@ export function TaskComments({ cardId, meId }: { cardId: string; meId?: string }
           <b>{c.author_name || c.author_email}</b>
           <span className="tm">{shortTime(c.created_at, i18n.language)}</span>
           <div className="grow" />
-          {!isReply && <button className="ib" title={t("comments.reply")} onClick={() => setReplyTo(c)}><IcReply size={13} /></button>}
+          {!isReply && canComment && <button className="ib" title={t("comments.reply")} onClick={() => setReplyTo(c)}><IcReply size={13} /></button>}
           {c.author_id === meId && <button className="ib" title={t("chat.edit")} onClick={() => setEditing({ id: c.id, body: c.body })}><IcPencil size={13} /></button>}
           {c.author_id === meId && <button className="ib" title={t("contacts.delete")} onClick={() => del.mutate(c.id)}><IcTrash size={13} /></button>}
         </div>
@@ -65,6 +66,7 @@ export function TaskComments({ cardId, meId }: { cardId: string; meId?: string }
     <div className="cmts">
       <div className="rlabel">{t("comments.title")} {list.length > 0 && <span className="cc">{list.length}</span>}</div>
       {q.isLoading ? <div className="loading">…</div>
+        : q.isError ? <p className="err" role="alert">{t("comments.loadFailed")}</p>
         : roots.length === 0 ? <p className="cd-empty">{t("comments.empty")}</p>
         : roots.map((c) => (
           <div key={c.id}>
@@ -72,7 +74,7 @@ export function TaskComments({ cardId, meId }: { cardId: string; meId?: string }
             {repliesOf(c.id).map((r) => item(r, true))}
           </div>
         ))}
-      <Composer cardId={cardId} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSent={() => { setReplyTo(null); refresh(); }} />
+      {canComment && <Composer cardId={cardId} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSent={() => { setReplyTo(null); refresh(); }} />}
     </div>
   );
 }

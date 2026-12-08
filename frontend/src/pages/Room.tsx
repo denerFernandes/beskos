@@ -34,13 +34,15 @@ export function RoomPage() {
     if (session && room && !joined.current) { joined.current = true; join.mutate(); }
   }, [session, room, join]);
 
-  // Room locked ("host joins first") or full (plan limit): keeps retrying on its own until a spot
-  // opens up. Without this the guest would have to reload to find out a spot became available.
+  // Waiting for the host ("host joins first") or full (plan limit): keeps retrying on its own until a
+  // spot opens up. A room the host locked to new entries is not retried on its own: it stays locked
+  // until the host decides otherwise, and the page offers a manual retry.
+  const waitingHost = !!call?.locked && !call.room_locked;
   useEffect(() => {
-    if (!call?.locked && !call?.full) return;
+    if (!waitingHost && !call?.full) return;
     const id = setInterval(() => join.mutate(), 5000);
     return () => clearInterval(id);
-  }, [call?.locked, call?.full, join]);
+  }, [waitingHost, call?.full, join]);
 
   // No session: this is the URL people copy from the address bar to share a meeting, so treat it
   // as the guest link instead of asking outsiders to log in. Members sign in from the guest page.
@@ -51,6 +53,12 @@ export function RoomPage() {
       {/* A canceled meeting is final: no retry, just the state (the server refuses everyone). */}
       {call?.canceled
         ? <div className="room-wait lobby"><b>{t("meet.canceled")}</b></div>
+        : call?.room_locked
+          ? <div className="room-wait lobby">
+              <b>{t("meet.roomLockedTitle")}</b>
+              <span>{t("meet.lockedHint")}</span>
+              <button className="chipbtn" disabled={join.isPending} onClick={() => join.mutate()}>{t("common.retry")}</button>
+            </div>
         : call?.locked
           ? <div className="room-wait lobby">
               <b>{t("meet.waitingHostTitle")}</b>

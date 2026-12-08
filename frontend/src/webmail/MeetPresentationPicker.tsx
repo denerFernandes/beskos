@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { backend, type StorageFile } from "./backend";
+import { formatBytes } from "./filesFormat";
 import { IcX, IcUpload, IcFolder, IcSearch, IcArrowLeft, IcPaperclip, IcUsers } from "../panel/icons";
 
 // Presentation source picker: upload a file or pick one from Drive. Extracted from
@@ -9,12 +10,11 @@ import { IcX, IcUpload, IcFolder, IcSearch, IcArrowLeft, IcPaperclip, IcUsers } 
 // The "From Drive" tab is a mini file manager -- folders, search, and the "Shared with me"
 // section -- so it stays usable with many files. Only shows PDF/PPTX/PPT/ODP.
 const okPresExt = (n: string) => /\.(pdf|pptx|ppt|odp)$/i.test(n);
-const fmtSz = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export function Picker({ onClose, onUpload, onDrive }: {
   onClose: () => void; onUpload: (f: File) => void; onDrive: (id: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<"upload" | "drive">("upload");
   const [folderId, setFolderId] = useState<string | undefined>(undefined);
   const [q, setQ] = useState("");
@@ -77,7 +77,7 @@ export function Picker({ onClose, onUpload, onDrive }: {
               ))}
               {files.map((f) => (
                 <button key={f.id} className="pres-fm-item" onClick={() => onDrive(f.id)}>
-                  <IcPaperclip size={15} /> <span className="nm">{f.name}</span><span className="sz">{fmtSz(f.size)}</span>
+                  <IcPaperclip size={15} /> <span className="nm">{f.name}</span><span className="sz">{formatBytes(f.size, i18n.language)}</span>
                 </button>
               ))}
               {/* Shared with me (root only, no search) -- can also be presented. */}
@@ -86,7 +86,7 @@ export function Picker({ onClose, onUpload, onDrive }: {
                   <div className="pres-fm-sec">{t("files.sharedWithMe")}</div>
                   {shared.map((f) => (
                     <button key={"sh" + f.id} className="pres-fm-item" onClick={() => onDrive(f.id)}>
-                      <IcUsers size={15} /> <span className="nm">{f.name}</span><span className="sz">{fmtSz(f.size)}</span>
+                      <IcUsers size={15} /> <span className="nm">{f.name}</span><span className="sz">{formatBytes(f.size, i18n.language)}</span>
                     </button>
                   ))}
                 </>

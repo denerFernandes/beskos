@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
@@ -17,24 +17,47 @@ import (
 
 var automationActions = map[string]bool{"assign": true, "label": true, "archive": true}
 
-// applyAutomations runs the column's rules on a card that has just entered it.
-func (s *Server) applyAutomations(ctx context.Context, tenantID, colID, cardID uuid.UUID) {
+// applyAutomations runs the column's rules on a card that has just entered it. actor is whoever
+// moved the card; an "assign" rule notifies the new assignee on their behalf.
+func (s *Server) applyAutomations(ctx context.Context, actor db.MailUser, colID, cardID uuid.UUID) {
 	rules, err := s.q.AutomationsForColumn(ctx, colID)
 	if err != nil {
+		slog.Error("kanban automations: query failed", "column", colID, "err", err)
 		return
 	}
+	tenantID := actor.TenantID
 	for _, a := range rules {
+		var aerr error
 		switch a.Action {
 		case "assign":
-			if uid, e := uuid.Parse(a.ActionValue); e == nil {
-				_ = s.q.SetCardAssigneeOnly(ctx, db.SetCardAssigneeOnlyParams{ID: cardID, TenantID: tenantID, AssigneeID: pgtype.UUID{Bytes: uid, Valid: true}})
-			}
+			aerr = s.automationAssign(ctx, actor, cardID, a.ActionValue)
 		case "label":
-			_ = s.q.SetCardLabelOnly(ctx, db.SetCardLabelOnlyParams{ID: cardID, TenantID: tenantID, Label: a.ActionValue})
+			aerr = s.q.SetCardLabelOnly(ctx, db.SetCardLabelOnlyParams{ID: cardID, TenantID: tenantID, Label: a.ActionValue})
 		case "archive":
-			_, _ = s.q.SetCardArchived(ctx, db.SetCardArchivedParams{ID: cardID, TenantID: tenantID, Archived: true})
+			_, aerr = s.q.SetCardArchived(ctx, db.SetCardArchivedParams{ID: cardID, TenantID: tenantID, Archived: true})
+		}
+		if aerr != nil {
+			slog.Error("kanban automation failed", "rule", a.ID, "card", cardID, "err", aerr)
 		}
 	}
+}
+
+// automationAssign sets the card's assignee to a colleague of the same tenant and notifies them.
+// A rule naming a user who is no longer in the tenant is skipped.
+func (s *Server) automationAssign(ctx context.Context, actor db.MailUser, cardID uuid.UUID, raw string) error {
+	uid := s.resolveUser(ctx, actor, raw)
+	if !uid.Valid {
+		return nil
+	}
+	before, err := s.q.GetCard(ctx, db.GetCardParams{ID: cardID, TenantID: actor.TenantID})
+	if err != nil {
+		return err
+	}
+	if err := s.q.SetCardAssigneeOnly(ctx, db.SetCardAssigneeOnlyParams{ID: cardID, TenantID: actor.TenantID, AssigneeID: uid}); err != nil {
+		return err
+	}
+	s.notifyAssigned(ctx, actor, before, before.AssigneeID, uid)
+	return nil
 }
 
 func (s *Server) handleListAutomations(w http.ResponseWriter, r *http.Request) {

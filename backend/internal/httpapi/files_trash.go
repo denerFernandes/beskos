@@ -51,6 +51,15 @@ func (s *Server) handlePurgeFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	inUse, err := s.q.FileInUse(r.Context(), f.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.delete_failed")
+		return
+	}
+	if inUse {
+		writeErr(w, http.StatusConflict, "storage.file_in_use")
+		return
+	}
 	s.purgeFileAndBlobs(r, mu, f)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
@@ -87,10 +96,18 @@ func (s *Server) handleEmptyTrash(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "storage.list_failed")
 		return
 	}
+	// A file another app still points at (chat, wiki, tasks) stays in the trash: purging it would
+	// remove it from those apps as well. The response reports how many were kept.
+	purged, kept := 0, 0
 	for _, f := range files {
+		if inUse, err := s.q.FileInUse(r.Context(), f.ID); err != nil || inUse {
+			kept++
+			continue
+		}
 		s.purgeFileAndBlobs(r, mu, f)
+		purged++
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "emptied", "count": len(files)})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "emptied", "count": purged, "kept": kept})
 }
 
 // handleListVersions lists a file's version history (most recent first).

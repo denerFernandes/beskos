@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -140,7 +141,7 @@ const orgSharePrincipal = "@org"
 // (by email) and the organization share. Editor beats reader. (canWrite, has).
 func shareAccess(shares []db.StorageShare, email string) (canWrite, has bool) {
 	for _, sh := range shares {
-		if sh.Principal == email || sh.Principal == orgSharePrincipal {
+		if strings.EqualFold(sh.Principal, email) || sh.Principal == orgSharePrincipal {
 			has = true
 			if sh.Level == "editor" {
 				canWrite = true

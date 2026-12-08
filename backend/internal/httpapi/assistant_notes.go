@@ -3,11 +3,11 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/beskosorg/beskos/backend/internal/assistant"
 	"github.com/beskosorg/beskos/backend/internal/db"
@@ -100,12 +100,24 @@ func (s *Server) assistantNotesEdit(ctx context.Context, id assistant.Identity, 
 	if rank, err := s.q.NoteRole(ctx, db.NoteRoleParams{UserID: id.UserID, NoteID: nid, TenantID: id.TenantID}); err != nil || rank < noteRoleEditor {
 		return assistant.NoteData{}, fmt.Errorf("note not found")
 	}
-	blocks := assistantBlocks(in.Content)
-	text, _ := wiki.Derive(blocks)
-	n, err := s.q.UpdateNote(ctx, db.UpdateNoteParams{
-		NoteID: nid, TenantID: id.TenantID, Title: strings.TrimSpace(in.Title),
-		BodyJson: blocks, BodyText: text, UpdatedBy: pgtype.UUID{Bytes: id.UserID, Valid: true},
+	// The edit is made on the copy as it stands now, through the same conditional write and live
+	// update as a save from the editor: a save that lands in between is reported, not overwritten,
+	// and an open editor of a meeting note receives the new text.
+	cur, err := s.q.GetNote(ctx, db.GetNoteParams{UserID: id.UserID, NoteID: nid, TenantID: id.TenantID})
+	if err != nil {
+		return assistant.NoteData{}, fmt.Errorf("note not found")
+	}
+	title := in.Title
+	if strings.TrimSpace(title) == "" {
+		title = cur.Title
+	}
+	n, err := s.saveNoteIfCurrent(ctx, noteSave{
+		NoteID: nid, TenantID: id.TenantID, UserID: id.UserID, Expected: cur.UpdatedAt,
+		Title: title, Body: assistantBlocks(in.Content), NotifyAuthor: true,
 	})
+	if errors.Is(err, errNoteConflict) {
+		return assistant.NoteData{}, fmt.Errorf("the note was changed by someone else during the edit; read it again")
+	}
 	if err != nil {
 		return assistant.NoteData{}, err
 	}

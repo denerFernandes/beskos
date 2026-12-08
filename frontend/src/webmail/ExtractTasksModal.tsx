@@ -5,6 +5,7 @@ import { backend, colleaguesApi, type Task, type Colleague } from "./backend";
 import { Spinner, AiThinking } from "./Spinner";
 import { BoardPicker } from "./BoardPicker";
 import { toast } from "./toast";
+import { apiErrorText } from "./mailErrors";
 
 // "Extract tasks" modal: the AI reads the email (backend.extractTasks) and lets them be sent to
 // the real board.
@@ -27,7 +28,7 @@ export function ExtractTasksModal({
   // bare first name. "Dener" never matched somebody displayed as "D Fernandes" -- not by equality and
   // not by prefix of the whole name -- and the assignment was lost without a word. Comparing TOKEN by
   // TOKEN fixes that, and the local part of the address catches "@dfernandes".
-  const colleaguesQ = useQuery({ queryKey: ["colleagues"], queryFn: () => colleaguesApi.list() });
+  const colleaguesQ = useQuery({ queryKey: ["colleagues"], queryFn: () => colleaguesApi.list(), retry: false });
   const resolveAssignee = (raw: string): string => {
     const n = raw.trim().toLowerCase().replace(/^@/, "");
     if (!n) return "";
@@ -78,6 +79,7 @@ export function ExtractTasksModal({
       }
     },
     onSuccess: (_r, list) => { toast(t("webmail.ai.addedTasks", { n: list.length })); onClose(); },
+    onError: (e) => toast(apiErrorText(e, t("webmail.actionFailed"))),
   });
 
   const selected = (tasks.data ?? []).filter((_, i) => checked[i]);
@@ -91,7 +93,7 @@ export function ExtractTasksModal({
           {tasks.isLoading && <div className="ai-think-row"><AiThinking /></div>}
           {tasks.isError && (
             <div className="err">
-              <p>{(tasks.error as Error).message}</p>
+              <p>{apiErrorText(tasks.error, t("errors.generic"))}</p>
               <button className="chipbtn" onClick={() => void tasks.refetch()} disabled={tasks.isFetching}>
                 {tasks.isFetching ? <Spinner size={13} /> : t("common.retry")}
               </button>

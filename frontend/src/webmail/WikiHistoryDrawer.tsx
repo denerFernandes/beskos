@@ -80,7 +80,7 @@ export function WikiHistoryDrawer({ pageId, currentVersion, currentText, canEdit
                   <IcRefresh size={14} /> {t("wiki.restore")}
                 </button>}
               </div>
-              {detail.isError ? <div className="wiki-load-error">{detail.error.message}</div> : detail.isLoading ? <div className="wiki-muted">…</div> : (
+              {detail.isError ? <div className="wiki-load-error">{detail.error.message}</div> : detail.isLoading ? <div className="wiki-muted">{t("wiki.loading")}</div> : (
                 <pre className="wiki-diff">
                   {diff.map((d, k) => (
                     <div key={k} className={"wiki-diff-" + d.type}>

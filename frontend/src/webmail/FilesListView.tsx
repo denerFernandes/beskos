@@ -19,6 +19,8 @@ interface FilesListViewProps {
   onOpenFolder: (id: string) => void;
   onOpenFile: (f: StorageFile) => void;
   selected: Set<string>;
+  /** False for files of other people: batch actions are the owner's. */
+  selectable: boolean;
   toggleSel: (id: string) => void;
   localName: string;
   ownerCell: (id: string) => ReactNode;
@@ -31,7 +33,7 @@ interface FilesListViewProps {
 
 export function FilesListView({
   folders, files, sharedExtra, syncedIds, dropTarget, setDropTarget, dragId, dragKind, onDropTo,
-  onOpenFolder, onOpenFile, selected, toggleSel, localName, ownerCell, folderActions, fileActions,
+  onOpenFolder, onOpenFile, selected, selectable, toggleSel, localName, ownerCell, folderActions, fileActions,
   fmtSize, fmtDate, t,
 }: FilesListViewProps) {
   return (
@@ -72,12 +74,14 @@ export function FilesListView({
           onDragEnd={(e) => e.currentTarget.classList.remove("dragging")}
           onClick={() => onOpenFile(f)}>
           <span className="col-name">
-            <input type="checkbox" className="row-sel" checked={selected.has(f.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(f.id)} title={t("files.select")} />
+            {selectable
+              ? <input type="checkbox" className="row-sel" checked={selected.has(f.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSel(f.id)} title={t("files.select")} />
+              : <span className="row-sel-gap" aria-hidden="true" />}
             <span className="ic"><FileTypeIcon name={f.name} size={20} /></span><span className="fn">{f.name}</span>
           </span>
           <span className="col-owner">{ownerCell(f.id)}</span>
           <span className="col-loc meta">{localName}</span>
-          <span className="col-mod meta">{fmtDate(f.created_at)}</span>
+          <span className="col-mod meta">{fmtDate(f.updated_at ?? f.created_at)}</span>
           <span className="col-size meta">{fmtSize(f.size)}</span>
           <span className="col-acts">{fileActions(f)}</span>
         </div>
@@ -93,7 +97,7 @@ export function FilesListView({
               </span>
               <span className="col-owner">{ownerCell(f.id)}</span>
               <span className="col-loc meta">{localName}</span>
-              <span className="col-mod meta">{fmtDate(f.created_at)}</span>
+              <span className="col-mod meta">{fmtDate(f.updated_at ?? f.created_at)}</span>
               <span className="col-size meta">{fmtSize(f.size)}</span>
               <span className="col-acts">
                 <span className="row-acts">

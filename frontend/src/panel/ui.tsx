@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { IcX } from "./icons";
 
 // Panel primitives: Modal, Drawer (sidecar) and Toast. No alert()/prompt().
@@ -6,11 +7,12 @@ import { IcX } from "./icons";
 export function Modal({ title, onClose, children, footer }: {
   title: string; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
+  const { t } = useTranslation();
   useEscClose(onClose);
   return (
     <div className="pnl-modal-bg" onMouseDown={onClose}>
       <div className="pnl-modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal>
-        <div className="pnl-modal-h">{title}<span className="grow" /><button className="pnl-icon-btn" onClick={onClose} aria-label="Fechar"><IcX size={18} /></button></div>
+        <div className="pnl-modal-h">{title}<span className="grow" /><button className="pnl-icon-btn" onClick={onClose} aria-label={t("common.close")}><IcX size={18} /></button></div>
         <div className="pnl-modal-b">{children}</div>
         {footer && <div className="pnl-modal-f">{footer}</div>}
       </div>
@@ -19,11 +21,12 @@ export function Modal({ title, onClose, children, footer }: {
 }
 
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
   useEscClose(onClose);
   return (
     <div className="pnl-drawer-bg" onMouseDown={onClose}>
       <div className="pnl-drawer" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal>
-        <div className="pnl-drawer-h">{title}<span className="grow" /><button className="pnl-icon-btn" onClick={onClose} aria-label="Fechar"><IcX size={18} /></button></div>
+        <div className="pnl-drawer-h">{title}<span className="grow" /><button className="pnl-icon-btn" onClick={onClose} aria-label={t("common.close")}><IcX size={18} /></button></div>
         <div className="pnl-drawer-b">{children}</div>
       </div>
     </div>

@@ -11,15 +11,17 @@ export interface Contact {
   extra_emails: string[]; extra_phones: string[]; // secondary emails/phones
   custom_fields?: Record<string, string>; // free-form fields (label -> value)
   avatar_file_id?: string | null;          // photo: points to a storage_files row (see /thumb)
+  is_owner?: boolean;                      // list only: false for a contact seen through a shared group
 }
 
 export interface CrmNote { id: string; body: string; created_at: string; author_name: string; author_email: string }
 
 export interface CrmTask { id: string; title: string; description: string; assignee: string; due: string; column_id: string; board_id: string; board_name: string; column_name: string }
 export interface NamedRef { id: string; name: string }
-export interface ContactGroup { id: string; name: string; color: string }
+// `shared` marks a group someone else owns and shared with the caller; only its owner changes it.
+export interface ContactGroup { id: string; name: string; color: string; shared?: boolean; owner_name?: string }
 // What the form sends: `id`, `created_at`, `owner_user_id` and `company_name` come from the server.
-export type ContactInput = Omit<Contact, "id" | "created_at" | "owner_user_id" | "company_name">;
+export type ContactInput = Omit<Contact, "id" | "created_at" | "owner_user_id" | "company_name" | "is_owner">;
 
 // Contacts: company or person, in a single list. Viewing is governed by GROUP (shared with teams);
 // editing is owner-only. Both rules live in the backend -- this is just transport.
@@ -38,6 +40,7 @@ export const contactsApi = {
   setAvatar: (id: string, fileId: string) => req<Contact>(`/api/contacts/${id}/avatar`, { method: "POST", body: JSON.stringify({ file_id: fileId }) }),
   notes: (id: string) => req<CrmNote[]>(`/api/contacts/${id}/notes`),
   addNote: (id: string, body: string) => req<CrmNote>(`/api/contacts/${id}/notes`, { method: "POST", body: JSON.stringify({ body }) }),
+  removeNote: (noteId: string) => req<{ status: string }>(`/api/crm-notes/${noteId}`, { method: "DELETE" }),
   tasks: (id: string) => req<CrmTask[]>(`/api/contacts/${id}/tasks`),
   groups: () => req<ContactGroup[]>("/api/contact-groups"),
   // Emails of a group (distribution list): write to the whole group at once.

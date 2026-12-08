@@ -335,6 +335,99 @@ func (q *Queries) ListNoteGrants(ctx context.Context, arg ListNoteGrantsParams) 
 	return items, nil
 }
 
+const listNoteSummaries = `-- name: ListNoteSummaries :many
+SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.meeting_id, n.created_at, n.updated_at,
+       left(n.body_text, 160)::text AS preview,
+       (p.user_id IS NOT NULL) AS pinned,
+       u.name AS owner_name,
+       m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = $1 THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = $1)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = $1))
+           )), 0) END)::int AS role_rank
+FROM notes n
+LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = $1
+LEFT JOIN mail_users u ON u.id = n.owner_user_id
+LEFT JOIN meetings m ON m.id = n.meeting_id
+WHERE n.tenant_id = $2 AND (
+    n.owner_user_id = $1
+    OR EXISTS (
+        SELECT 1 FROM note_grants g
+        WHERE g.note_id = n.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = $1)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = $1))
+        )
+    )
+)
+ORDER BY (p.user_id IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, n.updated_at DESC
+LIMIT $3
+`
+
+type ListNoteSummariesParams struct {
+	UserID   uuid.UUID `json:"user_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	Lim      int32     `json:"lim"`
+}
+
+type ListNoteSummariesRow struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	OwnerUserID  uuid.UUID   `json:"owner_user_id"`
+	Title        string      `json:"title"`
+	MeetingID    pgtype.UUID `json:"meeting_id"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	Preview      string      `json:"preview"`
+	Pinned       interface{} `json:"pinned"`
+	OwnerName    *string     `json:"owner_name"`
+	MeetingTitle *string     `json:"meeting_title"`
+	RoleRank     int32       `json:"role_rank"`
+}
+
+// The Notes app's list: the same notes and order as ListNotes, without the body. preview is the
+// start of the plain text; the body itself is fetched per note with GetNote.
+func (q *Queries) ListNoteSummaries(ctx context.Context, arg ListNoteSummariesParams) ([]ListNoteSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listNoteSummaries, arg.UserID, arg.TenantID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNoteSummariesRow
+	for rows.Next() {
+		var i ListNoteSummariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OwnerUserID,
+			&i.Title,
+			&i.MeetingID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Preview,
+			&i.Pinned,
+			&i.OwnerName,
+			&i.MeetingTitle,
+			&i.RoleRank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotes = `-- name: ListNotes :many
 SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.body_json, n.body_text, n.meeting_id, n.created_at, n.updated_at, n.updated_by,
        (p.user_id IS NOT NULL) AS pinned,

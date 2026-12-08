@@ -6,6 +6,7 @@ import { colleaguesApi, contactsApi } from "./backend";
 import { hueFor } from "./util";
 import { Avatar } from "./Avatar";
 import { IcSearch } from "../panel/icons";
+import "./calendar.css";
 
 // Chosen invitee: colleague (with userId), contact, or a typed external email.
 export interface Invitee {

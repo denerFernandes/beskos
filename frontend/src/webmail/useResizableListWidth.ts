@@ -5,10 +5,16 @@ import { useState } from "react";
 const LIST_W_KEY = "mailin.wm.listWidth";
 const LIST_W_MIN = 340, LIST_W_MAX = 680;
 
+// idealListWidth is the width before the person resizes the column: about a third of the window,
+// between 420 and 600px, so sender, subject and preview stay readable on wide screens.
+export function idealListWidth(windowWidth: number): number {
+  return Math.round(Math.min(600, Math.max(420, windowWidth * 0.36)));
+}
+
 export function useResizableListWidth() {
   const [listW, setListW] = useState<number>(() => {
     const v = Number(localStorage.getItem(LIST_W_KEY));
-    return v >= LIST_W_MIN && v <= LIST_W_MAX ? v : 420;
+    return v >= LIST_W_MIN && v <= LIST_W_MAX ? v : idealListWidth(window.innerWidth);
   });
   const [resizing, setResizing] = useState(false);
   const startResize = (e: React.PointerEvent) => {

@@ -1,0 +1,12 @@
+/* Today screen: briefing body rendered from the model's Markdown, and load-error lines. */
+.wm .brief .brief-md{font-size:16px;line-height:1.72;}
+.wm .brief .brief-md .md-list{margin:4px 0;}
+.wm .brief .brief-md strong{font-weight:650;}
+.wm .today-err{color:var(--danger);}
+.wm .tday .regen:disabled{opacity:.55;cursor:default;}
+
+@media (max-width:720px){
+  .wm .tday{padding:18px 14px 40px;}
+  .wm .tday-head{gap:12px;flex-wrap:wrap;}
+  .wm .tgrid{grid-template-columns:minmax(0,1fr);}
+}

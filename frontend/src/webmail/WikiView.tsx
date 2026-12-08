@@ -19,6 +19,8 @@ import { WikiAttachments } from "./WikiAttachments";
 import { IcBook, IcPlus, IcTrash, IcPencil, IcShare, IcClock, IcGear, IcPrinter } from "../panel/icons";
 import { useChatSocket } from "./useChatSocket";
 import { InlineConfirm } from "./InlineConfirm";
+import { usePopNavigationGuard } from "./wikiNavGuard";
+import { setLeaveGuard } from "./leaveGuard";
 import "./wiki.css";
 
 // WikiView is the knowledge base app (Confluence-style): the list of wikis (spaces) on the left
@@ -44,11 +46,20 @@ export function WikiView({ sub, sub2, onNav }: {
   // asks before discarding them.
   const dirtyCheck = useRef<() => boolean>(() => false);
   const registerDirty = useCallback((fn: () => boolean) => { dirtyCheck.current = fn; }, []);
-  const [pendingNav, setPendingNav] = useState<{ space: string | null; page?: string | null } | null>(null);
+  // A held navigation: inside the wiki or to another app (via the shell's leave guard).
+  const [pendingNav, setPendingNav] = useState<(() => void) | null>(null);
   const nav = (space: string | null, page?: string | null) => {
-    if (dirtyCheck.current()) { setPendingNav({ space, page }); return; }
+    if (dirtyCheck.current()) { setPendingNav(() => () => onNav(space, page)); return; }
     onNav(space, page);
   };
+  useEffect(() => {
+    setLeaveGuard((go) => {
+      if (!dirtyCheck.current()) return false;
+      setPendingNav(() => go);
+      return true;
+    });
+    return () => setLeaveGuard(null);
+  }, []);
 
   // B6: when the ASSISTANT creates/edits a page, the backend publishes "wiki_page" on the hub for this
   // user — on create we navigate to the page; on edit we refresh the one that's open (see it happen).
@@ -74,14 +85,14 @@ export function WikiView({ sub, sub2, onNav }: {
           <span className="wiki-side-title"><IcBook size={16} /> {t("wiki.title")}</span>
           <button className="ib" title={t("wiki.newSpace")} onClick={() => setNewSpaceOpen(true)}><IcPlus size={16} /></button>
         </div>
-        {spaces.isLoading && <div className="wiki-muted">…</div>}
+        {spaces.isLoading && <div className="wiki-muted">{t("wiki.loading")}</div>}
         {spaces.isError && <div className="wiki-load-error">{spaces.error.message}</div>}
         {spaces.data && spaces.data.length === 0 && <div className="wiki-muted">{t("wiki.noSpaces")}</div>}
         <ul className="wiki-spaces">
           {spaces.data?.map((s) => (
             <li key={s.id}>
               <button className={"wiki-space" + (s.id === spaceId ? " on" : "")} onClick={() => nav(s.id)}>
-                <span>{s.icon || "📘"} {s.name}</span>
+                <span>{s.icon || <IcBook size={14} />} {s.name}</span>
               </button>
             </li>
           ))}
@@ -96,6 +107,7 @@ export function WikiView({ sub, sub2, onNav }: {
                 {spaceRole >= 3 && <button className="ib" title={t("wiki.newPage")} onClick={() => setNewPageOpen(true)}><IcPlus size={16} /></button>}
               </span>
             </div>
+            {tree.isLoading && <div className="wiki-muted">{t("wiki.loading")}</div>}
             {tree.isError && <div className="wiki-load-error">{tree.error.message}</div>}
             {tree.data && tree.data.length === 0 && <div className="wiki-muted">{t("wiki.noPages")}</div>}
             <WikiTree nodes={tree.data ?? []} activeId={pageId} onSelect={(id) => nav(spaceId, id)} />
@@ -107,11 +119,11 @@ export function WikiView({ sub, sub2, onNav }: {
           <div className="wiki-unsaved-bar">
             <InlineConfirm question={t("wiki.unsaved.question")} actionLabel={t("wiki.unsaved.discard")}
               onCancel={() => setPendingNav(null)}
-              onConfirm={() => { const n = pendingNav; setPendingNav(null); dirtyCheck.current = () => false; onNav(n.space, n.page); }} />
+              onConfirm={() => { const go = pendingNav; setPendingNav(null); dirtyCheck.current = () => false; go(); }} />
           </div>
         )}
         {pageId ? (
-          <WikiPagePane key={pageId} pageId={pageId} spaceId={spaceId!} pages={flattenTree(tree.data ?? [])}
+          <WikiPagePane key={pageId} pageId={pageId} spaceId={spaceId!} pages={flattenTree(tree.data ?? [])} spaceTitle={spaceDetail.data?.space.name}
             registerDirty={registerDirty} onOpenPage={(id) => nav(spaceId, id)} onDeleted={() => onNav(spaceId)} />
         ) : spaceId ? (
           <div className="wiki-empty">{t("wiki.selectPage")}</div>
@@ -128,12 +140,13 @@ export function WikiView({ sub, sub2, onNav }: {
 }
 
 function WikiTree({ nodes, activeId, onSelect }: { nodes: WikiTreeNode[]; activeId: string | null; onSelect: (id: string) => void }) {
+  const { t } = useTranslation();
   return (
     <ul className="wiki-tree">
       {nodes.map((n) => (
         <li key={n.id}>
           <button className={"wiki-node" + (n.id === activeId ? " on" : "")} onClick={() => onSelect(n.id)}>
-            {n.title || "—"}{n.status === "draft" ? " ·" : ""}
+            {n.title || "—"}{n.status === "draft" && <span className="wiki-node-draft">{t("wiki.draft")}</span>}
           </button>
           {n.children.length > 0 && <WikiTree nodes={n.children} activeId={activeId} onSelect={onSelect} />}
         </li>
@@ -181,9 +194,9 @@ function NewSpaceDrawer({ onClose, onCreated }: { onClose: () => void; onCreated
       <label className="wiki-field"><span>{t("wiki.spaceName")}</span>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="wiki-field"><span>{t("wiki.spaceKey")}</span>
-        <input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="ENG" /></label>
+        <input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder={t("wiki.spaceKeyPlaceholder")} /></label>
       <label className="wiki-field"><span>{t("wiki.icon")}</span>
-        <input value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="📘" maxLength={4} /></label>
+        <input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} /></label>
       <label className="wiki-field"><span>{t("wiki.description")}</span>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} /></label>
       <label className="wiki-field"><span>{t("wiki.visibility")}</span>
@@ -207,8 +220,8 @@ function flattenTree(nodes: WikiTreeNode[]): { id: string; label: string }[] {
 // document, not the user typing.
 const EDIT_SETTLE_MS = 800;
 
-function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDeleted }: {
-  pageId: string; spaceId: string; pages: { id: string; label: string }[];
+function WikiPagePane({ pageId, spaceId, pages, spaceTitle, registerDirty, onOpenPage, onDeleted }: {
+  pageId: string; spaceId: string; pages: { id: string; label: string }[]; spaceTitle?: string;
   registerDirty: (fn: () => boolean) => void; onOpenPage: (pageId: string) => void; onDeleted: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -230,7 +243,10 @@ function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDel
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [editing, isDirty]);
-  const stopEditing = () => { edit.current.active = false; setConfirmCancel(false); setEditing(false); };
+  // Back/forward while editing asks first, like navigation inside the wiki.
+  const [blockedPop, setBlockedPop] = useState<{ proceed: () => void } | null>(null);
+  usePopNavigationGuard(editing, isDirty, useCallback((proceed: () => void) => setBlockedPop({ proceed }), []));
+  const stopEditing = () => { edit.current.active = false; setConfirmCancel(false); setBlockedPop(null); setEditing(false); };
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pageShareOpen, setPageShareOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -250,7 +266,10 @@ function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDel
   const setStatus = useMutation({
     mutationFn: (status: string) => wikiApi.updatePage(pageId, { title: page.data!.page.title, body_json: page.data!.page.body_json, status, expected_version: page.data!.page.version }),
     onSuccess: () => { invalidate(); toast(t("wiki.saved")); },
-    onError: (e) => toast((e as Error).message),
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === "wiki.version_conflict") { toast(t("wiki.conflict")); invalidate(); }
+      else toast((e as Error).message);
+    },
   });
   const tmpl = useMutation({
     mutationFn: (v: boolean) => wikiApi.setTemplate(pageId, v),
@@ -263,9 +282,23 @@ function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDel
     onError: (e) => toast((e as Error).message),
   });
 
-  if (page.isLoading) return <div className="wiki-empty">…</div>;
-  if (page.isError) return <div className="wiki-empty wiki-load-error">{page.error.message}</div>;
-  if (!page.data) return <div className="wiki-empty">{t("wiki.selectPage")}</div>;
+  // While the page loads (or when it fails) the pane keeps the page shell: the title known from the
+  // tree, then the state of the body.
+  if (page.isLoading || page.isError || !page.data) {
+    return (
+      <article className="wiki-page">
+        <header className="wiki-page-head">
+          <div className="wiki-page-titlebox">
+            <h1>{pages.find((pg) => pg.id === pageId)?.label ?? ""}</h1>
+            {spaceTitle && <div className="wiki-page-meta">{spaceTitle}</div>}
+          </div>
+        </header>
+        {page.isError
+          ? <div className="wiki-load-error">{page.error.message}</div>
+          : <div className="wiki-muted">{t("wiki.loading")}</div>}
+      </article>
+    );
+  }
   const p = page.data.page;
   const canEdit = page.data.role >= 3;
   const canManage = page.data.role >= 4;
@@ -289,7 +322,11 @@ function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDel
             {p.status === "draft" && <span className="wiki-badge">{t("wiki.draft")}</span>}
           </span>
           <div className="grow" />
-          {confirmCancel ? (
+          {blockedPop ? (
+            <InlineConfirm question={t("wiki.unsaved.question")} actionLabel={t("wiki.unsaved.discard")}
+              onCancel={() => setBlockedPop(null)}
+              onConfirm={() => { const go = blockedPop.proceed; edit.current.active = false; setBlockedPop(null); go(); }} />
+          ) : confirmCancel ? (
             <InlineConfirm question={t("wiki.unsaved.question")} actionLabel={t("wiki.unsaved.discard")}
               onCancel={() => setConfirmCancel(false)} onConfirm={stopEditing} />
           ) : (
@@ -326,7 +363,9 @@ function WikiPagePane({ pageId, spaceId, pages, registerDirty, onOpenPage, onDel
       </header>
       {(
         <>
-          <div className="wiki-body" onClick={(e) => wikiBodyClick(e, onOpenPage)} dangerouslySetInnerHTML={{ __html: p.body_html || `<p class="wiki-muted">${t("wiki.emptyBody")}</p>` }} />
+          {p.body_html
+            ? <div className="wiki-body" onClick={(e) => wikiBodyClick(e, onOpenPage)} dangerouslySetInnerHTML={{ __html: p.body_html }} />
+            : <div className="wiki-body"><p className="wiki-muted">{t("wiki.emptyBody")}</p></div>}
           <WikiAttachments pageId={pageId} canEdit={canEdit} />
           <WikiComments pageId={pageId} canComment={page.data.role >= 2} canManage={canManage} />
         </>

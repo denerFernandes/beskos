@@ -11,8 +11,9 @@ import { toast, toastAction } from "./toast";
 import { initials, hueFor } from "./util";
 import { Avatar } from "./Avatar";
 import { InlineConfirm } from "./InlineConfirm";
-import { dropOrder } from "./kanbanEdits";
-import { IcPlus, IcTrash, IcPencil, IcChat, IcArchive , IcShare } from "../panel/icons";
+import { cardPersonKey, dropOrder } from "./kanbanEdits";
+import { KanbanArchiveDrawer } from "./KanbanArchiveDrawer";
+import { IcPlus, IcTrash, IcPencil, IcChat, IcArchive, IcShare, IcX } from "../panel/icons";
 import "./kanban.css";
 
 type Modal = { card?: Card | null; columnId?: string } | null;
@@ -28,7 +29,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const settings = useUserSettings(); // settings.kanban.defaultBoard
-  const boardsQ = useQuery({ queryKey: ["boards"], queryFn: () => backend.boards() });
+  const boardsQ = useQuery({ queryKey: ["boards"], queryFn: () => backend.boards(), retry: false });
   // Board order is PER USER (settings.kanban.boardOrder): boards outside the list keep their
   // original order at the end. Reordered by dragging the tabs; persists on the account.
   const boardOrder = settings.kanban?.boardOrder ?? [];
@@ -59,8 +60,13 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   const boardId = boardParam && boards.some((b) => b.id === boardParam) ? boardParam : preferred;
   const accessQ = useQuery({ queryKey: ["board-access", boardId], queryFn: () => backend.boardAccess(boardId!), enabled: !!boardId, retry: false });
   const boardRole = accessQ.data?.role ?? 0;
+  // Controls follow the caller's role on the board: viewers (1) read, editors (3) change cards and
+  // columns, managers (4) also share, rename, archive and delete the board.
+  const canEdit = boardRole >= 3;
+  const canManage = boardRole >= 4;
   const setActiveBoard = onBoard;
-  const boardQ = useQuery({ queryKey: ["board", boardId], queryFn: () => backend.board(boardId!), enabled: !!boardId });
+  const boardQ = useQuery({ queryKey: ["board", boardId], queryFn: () => backend.board(boardId!), enabled: !!boardId, retry: false });
+  const data = boardQ.data;
   // Real time: reuses the chat's WebSocket (same hub). Every card mutation publishes a "board"
   // event; on receiving it, the board is revalidated — so whoever is looking at the same board
   // sees the other person's move.
@@ -76,7 +82,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   const [modal, setModal] = useState<Modal>(null);
 
   // Card in the URL → opens the task. Covers the shared link and clicking the notification email.
-  const cards = useMemo(() => (boardQ.data?.columns ?? []).flatMap((c) => c.cards ?? []), [boardQ.data]);
+  const cards = useMemo(() => (data?.columns ?? []).flatMap((c) => c.cards ?? []), [data]);
   const urlCard = cardParam ? cards.find((c) => c.id === cardParam) : undefined;
   const [addingCol, setAddingCol] = useState(false);
   const [newCol, setNewCol] = useState("");
@@ -87,18 +93,27 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   const [view, setView] = useState<BoardView>("board");
   const [swim, setSwim] = useState(false);
   const [autos, setAutos] = useState(false);
+  const [archive, setArchive] = useState(false);
 
-  // Board participants = whoever has a card assigned on it (there's no board membership; boards
-  // are shared per tenant). Clicking the avatar filters, like in Trello.
+  // Board participants = whoever has a card assigned on it, as primary or additional assignee.
+  // Keyed by user id (cardPersonKey), so two people with the same name stay apart. Clicking the
+  // avatar filters, like in Trello.
+  const extraByCard = useMemo(() => {
+    const m = new Map<string, string[]>();
+    (data?.assignees ?? []).forEach((a) => m.set(a.card_id, [...(m.get(a.card_id) ?? []), a.user_id]));
+    return m;
+  }, [data]);
   const participants = useMemo(() => {
-    const set = new Set<string>();
-    boardQ.data?.columns.forEach(({ cards }) => (cards ?? []).forEach((c) => { const n = c.assignee_name || c.assignee; if (n) set.add(n); }));
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [boardQ.data]);
+    const m = new Map<string, string>();
+    cards.forEach((c) => { const k = cardPersonKey(c), n = c.assignee_name || c.assignee; if (k && n) m.set(k, n); });
+    (data?.assignees ?? []).forEach((a) => m.set(a.user_id, a.name));
+    return [...m].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [cards, data]);
+  const whoName = participants.find((p) => p.key === who)?.name ?? "";
 
   const term = search.trim().toLowerCase();
   const matches = (c: Card) =>
-    (!who || (c.assignee_name || c.assignee) === who) &&
+    (!who || cardPersonKey(c) === who || (extraByCard.get(c.id) ?? []).includes(who)) &&
     (!term || [c.title, c.description, c.label].some((f) => (f ?? "").toLowerCase().includes(term)));
   const filtering = !!who || !!term;
 
@@ -116,7 +131,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   // column is named as moved_id; it is the only card the server moves into the column.
   const dropInto = (columnId: string, beforeCardId: string | null) => {
     if (!dragCard) return;
-    const col = boardQ.data?.columns.find((c) => c.column.id === columnId);
+    const col = data?.columns.find((c) => c.column.id === columnId);
     if (!col) return;
     reorder.mutate({ columnId, ...dropOrder((col.cards ?? []).map((c) => c.id), dragCard, beforeCardId) });
     setDragCard(null);
@@ -125,11 +140,12 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
   // dragged column before the target column and persists it — uses the FULL order to match the server.
   const reorderCols = useMutation({
     mutationFn: (ids: string[]) => backend.reorderColumns(boardId!, ids),
-    onSuccess: refresh,
+    onError: (e) => toast((e as Error).message),
+    onSettled: refresh,
   });
   const dropColBefore = (targetColId: string) => {
     if (!dragCol || dragCol === targetColId) { setDragCol(null); return; }
-    const ids = (boardQ.data?.columns ?? []).map((c) => c.column.id).filter((id) => id !== dragCol);
+    const ids = (data?.columns ?? []).map((c) => c.column.id).filter((id) => id !== dragCol);
     const at = ids.indexOf(targetColId);
     ids.splice(at < 0 ? ids.length : at, 0, dragCol);
     reorderCols.mutate(ids);
@@ -176,12 +192,20 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
     onError: (e) => toast((e as Error).message),
   });
 
-  if (boardQ.isLoading || !boardQ.data) return <div className="loading">…</div>;
-  const columns = boardQ.data.columns.map((c) => c.column);
+  const columns = (data?.columns ?? []).map((c) => c.column);
+  // The header stays on screen while the board loads; only the body waits. A failed load shows an
+  // error with a retry, never an endless loading state or an empty board.
+  const bodyState = boardsQ.isError
+    ? <div className="kb-state err" role="alert">{t("webmail.kanban.boardsLoadFailed")}<button className="chipbtn" onClick={() => void boardsQ.refetch()}>{t("common.retry")}</button></div>
+    : boardQ.isError
+      ? <div className="kb-state err" role="alert">{t("webmail.kanban.boardLoadFailed")}<button className="chipbtn" onClick={() => void boardQ.refetch()}>{t("common.retry")}</button></div>
+      : !data ? <div className="kb-state">…</div> : null;
+  const cardMissing = !!cardParam && !!data && !urlCard;
 
   return (
     <div className="kwrap">
       {shareBoard && boardId && <BoardShareDrawer boardId={boardId} onClose={() => setShareBoard(false)} />}
+      {archive && boardId && <KanbanArchiveDrawer boardId={boardId} canEdit={canEdit} onRestored={refresh} onClose={() => setArchive(false)} />}
       <div className="khead">
         <div className="kboards">
           {boards.map((b) => (
@@ -199,7 +223,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
                 onDragOver={(e) => { if (dragBoard) e.preventDefault(); }}
                 onDrop={(e) => { e.preventDefault(); dropOnBoard(b.id); }}
                 onClick={() => setActiveBoard(b.id)}
-                onDoubleClick={() => b.id === boardId && setRenaming(b.id)}>{b.name}{b.prefix && <span className="ktab-pfx">{b.prefix}</span>}</button>
+                onDoubleClick={() => canManage && b.id === boardId && setRenaming(b.id)}>{b.name}{b.prefix && <span className="ktab-pfx">{b.prefix}</span>}</button>
             )
           ))}
           {boardId && !renaming && (
@@ -210,7 +234,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
               {boardRole >= 4 && <button className="ib ktab-edit" title={t("webmail.kanban.renameBoard")} onClick={() => setRenaming(boardId)}>
                 <IcPencil size={14} />
               </button>}
-              <PrefixEditor board={boards.find((b) => b.id === boardId)!} onChanged={() => { void qc.invalidateQueries({ queryKey: ["boards"] }); refresh(); }} />
+              {canManage && <PrefixEditor board={boards.find((b) => b.id === boardId)!} onChanged={() => { void qc.invalidateQueries({ queryKey: ["boards"] }); refresh(); }} />}
             </>
           )}
           {addingBoard ? (
@@ -221,7 +245,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
           ) : (
             <button className="ktab add" onClick={() => setAddingBoard(true)}><IcPlus size={14} /> {t("webmail.kanban.newBoard")}</button>
           )}
-          {boards.length > 1 && boardId && (
+          {boards.length > 1 && boardId && canManage && (
             <button className="ib ktab-arch" title={t("webmail.kanban.archiveBoard")} onClick={() => archiveBoardM.mutate(boardId)}>
               <IcArchive size={14} />
             </button>
@@ -244,9 +268,9 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
           {participants.length > 0 && (
             <div className="kmembers" title={t("webmail.kanban.filterByPerson")}>
               {participants.map((p) => (
-                <button key={p} className={"kav" + (who === p ? " on" : "")} title={p}
-                  style={{ background: hueFor(p) }} onClick={() => setWho(who === p ? null : p)}>
-                  {initials(p)}
+                <button key={p.key} className={"kav" + (who === p.key ? " on" : "")} title={p.name}
+                  style={{ background: hueFor(p.name) }} onClick={() => setWho(who === p.key ? null : p.key)}>
+                  {initials(p.name)}
                 </button>
               ))}
             </div>
@@ -262,22 +286,29 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
           </div>
           {view === "board" && <button className={"chipbtn" + (swim ? " primary" : "")} onClick={() => setSwim((s) => !s)}>{t("webmail.kanban.swimlanes")}</button>}
           {boardId && <button className="chipbtn" onClick={() => setAutos(true)}>{t("webmail.kanban.automations")}</button>}
+          {boardId && <button className="chipbtn" onClick={() => setArchive(true)}>{t("webmail.kanban.archivedTitle")}</button>}
         </div>
 
-        <span className="sub">{filtering ? t("webmail.kanban.filtered", { name: who ?? "" }) : t("webmail.kanban.hint")}</span>
+        <span className="sub">{filtering ? t("webmail.kanban.filtered", { name: whoName }) : boardRole > 0 && !canEdit ? t("webmail.kanban.viewerHint") : t("webmail.kanban.hint")}</span>
       </div>
-      {view !== "board" ? (
+      {cardMissing && (
+        <div className="kb-banner" role="alert">
+          <span className="grow">{t("webmail.kanban.cardNotFound")}</span>
+          <button className="ib" title={t("common.close")} onClick={() => onCard(boardId!, null)}><IcX size={14} /></button>
+        </div>
+      )}
+      {bodyState ?? (!data ? null : view !== "board" ? (
         <div className="kboard-alt">
-          {(() => { const vc = boardQ.data.columns.map(({ column, cards }) => ({ column, cards: (cards ?? []).filter(matches) })); const open = (c: { id: string }) => onCard(boardId!, c.id);
+          {(() => { const vc = data.columns.map(({ column, cards }) => ({ column, cards: (cards ?? []).filter(matches) })); const open = (c: { id: string }) => onCard(boardId!, c.id);
             return view === "list" ? <BoardListView cols={vc} onCard={open} locale={i18n.language} />
               : view === "calendar" ? <BoardCalendarView cols={vc} onCard={open} locale={i18n.language} />
               : <BoardTimelineView cols={vc} onCard={open} locale={i18n.language} />; })()}
         </div>
       ) : swim ? (
-        <div className="kboard-alt"><SwimlaneBoard cols={boardQ.data.columns.map(({ column, cards }) => ({ column, cards: (cards ?? []).filter(matches) }))} onCard={(c) => onCard(boardId!, c.id)} /></div>
+        <div className="kboard-alt"><SwimlaneBoard cols={data.columns.map(({ column, cards }) => ({ column, cards: (cards ?? []).filter(matches) }))} onCard={(c) => onCard(boardId!, c.id)} /></div>
       ) : (
       <div className="kboard">
-        {boardQ.data.columns.map(({ column, cards }) => {
+        {data.columns.map(({ column, cards }) => {
           const list = (cards ?? []).filter(matches);
           return (
             <div className={"kcol" + (dragCol === column.id ? " col-dragging" : "")} key={column.id}
@@ -297,7 +328,7 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
                 onDragStart={() => setDragCol(column.id)} onDragEnd={() => setDragCol(null)} />
               <div className="kcards">
                 {list.map((c) => (
-                  <div className={"kcard" + (c.color ? " tinted" : "")} key={c.id} draggable style={c.color ? { background: c.color } : undefined}
+                  <div className={"kcard" + (c.color ? " tinted" : "")} key={c.id} draggable={canEdit} style={c.color ? { background: c.color } : undefined}
                     onClick={() => onCard(boardId!, c.id)}
                     onDragStart={(e) => { setDragCard(c.id); e.currentTarget.classList.add("dragging"); }}
                     onDragEnd={(e) => { e.currentTarget.classList.remove("dragging"); setDragCard(null); }}
@@ -316,12 +347,12 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
                   </div>
                 ))}
               </div>
-              <button className="kadd" onClick={() => setModal({ columnId: column.id })}><IcPlus size={14} /> {t("webmail.kanban.add")}</button>
+              {canEdit && <button className="kadd" onClick={() => setModal({ columnId: column.id })}><IcPlus size={14} /> {t("webmail.kanban.add")}</button>}
             </div>
           );
         })}
 
-        <div className="kcol kcol-new">
+        {canEdit && <div className="kcol kcol-new">
           {addingCol ? (
             <input className="newfolder" autoFocus value={newCol} placeholder={t("webmail.kanban.columnName")}
               onChange={(e) => setNewCol(e.target.value)}
@@ -330,16 +361,16 @@ export function KanbanView({ search, boardParam, cardParam, onBoard, onCard }: {
           ) : (
             <button className="kaddcol" onClick={() => setAddingCol(true)}><IcPlus size={15} /> {t("webmail.kanban.newColumn")}</button>
           )}
-        </div>
+        </div>}
       </div>
-      )}
-      {autos && boardId && <AutomationsModal boardId={boardId} cols={boardQ.data.columns} onClose={() => setAutos(false)} />}
+      ))}
+      {autos && boardId && data && <AutomationsModal boardId={boardId} cols={data.columns} canManage={canManage} onClose={() => setAutos(false)} />}
 
       {/* The URL's task wins over local state: whoever arrives via the link must see that task. */}
-      {(urlCard || modal) && boardId && (
+      {(urlCard || modal) && boardId && data && (
         <TaskModal key={(urlCard ?? modal?.card)?.id ?? "new"} boardId={boardId} columns={columns}
           card={urlCard ?? modal?.card} columnId={modal?.columnId}
-          boardCards={cards} assignees={boardQ.data.assignees ?? []} deps={boardQ.data.deps ?? []}
+          boardCards={cards} assignees={data.assignees ?? []} deps={data.deps ?? []} canEdit={canEdit}
           onChanged={refresh}
           onClose={() => { setModal(null); if (cardParam) onCard(boardId, null); }}
           onSaved={() => { setModal(null); refresh(); }} />
@@ -360,7 +391,8 @@ function ColumnHeader({ column, count, total, boardRole, onChanged, onDragStart,
   const [menu, setMenu] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [wip, setWip] = useState(String(column.wip_limit ?? 0));
-  const canDelete = boardRole >= 4 || (boardRole >= 3 && total === 0);
+  const canEdit = boardRole >= 3;
+  const canDelete = boardRole >= 4 || (canEdit && total === 0);
 
   const update = useMutation({
     // Preserves untouched fields (otherwise renaming would zero out the WIP limit and vice versa).
@@ -383,11 +415,11 @@ function ColumnHeader({ column, count, total, boardRole, onChanged, onDragStart,
 
   return (
     <>
-    <div className="kcol-h" title={t("webmail.kanban.dragColumn")}
-      draggable={!editing}
+    <div className="kcol-h" title={canEdit ? t("webmail.kanban.dragColumn") : undefined}
+      draggable={canEdit && !editing}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragEnd={onDragEnd}>
-      <span className="cgrip" aria-hidden>⠿</span>
+      {canEdit && <span className="cgrip" aria-hidden>⠿</span>}
       <span className="cdot" style={{ background: column.color }} />
       {editing ? (
         <input className="kcol-rename" autoFocus value={name}
@@ -395,10 +427,10 @@ function ColumnHeader({ column, count, total, boardRole, onChanged, onDragStart,
           onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) update.mutate({ name: name.trim() }); if (e.key === "Escape") { setName(column.name); setEditing(false); } }}
           onBlur={() => { if (name.trim() && name !== column.name) update.mutate({ name: name.trim() }); else setEditing(false); }} />
       ) : (
-        <span className="kcol-name" onDoubleClick={() => setEditing(true)}>{column.name}</span>
+        <span className="kcol-name" onDoubleClick={() => canEdit && setEditing(true)}>{column.name}</span>
       )}
       <span className={"k" + (column.wip_limit ? (count > column.wip_limit ? " wip-over" : " wip") : "")}>{count}{column.wip_limit ? ` / ${column.wip_limit}` : ""}</span>
-      <div className="kcol-menuwrap">
+      {canEdit && <div className="kcol-menuwrap">
         <button className="kcol-menu" onClick={() => { setWip(String(column.wip_limit ?? 0)); setMenu((v) => !v); }}>⋯</button>
         {menu && (
           <div className="move-menu" onMouseLeave={() => { saveWip(); setMenu(false); }}>
@@ -416,7 +448,7 @@ function ColumnHeader({ column, count, total, boardRole, onChanged, onDragStart,
             {canDelete && <button className="danger-item" onClick={() => { setMenu(false); setConfirmDel(true); }}><IcTrash size={13} /> {t("webmail.kanban.deleteColumn")}</button>}
           </div>
         )}
-      </div>
+      </div>}
     </div>
     {confirmDel && (
       <InlineConfirm

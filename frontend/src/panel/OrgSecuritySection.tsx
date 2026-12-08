@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
@@ -5,6 +6,7 @@ import { toast } from "./ui";
 import { Switch } from "../webmail/Switch";
 import { IcShield } from "./icons";
 import { useEdition } from "../useEdition";
+import { InlineConfirm } from "../webmail/InlineConfirm";
 
 // admin/security = organization-wide policy: MFA required for the whole tenant, with the method
 // chosen by the admin. House visual pattern: iOS switch + segmented control + warning box.
@@ -22,15 +24,20 @@ export function OrgSecuritySection() {
   const method = policy.data?.mfa_method ?? "any";
   const on = policy.data?.mfa_required ?? false;
 
+  // Saving with the policy on ends every other session in the organization, so it waits for an
+  // inline confirmation. Turning it off saves at once.
+  const [pending, setPending] = useState<{ on: boolean; method: string } | null>(null);
   const save = useMutation({
     mutationFn: (p: { on: boolean; method: string }) => api.securityPolicySet(p.on, p.method),
     onSuccess: (r) => {
+      setPending(null);
       qc.setQueryData(["org-security"], r);
       toast(t(r.mfa_required ? "orgSecurity.enabledToast" : "orgSecurity.disabledToast"));
     },
     onError: (e) => toast((e as Error).message),
   });
-  const busy = policy.isPending || save.isPending || !canEdit;
+  const busy = policy.isPending || policy.isError || save.isPending || !canEdit || pending !== null;
+  const request = (p: { on: boolean; method: string }) => (p.on ? setPending(p) : save.mutate(p));
 
   return (
     <>
@@ -43,16 +50,17 @@ export function OrgSecuritySection() {
             <IcShield size={16} />
             <h3>{t("orgSecurity.title")}</h3>
             <div className="grow" />
-            <span className={"pnl-pill " + (on ? "ok" : "muted")}>{on ? t("orgSecurity.on") : t("orgSecurity.off")}</span>
+            {policy.isSuccess && <span className={"pnl-pill " + (on ? "ok" : "muted")}>{on ? t("orgSecurity.on") : t("orgSecurity.off")}</span>}
           </div>
           <div className="pnl-card-b">
+            {policy.isError && <p className="pnl-err">{t("orgSecurity.loadFailed")}</p>}
             <div className="setrow">
               <div className="setrow-tx">
                 <b>{t("orgSecurity.toggle")}</b>
                 <span className="desc">{t("orgSecurity.desc")}</span>
               </div>
               <Switch checked={on} disabled={busy} label={t("orgSecurity.toggle")}
-                onChange={(v) => save.mutate({ on: v, method })} />
+                onChange={(v) => request({ on: v, method })} />
             </div>
 
             <div className="setrow" style={{ borderTop: "1px solid var(--border)" }}>
@@ -64,12 +72,17 @@ export function OrgSecuritySection() {
                 {(["any", "totp", "sms"] as const).map((m) => (
                   <button key={m} type="button" disabled={busy}
                     className={"seg-opt" + (method === m ? " on" : "")}
-                    onClick={() => save.mutate({ on, method: m })}>
+                    onClick={() => request({ on, method: m })}>
                     {t("orgSecurity.methodShort_" + m)}
                   </button>
                 ))}
               </div>
             </div>
+
+            {pending && (
+              <InlineConfirm question={t("orgSecurity.confirmOn")} actionLabel={t("orgSecurity.confirmOnAction")}
+                busy={save.isPending} onConfirm={() => save.mutate(pending)} onCancel={() => setPending(null)} />
+            )}
 
             {!canEdit && (
               <div className="warnbox">

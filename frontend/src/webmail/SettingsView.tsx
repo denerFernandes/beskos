@@ -182,7 +182,7 @@ function CalendarSection() {
         </label>
         <label className="set-field">
           <span>{t("settings.calDefaultView")}</span>
-          <select value={value.defaultView ?? "month"} onChange={(e) => save({ defaultView: e.target.value as "month" | "week" | "day" | "list" })}>
+          <select value={value.defaultView ?? "week"} onChange={(e) => save({ defaultView: e.target.value as "month" | "week" | "day" | "list" })}>
             <option value="month">{t("settings.calViewMonth")}</option>
             <option value="week">{t("settings.calViewWeek")}</option>
             <option value="day">{t("settings.calViewDay")}</option>

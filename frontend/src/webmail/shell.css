@@ -1,0 +1,22 @@
+/* Global shell on narrow screens (top bar, its popovers, the mobile search box). Selectors carry
+   the .shell ancestor so they win over the base rules in webmail.css whatever the load order. */
+.wm .notif-err{color:var(--danger);}
+
+@media (max-width:720px){
+  /* A wide customer logo must not push the bell, settings, theme and avatar off the screen. */
+  .wm .shell .topbar{gap:6px;}
+  .wm .shell .brand{min-width:0;flex:0 1 auto;}
+  .wm .shell .brand-logo{max-width:min(96px,28vw);}
+
+  /* The bell and the avatar sit at the right edge: the popovers are pinned to the viewport
+     instead of to the button, so neither opens past the left or right edge of the screen. */
+  .wm .shell .notif-panel,
+  .wm .shell .status-pop{position:fixed;top:calc(env(safe-area-inset-top) + 54px);
+    inset-inline-start:8px;inset-inline-end:8px;width:auto;max-height:calc(100dvh - env(safe-area-inset-top) - 120px);overflow-y:auto;}
+
+  /* The search box opens just under the top bar, below the notch as well. */
+  .wm .shell .search.mob-open{top:calc(env(safe-area-inset-top) + 52px);}
+
+  /* The active-app marker is a side bar on desktop; in the bottom bar it would overlap the neighbour. */
+  .wm .shell .apprail .app.on::before{display:none;}
+}

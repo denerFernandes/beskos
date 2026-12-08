@@ -140,3 +140,23 @@ export function sanitizeRich(html: string): string {
 export function unblockImages(html: string): string {
   return html.replace(/data-blocked-src="([^"]*)"/g, (_m, src) => `src="${src}"`);
 }
+
+// Web addresses in a plain-text body, up to the first space, quote or angle bracket.
+const URL_RE = /\bhttps?:\/\/[^\s<>"]+/gi;
+
+// splitLinks cuts a plain-text body into text and web-address pieces, so the reader can render the
+// addresses as links. Trailing punctuation (a full stop, a closing parenthesis) stays text.
+export function splitLinks(text: string): { text: string; url?: string }[] {
+  const out: { text: string; url?: string }[] = [];
+  let last = 0;
+  for (const match of text.matchAll(URL_RE)) {
+    const url = match[0].replace(/[.,;:!?)\]}'"]+$/, "");
+    const at = match.index ?? 0;
+    if (!/^https?:\/\/[^/]/i.test(url)) continue;
+    if (at > last) out.push({ text: text.slice(last, at) });
+    out.push({ text: url, url });
+    last = at + url.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}

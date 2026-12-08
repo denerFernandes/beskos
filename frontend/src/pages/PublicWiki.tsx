@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 
 import { publicWikiApi, WikiTreeNode } from "../webmail/backend";
+import { IcBook } from "../panel/icons";
 import "../webmail/webmail.css";
 
 // Public page for a wiki (anonymous, no login): serves only published pages, the body_html sanitized
@@ -23,7 +24,7 @@ export function PublicWikiPage() {
       <div className="wiki-public-shell">
         <aside className="wiki-side">
           <div className="wiki-side-head">
-            <span className="wiki-side-title">{space.data?.space.icon || "📘"} {space.data?.space.name || "…"}</span>
+            <span className="wiki-side-title">{space.data?.space.icon || <IcBook size={16} />} {space.data?.space.name ?? t("wiki.loading")}</span>
           </div>
           <PublicTree nodes={space.data?.pages ?? []} slug={slug} activeSlug={pageSlug} onSelect={(ps) => nav(`/w/${encodeURIComponent(slug)}/${encodeURIComponent(ps)}`)} />
         </aside>
@@ -31,7 +32,7 @@ export function PublicWikiPage() {
           {!pageSlug ? (
             <div className="wiki-empty">{space.data?.space.description || t("wiki.public.pickPage")}</div>
           ) : page.isLoading ? (
-            <div className="wiki-empty">…</div>
+            <div className="wiki-empty">{t("wiki.loading")}</div>
           ) : page.isError || !page.data ? (
             <div className="wiki-empty">{t("wiki.public.notFound")}</div>
           ) : (

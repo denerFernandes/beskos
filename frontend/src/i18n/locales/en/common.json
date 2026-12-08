@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} of {{total}} required published",
     "dnsOptionalCount": "{{n}} optional",
     "dnsShow": "Show {{n}}",
-    "dnsHide": "Hide"
+    "dnsHide": "Hide",
+    "loadFailed": "The domains could not be loaded.",
+    "detailLoadFailed": "This domain could not be loaded.",
+    "dnsCheckFailed": "The DNS check could not be completed."
   },
   "webmail": {
     "list": {
       "to": "To: {{who}}",
       "toMany": "To: {{who}} and +{{n}}",
-      "toNobody": "To: (no recipient)"
+      "toNobody": "To: (no recipient)",
+      "loadFailed": "The messages could not be loaded.",
+      "searchMinChars": "Enter at least two characters to search.",
+      "resize": "Resize the message list",
+      "folders": "Folders"
     },
     "searchPlaceholder": "Search mail, people and attachments",
     "searchResults": "Search results",
@@ -319,7 +326,18 @@
         "overQuota": "The mailbox has no space left. Free up space and try again.",
         "forbiddenFrom": "The selected sender address is not permitted to send this message.",
         "notFound": "The draft no longer exists on the server. Save the message again."
-      }
+      },
+      "fmt": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "bulletList": "Bulleted list",
+        "numberedList": "Numbered list",
+        "quote": "Quote",
+        "clear": "Clear formatting"
+      },
+      "linkInvalid": "Enter a web address (https://) or an email address.",
+      "templatesError": "Templates could not be loaded."
     },
     "reader": {
       "none": "Select a message to read.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Images blocked ({{n}}) — message in Spam.",
       "showImages": "Show images",
       "spamTitle": "Why is this message in Spam?",
-      "spamWhy": "It's similar to messages identified as spam. Links and images are blocked for your safety."
+      "spamWhy": "It's similar to messages identified as spam. Links and images are blocked for your safety.",
+      "loadFailed": "The conversation could not be loaded.",
+      "notFound": "This message is no longer available. It may have been deleted or moved.",
+      "replyOptions": "More reply options",
+      "bodyFrame": "Message content",
+      "attachmentFailed": "The attachment could not be loaded."
     },
     "apps": {
       "today": "Today",
@@ -514,7 +537,23 @@
       "deleteColumnConfirm_one": "Delete the column {{name}}, the {{count}} task in it and any archived tasks in it? This action cannot be undone.",
       "deleteColumnConfirm_other": "Delete the column {{name}}, the {{count}} tasks in it and any archived tasks in it? This action cannot be undone.",
       "deleteColumnConfirmEmpty": "Delete the column {{name}}? Archived tasks in this column are deleted as well. This action cannot be undone.",
-      "deleteCardConfirm": "Delete the task {{key}} with its comments, checklist and history? This action cannot be undone."
+      "deleteCardConfirm": "Delete the task {{key}} with its comments, checklist and history? This action cannot be undone.",
+      "boardsLoadFailed": "The boards could not be loaded.",
+      "boardLoadFailed": "The board could not be loaded.",
+      "cardNotFound": "This task is not on the board. It may have been archived, deleted or moved to another board.",
+      "viewerHint": "Read-only access. Changes to this board require editor access.",
+      "archivedTitle": "Archived",
+      "archivedCards": "Archived tasks of this board",
+      "archivedBoards": "Archived boards",
+      "noArchivedCards": "There are no archived tasks on this board.",
+      "noArchivedBoards": "There are no archived boards.",
+      "archivedLoadFailed": "The archived items could not be loaded.",
+      "restore": "Restore",
+      "cardRestored": "Task restored",
+      "boardRestored": "Board restored",
+      "automationsLoadFailed": "The automations could not be loaded.",
+      "checklistLoadFailed": "The checklist could not be loaded.",
+      "attachmentsLoadFailed": "The attachments could not be loaded."
     },
     "calendar": {
       "newEvent": "New event",
@@ -530,7 +569,13 @@
       "emails": "Needs attention",
       "noEvents": "Nothing scheduled today.",
       "noTasks": "No pending tasks.",
-      "noAI": "AI assistant unavailable."
+      "noAI": "AI assistant unavailable.",
+      "loading": "Loading…",
+      "loadError": "This information could not be loaded.",
+      "sourcesError": "Part of today's information could not be loaded, so the summary was not generated.",
+      "aiError": "The summary could not be generated.",
+      "allDay": "All day",
+      "noEmails": "No messages in the inbox."
     },
     "files": {
       "title": "Files",
@@ -557,7 +602,8 @@
       "retrying": "Sending failed. Another attempt is scheduled.",
       "openDraft": "Open draft",
       "dismiss": "Remove",
-      "canceledForEdit": "The scheduled sending of this message was canceled because it was opened for editing."
+      "canceledForEdit": "The scheduled sending of this message was canceled because it was opened for editing.",
+      "loadFailed": "Scheduled messages could not be loaded."
     },
     "templates": {
       "title": "Reply templates",
@@ -630,7 +676,8 @@
     "pwHintCommon": "Contains a word that's very common in passwords.",
     "pwHintRepeat": "Avoid repeats (\"abcabcabc\" is barely harder than \"abc\").",
     "pwHintSequence": "Avoid keyboard or alphabet sequences.",
-    "pwHintWeak": "Add another word, or mix in capitals, numbers and symbols."
+    "pwHintWeak": "Add another word, or mix in capitals, numbers and symbols.",
+    "openSearch": "Search"
   },
   "settings": {
     "title": "Settings",
@@ -768,7 +815,8 @@
   "errors": {
     "generic": "Something went wrong",
     "unauthorized": "Invalid credentials",
-    "http": "Communication error (HTTP {{status}})"
+    "http": "Communication error (HTTP {{status}})",
+    "network": "Network error. Check the connection and try again."
   },
   "server": {
     "chat.cannot_delete_general": "The default channel cannot be deleted.",
@@ -840,6 +888,32 @@
         "archived": "{{channel}} is archived.",
         "not_member": "The author is no longer a member of {{channel}}.",
         "failed": "Sending to {{channel}} failed."
+      },
+      "booking_new": {
+        "t": "New booking: {{name}}",
+        "b": "{{name}} ({{email}}) booked a meeting for {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} wants to join",
+        "b": "{{name}} is waiting for approval to join {{title}}"
+      },
+      "event_reminder": {
+        "t": "Reminder: {{title}}",
+        "b": "Start: {{when}}"
+      },
+      "event_updated": {
+        "t": "Event rescheduled: {{title}}",
+        "b": "{{actor}} changed the time · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Event canceled: {{title}}",
+        "b": "{{actor}} canceled the event scheduled for {{when}}"
+      },
+      "task_due_soon": {
+        "t": "Due soon: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Overdue: {{card}}"
       }
     },
     "rsvp": {
@@ -1258,8 +1332,6 @@
     "profile.failed": "Could not save the profile",
     "security.invalid_method": "Invalid MFA method",
     "mfa.org_required": "Your organization requires two-step verification — it cannot be disabled",
-    "notif.booking_new.t": "New booking: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) booked a meeting for {{when}}",
     "booking.not_found": "Booking page not found",
     "booking.slot_taken": "Slot already taken",
     "booking.save_failed": "Failed to save settings",
@@ -1267,14 +1339,10 @@
     "timeoff.invalid_date": "Invalid date",
     "timeoff.create_failed": "Failed to mark time off",
     "timeoff.invalid_body": "Invalid request",
-    "notif.event_cancelled.t": "Event cancelled: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} cancelled the event of {{when}}",
     "billing.no_subscription": "No active subscription",
     "billing.cancel_failed": "Cancel failed",
     "billing.resume_failed": "Resume failed",
     "billing.portal_failed": "Failed to open the billing portal",
-    "notif.meet_knock.t": "{{name}} wants to join",
-    "notif.meet_knock.b": "{{name}} is waiting for approval to join {{title}}",
     "chat.cannot_archive_general": "The default channel cannot be archived.",
     "chat.channel_archived": "This channel is archived — it is read-only.",
     "rbac.cannot_grant": "You cannot grant or revoke a permission you do not hold.",
@@ -1351,7 +1419,11 @@
     "meet.removed": "A host removed this account from the meeting. It can be joined again after the meeting ends.",
     "meet.cannot_kick_owner": "The meeting owner cannot be removed from the meeting.",
     "meet.recording_active": "A recording is already in progress in this meeting.",
-    "notes.conflict": "The note was changed by another person."
+    "notes.conflict": "The note was changed by another person.",
+    "events.end_before_start": "The end of the event must be after its start.",
+    "contacts.import_error": "The contacts could not be imported. Try again in a moment.",
+    "storage.file_in_use": "This file is still used in chat, the wiki or tasks and cannot be deleted permanently. Remove it there first.",
+    "meet.invalid_time": "The end time must be after the start time."
   },
   "members": {
     "title": "Members",
@@ -1390,7 +1462,8 @@
     "phone": "Phone",
     "sendCode": "Send code",
     "enabled": "Enabled",
-    "disabled": "Two-factor authentication disabled"
+    "disabled": "Two-factor authentication disabled",
+    "phonePh": "+1 555 123 4567"
   },
   "billing": {
     "title": "Plan & usage",
@@ -1512,7 +1585,10 @@
     "groups": "Teams",
     "apps": "Apps",
     "appsHint": "Enable or disable organisation apps. Disabled ones vanish from the menu for everyone, their integrations are cut off, and the AI assistant loses access (tools and agent) to them.",
-    "appsSaved": "Apps updated"
+    "appsSaved": "Apps updated",
+    "loadFailed": "The administration console could not be loaded.",
+    "overviewLoadFailed": "Some figures could not be loaded.",
+    "appsLoadFailed": "The list of applications could not be loaded."
   },
   "branding": {
     "subtitle": "Customize your organization's color and logo. They appear at the top and on the login screen.",
@@ -1547,7 +1623,8 @@
     "logoWhiteDark": "Force white logo in dark mode",
     "previewLight": "light",
     "previewDark": "dark",
-    "logoWhiteDarkHint": "Useful for dark logos that vanish on the dark background — becomes a white silhouette."
+    "logoWhiteDarkHint": "Useful for dark logos that vanish on the dark background — becomes a white silhouette.",
+    "loadFailed": "The saved appearance could not be loaded. Changes are unavailable until it loads."
   },
   "pro": {
     "upsellTitle": "Available in the Pro edition",
@@ -1651,7 +1728,12 @@
     "notOwnerHint": "You see this contact because one of its groups was shared with you. Only the owner can edit.",
     "deleteConfirm": "Delete {{name}}? The contact and all of its notes are removed permanently.",
     "deleteGroupConfirm": "Delete the group {{name}}? The contacts in it are kept; the group and its sharing are removed.",
-    "sharesLoadFailed": "The current sharing of this group could not be loaded. Saving is unavailable until it loads."
+    "sharesLoadFailed": "The current sharing of this group could not be loaded. Saving is unavailable until it loads.",
+    "loadFailed": "The contacts could not be loaded.",
+    "groupsLoadFailed": "The contact groups could not be loaded.",
+    "sharedMark": "Shared",
+    "sharedBy": "Shared by {{name}}",
+    "domainPh": "company.com"
   },
   "files": {
     "title": "Files",
@@ -1811,7 +1893,8 @@
     "aiUnavailable": "AI unavailable in this deployment.",
     "ai_base_url": "URL",
     "ai_api_key": "Key",
-    "ai_model": "Model"
+    "ai_model": "Model",
+    "scriptFailed": "The document editor could not be loaded."
   },
   "meet": {
     "prejoin": {
@@ -1997,12 +2080,25 @@
     "presNext": "Next slide",
     "presBarHide": "Collapse bar",
     "presBarShow": "Show bar",
-    "permissions": "Permissions"
+    "permissions": "Permissions",
+    "windowTitle": "Beskos — Meeting room",
+    "roomLockedTitle": "The room is locked",
+    "guestRemoved": "A host removed this participant from the meeting.",
+    "knockExpired": "The request to join expired without an answer. It can be sent again.",
+    "loadingList": "Loading meetings…",
+    "peopleLoading": "Loading participants…",
+    "peopleLoadFailed": "The participant list could not be loaded.",
+    "recDeleteConfirm": "The recording will be deleted permanently.",
+    "cancelConfirm": "The meeting will be canceled for all participants.",
+    "cancelMeeting": "Cancel meeting",
+    "endBeforeStart": "The end time must be after the start time."
   },
   "notif": {
     "title": "Notifications",
     "readAll": "Mark all as read",
-    "empty": "No notifications."
+    "empty": "No notifications.",
+    "loadError": "Notifications could not be loaded.",
+    "actionError": "The notification could not be updated."
   },
   "cal": {
     "view_month": "Month",
@@ -2101,7 +2197,15 @@
     "editSeries": "Edit series",
     "deleteSeries": "Delete series",
     "seriesNote": "Changes apply to every occurrence of this recurring event.",
-    "loadFailedNoSave": "The event details could not be loaded. Saving is disabled until the page is reloaded."
+    "loadFailedNoSave": "The event details could not be loaded. Saving is disabled until the page is reloaded.",
+    "loadFailed": "The calendar could not be loaded.",
+    "prevPeriod": "Previous",
+    "nextPeriod": "Next",
+    "showMore_one": "Show {{count}} more event",
+    "showMore_other": "Show {{count}} more events",
+    "endBeforeStart": "The end must be after the start.",
+    "dateRequired": "Enter the date and the times of the event.",
+    "deleteCategoryConfirm": "Delete the category \"{{name}}\"? It is removed for the whole organization."
   },
   "chat": {
     "youSuffix": " (you)",
@@ -2464,7 +2568,12 @@
     "multiHint": "A user can be in several teams. Joining a team also joins its chat channel.",
     "save": "Save",
     "saved": "Teams updated",
-    "noneYet": "No teams created yet."
+    "noneYet": "No teams created yet.",
+    "loadFailed": "The groups could not be loaded.",
+    "membersLoadFailed": "The members of this group could not be loaded.",
+    "peopleLoadFailed": "The list of people could not be loaded.",
+    "deleteConfirm": "Delete the group {{name}}? The chat channel and its history are kept.",
+    "removeMemberConfirm": "Remove {{name}} from this group and its channel?"
   },
   "crm": {
     "transfer": "Transfer",
@@ -2537,7 +2646,12 @@
     "stOfTotal": "of {{n}}",
     "searchContact": "Search contact…",
     "linkContact": "Linked contact",
-    "mergeConfirm": "Merge {{dup}} into {{keep}}? {{dup}} is deleted. Its e-mail addresses, phone numbers, tags, groups, notes and tasks move to {{keep}}; where both have a name, title or company, those of {{keep}} are kept."
+    "mergeConfirm": "Merge {{dup}} into {{keep}}? {{dup}} is deleted. Its e-mail addresses, phone numbers, tags, groups, notes and tasks move to {{keep}}; where both have a name, title or company, those of {{keep}} are kept.",
+    "notesLoadFailed": "The notes could not be loaded.",
+    "tasksLoadFailed": "The tasks could not be loaded.",
+    "deleteNote": "Delete note",
+    "deleteNoteConfirm": "Delete this note? It is removed permanently.",
+    "noteDeleted": "Note deleted"
   },
   "comments": {
     "title": "Comments",
@@ -2546,7 +2660,8 @@
     "send": "Comment",
     "reply": "Reply",
     "replyingTo": "Replying to {{who}}",
-    "hint": "⌘/Ctrl + Enter sends. Mentioned people get an email."
+    "hint": "⌘/Ctrl + Enter sends. Mentioned people get an email.",
+    "loadFailed": "The comments could not be loaded."
   },
   "vacation": {
     "title": "Vacation responder",
@@ -2620,7 +2735,11 @@
     "replyHint": "The auto-reply goes out once a day per person — otherwise two autoresponders would talk forever.",
     "folderGone": "This rule's folder no longer exists. The server would silently create a new one — pick another.",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "loadFailed": "Rules could not be loaded.",
+    "saveFailed": "The rules could not be saved. No change was applied.",
+    "deleteConfirm": "Delete the rule \"{{name}}\"?",
+    "forwardPh": "name@company.com"
   },
   "announce": {
     "title": "Organization announcements",
@@ -2805,7 +2924,8 @@
       "trabalho": "Work"
     },
     "auditTitle": "What the assistant did",
-    "auditHint": "Each action taken, with what was done and on what."
+    "auditHint": "Each action taken, with what was done and on what.",
+    "loadFailed": "The memory could not be loaded."
   },
   "public": {
     "guest": "Guest",
@@ -2992,7 +3112,10 @@
       "question": "This page has unsaved changes. Leaving discards them.",
       "discard": "Discard changes"
     },
-    "commentDeleteConfirm": "This comment will be deleted permanently."
+    "commentDeleteConfirm": "This comment will be deleted permanently.",
+    "loading": "Loading…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Remove the access of {{name}}?"
   },
   "drivePicker": {
     "title": "Choose from Drive",
@@ -3020,7 +3143,10 @@
     "methodDesc": "Which second factor satisfies the policy.",
     "methodShort_any": "TOTP or SMS",
     "methodShort_totp": "TOTP only",
-    "methodShort_sms": "SMS only"
+    "methodShort_sms": "SMS only",
+    "loadFailed": "The security policy could not be loaded. Changes are unavailable.",
+    "confirmOn": "Saving this policy ends every active session in the organization except this one.",
+    "confirmOnAction": "Save and end sessions"
   },
   "mfaGate": {
     "title": "Your organization requires two-step verification",
@@ -3168,7 +3294,10 @@
     "deliversTo": "delivers to {{who}}",
     "remove": "Remove alias",
     "created": "Alias created.",
-    "removed": "Alias removed."
+    "removed": "Alias removed.",
+    "loadFailed": "The aliases could not be loaded.",
+    "peopleLoadFailed": "The list of people could not be loaded. New aliases cannot be created.",
+    "removeConfirm": "Remove the alias {{address}}? Mail sent to it will no longer be delivered."
   },
   "subscribe": {
     "title": "Subscribe to Beskos",
@@ -3324,7 +3453,8 @@
     "loadLatest": "Load the latest version",
     "keepMine": "Keep this version",
     "richInPanel": "This note contains formatting that the meeting panel cannot edit. It can be edited in Notes.",
-    "openInNotes": "Open in Notes"
+    "openInNotes": "Open in Notes",
+    "draftConflict": "This device holds unsaved changes to this note from an earlier visit, and the note has changed since."
   },
   "accountBanner": {
     "domainUnpublished": "The domain {{domain}} is not published in DNS yet. Until it is, no mail arrives and sending is blocked.",
@@ -3342,7 +3472,9 @@
     "new": "New",
     "empty": "No documents yet. Create one and it shows up here — and in Drive, which is where it is kept.",
     "noMatch": "No document by that name.",
-    "sharedWithMe": "shared with you"
+    "sharedWithMe": "shared with you",
+    "loadFailed": "The documents could not be loaded.",
+    "openLocation": "Show in Drive"
   },
   "migration": {
     "title": "Import mail",
@@ -3453,6 +3585,18 @@
     "emptyTrashConfirm_other": "Permanently delete {{count}} files in the trash? This action cannot be undone.",
     "linkExpiryCurrent": "Current: until {{date}}",
     "linkRemovePassword": "Remove password",
-    "linkPasswordWillClear": "The password is removed when the changes are applied"
+    "linkPasswordWillClear": "The password is removed when the changes are applied",
+    "storageUsedUnlimited": "{{used}} used · no storage limit",
+    "trashKept_one": "{{count}} file is still used in chat, the wiki or tasks and remains in the trash.",
+    "trashKept_other": "{{count}} files are still used in chat, the wiki or tasks and remain in the trash.",
+    "loadFailed": "The files could not be loaded.",
+    "searchFailed": "The search could not be completed.",
+    "sharedLoadFailed": "The files shared with you could not be loaded.",
+    "trashLoadFailed": "The trash could not be loaded.",
+    "versionsLoadFailed": "The version history could not be loaded.",
+    "sharesLoadFailed": "The list of people with access could not be loaded.",
+    "shareExternalConfirm": "{{email}} is outside the organization. A public link to this file is created and sent to this address by e-mail. Anyone with the link can open the file.",
+    "shareExternalAction": "Share by link",
+    "externalRemovedLinkActive": "Access removed. The public link sent by e-mail remains active until General access is set to Restricted."
   }
 }

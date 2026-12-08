@@ -1,12 +1,11 @@
 import { type ChatMessage } from "./backend";
 import { SHORTCODES } from "./emoji";
+import { formatBytes } from "./filesFormat";
 
 
-// File size in kilobytes or megabytes, formatted by Intl for the given locale.
+// File size on the shared unit ladder, formatted by Intl for the given locale.
 export function formatFileSize(bytes: number, locale: string): string {
-  const mb = bytes >= 1 << 20;
-  const value = mb ? bytes / (1 << 20) : Math.max(1, Math.round(bytes / 1024));
-  return new Intl.NumberFormat(locale, { style: "unit", unit: mb ? "megabyte" : "kilobyte", maximumFractionDigits: mb ? 1 : 0 }).format(value);
+  return formatBytes(bytes, locale);
 }
 
 // Normalizes a user-typed link: trims, prepends https:// when no scheme is present, and accepts only

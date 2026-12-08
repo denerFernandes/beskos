@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isIncomplete, isValidAddress, parseRecipients, splitRecipients } from "./recipients";
+import { isIncomplete, isValidAddress, parseRecipients, pickOnEnter, splitRecipients } from "./recipients";
 
 describe("splitRecipients", () => {
   it("splits on comma, semicolon and newlines", () => {
@@ -69,5 +69,19 @@ describe("isIncomplete", () => {
   it("is false for complete text", () => {
     expect(isIncomplete('"Silva, Ana" <ana@x.com>')).toBe(false);
     expect(isIncomplete("a@x.com")).toBe(false);
+  });
+});
+
+describe("pickOnEnter", () => {
+  it("takes the suggestion for a partial name", () => {
+    expect(pickOnEnter("ana", false)).toBe(true);
+    expect(pickOnEnter("ana@", false)).toBe(true);
+  });
+  it("keeps a complete address typed by hand", () => {
+    expect(pickOnEnter("ana@x.com", false)).toBe(false);
+    expect(pickOnEnter("Ana <ana@x.com>", false)).toBe(false);
+  });
+  it("always takes the suggestion after the arrows were used", () => {
+    expect(pickOnEnter("ana@x.com", true)).toBe(true);
   });
 });

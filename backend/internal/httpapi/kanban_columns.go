@@ -159,7 +159,7 @@ func (s *Server) handleReorderColumn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if entering {
-		s.applyAutomations(r.Context(), mu.TenantID, col.ID, moved)
+		s.applyAutomations(r.Context(), mu, col.ID, moved)
 		s.logCard(r.Context(), mu.TenantID, moved, mu.ID, "moved", col.ID.String())
 	}
 	s.publishBoard(r.Context(), mu.TenantID, col.BoardID)

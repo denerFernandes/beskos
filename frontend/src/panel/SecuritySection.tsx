@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
 import { api } from "../api";
@@ -11,14 +11,30 @@ export function TotpDrawer({ onClose, onDone }: { onClose: () => void; onDone: (
   const { t } = useTranslation();
   const [data, setData] = useState<{ secret: string; otpauth_uri: string } | null>(null);
   const [code, setCode] = useState(""), [err, setErr] = useState("");
-  if (!data) { api.totpStart().then(setData).catch((e) => setErr((e as Error).message)); }
+  const [startErr, setStartErr] = useState("");
+  // Enrollment starts once per drawer: each call issues a new secret, so it never runs from render.
+  const started = useRef(false);
+  const start = useCallback(() => {
+    setStartErr("");
+    api.totpStart().then(setData).catch((e) => setStartErr((e as Error).message));
+  }, []);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    start();
+  }, [start]);
   async function enable() {
     setErr("");
     try { const r = await api.totpEnable(code); onDone(r.recovery_codes); } catch (e) { setErr((e as Error).message); }
   }
   return (
     <Drawer title={t("mfa.enableTotp")} onClose={onClose}>
-      {!data ? <div className="pnl-empty">…</div> : (
+      {!data ? (startErr ? (
+        <>
+          <p className="pnl-err">{startErr}</p>
+          <button className="pnl-btn" onClick={start}>{t("common.retry")}</button>
+        </>
+      ) : <div className="pnl-empty">…</div>) : (
         <>
           <p className="desc" style={{ marginTop: 0 }}>{t("mfa.scanHint")}</p>
           {/* otpauth:// QR code: fixed white background for contrast even in dark theme. */}
@@ -45,7 +61,7 @@ export function SmsDrawer({ onClose, onDone }: { onClose: () => void; onDone: (c
     <Drawer title={t("mfa.enableSms")} onClose={onClose}>
       {!challenge ? (
         <>
-          <div className="pnl-field"><label>{t("mfa.phone")}</label><input className="pnl-input" placeholder="+55 11 99999-9999" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus /></div>
+          <div className="pnl-field"><label>{t("mfa.phone")}</label><input className="pnl-input" placeholder={t("mfa.phonePh")} value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus /></div>
           {err && <p className="pnl-err">{err}</p>}
           <button className="pnl-btn primary" onClick={start}>{t("mfa.sendCode")}</button>
         </>

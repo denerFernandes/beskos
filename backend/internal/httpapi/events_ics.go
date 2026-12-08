@@ -1,9 +1,9 @@
 package httpapi
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -14,12 +14,15 @@ import (
 )
 
 // Import/export of events in iCalendar (RFC 5545) — the universal calendar format (Google, Apple,
-// Outlook). Covers the essentials: VEVENT with date/time, all-day, title, location, and description.
+// Outlook). Covers VEVENT with date/time, all-day, a simple recurrence, title, location, and
+// description. All-day dates are read and written in the zone the browser sends (`tz`), the zone
+// in which the calendar stores them as local midnight to 23:59:59.
 
 const icsWide = 100 * 365 * 24 * time.Hour // "everything" window to export the entire calendar
 
 func (s *Server) handleExportEvents(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
+	loc := loadZone(r.URL.Query().Get("tz"), time.UTC)
 	now := time.Now()
 	events, err := s.q.ListEventsRange(r.Context(), db.ListEventsRangeParams{
 		OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}, EndsAt: now.Add(-icsWide), StartsAt: now.Add(icsWide),
@@ -28,11 +31,22 @@ func (s *Server) handleExportEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "events.failed")
 		return
 	}
+	// Events the user was invited to and did not decline are on their calendar too.
+	invited, err := s.q.ListInvitedEvents(r.Context(), mu.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "events.failed")
+		return
+	}
+	for _, iv := range invited {
+		if iv.MyRsvp != "declined" && iv.TenantID == mu.TenantID {
+			events = append(events, invitedToEvent(iv))
+		}
+	}
 	var b bytes.Buffer
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Beskos//Calendar//EN\r\nCALSCALE:GREGORIAN\r\n")
 	stamp := now.UTC().Format("20060102T150405Z")
 	for _, e := range events {
-		writeVEvent(&b, e, stamp)
+		writeVEvent(&b, e, stamp, loc)
 	}
 	b.WriteString("END:VCALENDAR\r\n")
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
@@ -48,17 +62,20 @@ func icsEsc(s string) string {
 	return s
 }
 
-func writeVEvent(b *bytes.Buffer, e db.Event, stamp string) {
+func writeVEvent(b *bytes.Buffer, e db.Event, stamp string, loc *time.Location) {
 	b.WriteString("BEGIN:VEVENT\r\n")
 	fmt.Fprintf(b, "UID:%s@mailin\r\n", e.ID)
 	fmt.Fprintf(b, "DTSTAMP:%s\r\n", stamp)
 	if e.AllDay {
-		// All-day: DATE with no time. DTEND is EXCLUSIVE in iCal → end + 1 day.
-		fmt.Fprintf(b, "DTSTART;VALUE=DATE:%s\r\n", e.StartsAt.UTC().Format("20060102"))
-		fmt.Fprintf(b, "DTEND;VALUE=DATE:%s\r\n", e.EndsAt.UTC().AddDate(0, 0, 1).Format("20060102"))
+		// All-day: DATE with no time, taken in the user's zone. DTEND is EXCLUSIVE → last day + 1.
+		fmt.Fprintf(b, "DTSTART;VALUE=DATE:%s\r\n", e.StartsAt.In(loc).Format("20060102"))
+		fmt.Fprintf(b, "DTEND;VALUE=DATE:%s\r\n", e.EndsAt.In(loc).AddDate(0, 0, 1).Format("20060102"))
 	} else {
 		fmt.Fprintf(b, "DTSTART:%s\r\n", e.StartsAt.UTC().Format("20060102T150405Z"))
 		fmt.Fprintf(b, "DTEND:%s\r\n", e.EndsAt.UTC().Format("20060102T150405Z"))
+	}
+	if rule := rruleFor(e, loc); rule != "" {
+		fmt.Fprintf(b, "RRULE:%s\r\n", rule)
 	}
 	fmt.Fprintf(b, "SUMMARY:%s\r\n", icsEsc(e.Title))
 	if e.Location != "" {
@@ -70,11 +87,41 @@ func writeVEvent(b *bytes.Buffer, e db.Event, stamp string) {
 	b.WriteString("END:VEVENT\r\n")
 }
 
-type icsEvent struct {
-	Title, Location, Description string
-	Start, End                   time.Time
-	AllDay                       bool
-	ok                           bool
+// rruleFor writes the event's recurrence as an RRULE. A monthly series on the 29th–31st (and a
+// yearly one on 29 February) falls on the last day of shorter months here, which RRULE expresses
+// as "the last of these month days".
+func rruleFor(e db.Event, loc *time.Location) string {
+	if e.Recur == "" {
+		return ""
+	}
+	rule := "FREQ=" + strings.ToUpper(e.Recur)
+	start := e.StartsAt.UTC()
+	if e.AllDay {
+		start = e.StartsAt.In(loc)
+	}
+	switch day := start.Day(); {
+	case e.Recur == "monthly" && day > 28:
+		rule += ";BYMONTHDAY=" + monthDaysFrom28(day) + ";BYSETPOS=-1"
+	case e.Recur == "yearly" && start.Month() == time.February && day == 29:
+		rule += ";BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1"
+	}
+	if e.RecurUntil.Valid {
+		if e.AllDay {
+			rule += ";UNTIL=" + e.RecurUntil.Time.In(loc).Format("20060102")
+		} else {
+			rule += ";UNTIL=" + e.RecurUntil.Time.UTC().Format("20060102T150405Z")
+		}
+	}
+	return rule
+}
+
+// monthDaysFrom28 lists the month days 28..day ("28,29,30").
+func monthDaysFrom28(day int) string {
+	days := make([]string, 0, 4)
+	for d := 28; d <= day; d++ {
+		days = append(days, fmt.Sprint(d))
+	}
+	return strings.Join(days, ",")
 }
 
 func (s *Server) handleImportEvents(w http.ResponseWriter, r *http.Request) {
@@ -90,123 +137,43 @@ func (s *Server) handleImportEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "events.import_failed")
 		return
 	}
+	loc := loadZone(r.FormValue("tz"), time.UTC)
+	events := parseICS(buf.Bytes(), loc)
+	// A changed occurrence of a series that is imported as a series would show up twice.
+	series := map[string]bool{}
+	for _, ev := range events {
+		if ev.ok && ev.Recur != "" && !ev.Override && ev.UID != "" {
+			series[ev.UID] = true
+		}
+	}
 	imported := 0
-	for _, ev := range parseICS(buf.Bytes()) {
-		if !ev.ok || ev.Title == "" {
+	for _, ev := range events {
+		if !ev.ok || ev.Title == "" || (ev.Override && series[ev.UID]) {
 			continue
 		}
-		if ev.End.Before(ev.Start) || ev.End.Equal(ev.Start) {
-			ev.End = ev.Start.Add(time.Hour)
+		if dup, err := s.q.ImportedEventExists(r.Context(), db.ImportedEventExistsParams{
+			OwnerUserID: mu.ID, TenantID: mu.TenantID, Title: ev.Title, StartsAt: ev.Start, EndsAt: ev.End,
+		}); err != nil || dup {
+			continue // already in the calendar (the same file imported again)
+		}
+		var until pgtype.Timestamptz
+		if ev.Recur != "" && !ev.RecurUntil.IsZero() {
+			until = pgtype.Timestamptz{Time: ev.RecurUntil, Valid: true}
+		}
+		remind := int32(10)
+		if ev.AllDay {
+			remind = 0
 		}
 		if _, err := s.q.CreateEvent(r.Context(), db.CreateEventParams{
 			TenantID: mu.TenantID, OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true},
 			Title: ev.Title, Description: ev.Description, Location: ev.Location, Color: "#116466",
-			StartsAt: ev.Start, EndsAt: ev.End, Tags: []string{}, RemindMinutes: 10, AllDay: ev.AllDay,
+			StartsAt: ev.Start, EndsAt: ev.End, Tags: []string{}, RemindMinutes: remind, AllDay: ev.AllDay,
+			Recur: ev.Recur, RecurUntil: until,
 		}); err != nil {
+			log.Printf("events: importing %q for %s: %v", ev.Title, mu.ID, err)
 			continue
 		}
 		imported++
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"imported": imported})
-}
-
-// parseICS extracts the VEVENTs from an iCalendar file. Unfolds lines (continuation starts with a
-// space/tab), splits property/params/value, and handles dates with/without time.
-func parseICS(data []byte) []icsEvent {
-	var out []icsEvent
-	var cur *icsEvent
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	var logical string
-	handle := func(line string) {
-		if line == "" {
-			return
-		}
-		up := strings.ToUpper(line)
-		switch {
-		case up == "BEGIN:VEVENT":
-			cur = &icsEvent{ok: true}
-		case up == "END:VEVENT":
-			if cur != nil {
-				out = append(out, *cur)
-				cur = nil
-			}
-		case cur != nil:
-			applyICSLine(cur, line)
-		}
-	}
-	for sc.Scan() {
-		raw := strings.TrimRight(sc.Text(), "\r")
-		if len(raw) > 0 && (raw[0] == ' ' || raw[0] == '\t') {
-			logical += raw[1:]
-			continue
-		}
-		handle(logical)
-		logical = raw
-	}
-	handle(logical)
-	return out
-}
-
-func applyICSLine(e *icsEvent, line string) {
-	colon := strings.IndexByte(line, ':')
-	if colon < 0 {
-		return
-	}
-	nameParams, value := line[:colon], icsUnesc(line[colon+1:])
-	parts := strings.Split(nameParams, ";")
-	prop := strings.ToUpper(parts[0])
-	isDate := false
-	for _, p := range parts[1:] {
-		if strings.EqualFold(p, "VALUE=DATE") {
-			isDate = true
-		}
-	}
-	switch prop {
-	case "SUMMARY":
-		e.Title = value
-	case "LOCATION":
-		e.Location = value
-	case "DESCRIPTION":
-		e.Description = value
-	case "DTSTART":
-		if t, allDay, ok := parseICSTime(value, isDate); ok {
-			e.Start = t
-			e.AllDay = allDay
-		}
-	case "DTEND":
-		if t, _, ok := parseICSTime(value, isDate); ok {
-			// All-day DTEND is EXCLUSIVE → step back 1 day for our inclusive end.
-			if isDate {
-				t = t.AddDate(0, 0, -1)
-			}
-			e.End = t
-		}
-	}
-}
-
-// parseICSTime reads the common formats: 20300310T140000Z (UTC), 20300310T140000 (floating→UTC), and
-// 20300310 (DATE, all-day). Ignores TZID (treats it as UTC) — enough for the essentials.
-func parseICSTime(v string, isDate bool) (time.Time, bool, bool) {
-	if isDate || (len(v) == 8 && !strings.Contains(v, "T")) {
-		if t, err := time.Parse("20060102", v); err == nil {
-			return t.UTC(), true, true
-		}
-		return time.Time{}, false, false
-	}
-	for _, layout := range []string{"20060102T150405Z", "20060102T150405"} {
-		if t, err := time.Parse(layout, v); err == nil {
-			return t.UTC(), false, true
-		}
-	}
-	return time.Time{}, false, false
-}
-
-func icsUnesc(s string) string {
-	s = strings.ReplaceAll(s, "\\n", "\n")
-	s = strings.ReplaceAll(s, "\\N", "\n")
-	s = strings.ReplaceAll(s, "\\,", ",")
-	s = strings.ReplaceAll(s, "\\;", ";")
-	s = strings.ReplaceAll(s, "\\\\", "\\")
-	return s
 }

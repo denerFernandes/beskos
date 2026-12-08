@@ -34,7 +34,15 @@ func (s *Server) handleAddCardAssignee(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "cards.not_found") // must be a colleague in the tenant
 		return
 	}
-	_ = s.q.AddCardAssignee(r.Context(), db.AddCardAssigneeParams{CardID: card.ID, UserID: uid})
+	added, err := s.q.AddCardAssignee(r.Context(), db.AddCardAssigneeParams{CardID: card.ID, UserID: uid})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "cards.failed")
+		return
+	}
+	// Notifies only a person who was not on the card already.
+	if added > 0 && (!card.AssigneeID.Valid || uuid.UUID(card.AssigneeID.Bytes) != uid) {
+		s.notifyTask(r.Context(), mu, card, []notifyTarget{{userID: uid, kind: kindTaskAssigned}}, "Task assigned", card.Title)
+	}
 	s.publishBoard(r.Context(), mu.TenantID, card.BoardID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

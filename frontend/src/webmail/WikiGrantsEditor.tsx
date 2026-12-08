@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { colleaguesApi, backend } from "./backend";
 import { IcTrash } from "../panel/icons";
+import { InlineConfirm } from "./InlineConfirm";
 import "./wiki.css";
 
 // WikiGrantsEditor is the shared grants UI (list + add) used by SPACE sharing
@@ -32,6 +33,7 @@ export function WikiGrantsEditor({ grants, onAdd, onRemove, busy, roles = ROLES,
   const [subjectType, setSubjectType] = useState<"org" | "user" | "group">("user");
   const [subjectId, setSubjectId] = useState("");
   const [role, setRole] = useState<string>("viewer");
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const colleagues = useQuery({ queryKey: ["colleagues"], queryFn: () => colleaguesApi.list(), retry: false });
   const teams = useQuery({ queryKey: ["my-groups"], queryFn: () => backend.myGroups(), retry: false });
@@ -55,7 +57,13 @@ export function WikiGrantsEditor({ grants, onAdd, onRemove, busy, roles = ROLES,
               {subjectName(g)}
             </span>
             <span className="wiki-grant-role">{t(`wiki.role.${g.role}`)}</span>
-            <button className="ib danger" title={t("wiki.remove")} onClick={() => onRemove(g.id)}><IcTrash size={15} /></button>
+            {removing !== g.id && (
+              <button className="ib danger" title={t("wiki.remove")} onClick={() => setRemoving(g.id)}><IcTrash size={15} /></button>
+            )}
+            {removing === g.id && (
+              <InlineConfirm question={t("wiki.grantRemoveConfirm", { name: subjectName(g) })} actionLabel={t("wiki.remove")} busy={busy}
+                onCancel={() => setRemoving(null)} onConfirm={() => { onRemove(g.id); setRemoving(null); }} />
+            )}
           </div>
         ))}
       </div>

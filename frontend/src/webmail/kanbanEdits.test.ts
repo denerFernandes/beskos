@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedCardFields, dropOrder, type CardForm } from "./kanbanEdits";
+import { cardPersonKey, changedCardFields, dropOrder, type CardForm } from "./kanbanEdits";
 import type { Card } from "./kanbanApi";
 
 const card: Card = {
@@ -32,5 +32,18 @@ describe("dropOrder", () => {
   });
   it("appends at the end when dropped outside a card", () => {
     expect(dropOrder(["a"], "x", null)).toEqual({ ids: ["a", "x"], movedId: "x" });
+  });
+});
+
+describe("cardPersonKey", () => {
+  it("keys by user id, so two people with the same name stay apart", () => {
+    expect(cardPersonKey({ assignee_id: "u1", assignee: "" })).toBe("u1");
+    expect(cardPersonKey({ assignee_id: "u2", assignee: "" })).not.toBe(cardPersonKey({ assignee_id: "u1", assignee: "" }));
+  });
+  it("keys a legacy text assignee by its text", () => {
+    expect(cardPersonKey({ assignee_id: null, assignee: "Ana" })).toBe("legacy:Ana");
+  });
+  it("is empty when unassigned", () => {
+    expect(cardPersonKey({ assignee_id: null, assignee: "" })).toBe("");
   });
 });

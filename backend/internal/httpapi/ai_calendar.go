@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/beskosorg/beskos/backend/internal/db"
 )
@@ -69,9 +69,11 @@ func (s *Server) handleAISuggestSlots(w http.ResponseWriter, r *http.Request) {
 		req.DurationMin = 30
 	}
 	mu := mailUserFrom(r.Context())
-	busy, _ := s.q.ListEventsRange(r.Context(), db.ListEventsRangeParams{
-		OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}, EndsAt: from, StartsAt: to,
-	})
+	busy, err := s.busyEvents(r.Context(), mu.TenantID, mu.ID, from, to, uuid.Nil, false)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "events.failed")
+		return
+	}
 	busyJSON, _ := json.Marshal(compactEvents(busy))
 	slots, err := a.SuggestSlots(r.Context(), string(busyJSON), req.From, req.To, req.DurationMin)
 	if err != nil {
@@ -100,9 +102,11 @@ func (s *Server) handleAIAgenda(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mu := mailUserFrom(r.Context())
-	events, _ := s.q.ListEventsRange(r.Context(), db.ListEventsRangeParams{
-		OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}, EndsAt: from, StartsAt: to,
-	})
+	events, err := s.busyEvents(r.Context(), mu.TenantID, mu.ID, from, to, uuid.Nil, true)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "events.failed")
+		return
+	}
 	if len(events) == 0 {
 		writeJSON(w, http.StatusOK, map[string]string{"agenda": ""})
 		return
@@ -120,7 +124,11 @@ func (s *Server) handleAIAgenda(w http.ResponseWriter, r *http.Request) {
 func compactEvents(events []db.Event) []map[string]string {
 	out := make([]map[string]string, 0, len(events))
 	for _, e := range events {
-		out = append(out, map[string]string{"title": e.Title, "starts_at": e.StartsAt.Format(time.RFC3339), "ends_at": e.EndsAt.Format(time.RFC3339)})
+		c := map[string]string{"title": e.Title, "starts_at": e.StartsAt.Format(time.RFC3339), "ends_at": e.EndsAt.Format(time.RFC3339)}
+		if e.AllDay {
+			c["all_day"] = "true"
+		}
+		out = append(out, c)
 	}
 	return out
 }

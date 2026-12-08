@@ -45,6 +45,11 @@ func parseTS(s string) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
+// validSchedule rejects a meeting that ends before (or when) it starts. Either end may be unset.
+func validSchedule(start, end pgtype.Timestamptz) bool {
+	return !start.Valid || !end.Valid || end.Time.After(start.Time)
+}
+
 // handleCreateMeeting schedules (or creates an instant) meeting, adds the owner as host and the
 // invitees as participants, and optionally creates the calendar event.
 func (s *Server) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +68,10 @@ func (s *Server) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
 	}
 	mu := mailUserFrom(r.Context())
 	start, end := parseTS(req.ScheduledStart), parseTS(req.ScheduledEnd)
+	if !validSchedule(start, end) {
+		writeErr(w, http.StatusBadRequest, "meet.invalid_time")
+		return
+	}
 
 	// Calendar event (optional) when a time is set.
 	var eventID pgtype.UUID
@@ -232,6 +241,10 @@ func (s *Server) handleUpdateMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start, end := parseTS(req.ScheduledStart), parseTS(req.ScheduledEnd)
+	if !validSchedule(start, end) {
+		writeErr(w, http.StatusBadRequest, "meet.invalid_time")
+		return
+	}
 	m, err := s.q.UpdateMeeting(r.Context(), db.UpdateMeetingParams{
 		ID: id, TenantID: mu.TenantID, OwnerUserID: mu.ID, Title: title, ScheduledStart: start, ScheduledEnd: end,
 	})
@@ -254,8 +267,13 @@ func (s *Server) handleCancelMeeting(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "meet.invalid_id")
 		return
 	}
-	if err := s.q.CancelMeeting(r.Context(), db.CancelMeetingParams{ID: id, TenantID: mu.TenantID, OwnerUserID: mu.ID}); err != nil {
+	n, err := s.q.CancelMeeting(r.Context(), db.CancelMeetingParams{ID: id, TenantID: mu.TenantID, OwnerUserID: mu.ID})
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "meet.cancel_failed")
+		return
+	}
+	if n == 0 { // not this tenant's meeting, or not the requester's
+		writeErr(w, http.StatusNotFound, "meet.not_found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "canceled"})

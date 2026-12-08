@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "已发布 {{ok}}/{{total}} 条必需记录",
     "dnsOptionalCount": "{{n}} 条可选",
     "dnsShow": "显示 {{n}} 条",
-    "dnsHide": "隐藏"
+    "dnsHide": "隐藏",
+    "loadFailed": "无法加载域名。",
+    "detailLoadFailed": "无法加载此域名。",
+    "dnsCheckFailed": "无法完成 DNS 检查。"
   },
   "webmail": {
     "list": {
       "to": "收件人：{{who}}",
       "toMany": "收件人：{{who}} 及另外 {{n}} 人",
-      "toNobody": "收件人：（无收件人）"
+      "toNobody": "收件人：（无收件人）",
+      "loadFailed": "无法加载邮件。",
+      "searchMinChars": "请至少输入两个字符进行搜索。",
+      "resize": "调整邮件列表大小",
+      "folders": "文件夹"
     },
     "searchPlaceholder": "搜索邮件、联系人和附件",
     "searchResults": "搜索结果",
@@ -319,7 +326,18 @@
         "overQuota": "邮箱空间已满，请释放空间后重试。",
         "forbiddenFrom": "所选发件地址无权发送此邮件。",
         "notFound": "草稿在服务器上已不存在，请重新保存邮件。"
-      }
+      },
+      "fmt": {
+        "bold": "粗体",
+        "italic": "斜体",
+        "underline": "下划线",
+        "bulletList": "项目符号列表",
+        "numberedList": "编号列表",
+        "quote": "引用",
+        "clear": "清除格式"
+      },
+      "linkInvalid": "请输入网址 (https://) 或电子邮件地址。",
+      "templatesError": "无法加载模板。"
     },
     "reader": {
       "none": "请选择要阅读的邮件。",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "已阻止图片（{{n}} 张），此邮件位于垃圾邮件中。",
       "showImages": "显示图片",
       "spamTitle": "此邮件为何位于垃圾邮件中？",
-      "spamWhy": "此邮件与已识别的垃圾邮件相似。为保障您的安全，其中的链接和图片已被阻止。"
+      "spamWhy": "此邮件与已识别的垃圾邮件相似。为保障您的安全，其中的链接和图片已被阻止。",
+      "loadFailed": "无法加载会话。",
+      "notFound": "此邮件已不可用。它可能已被删除或移动。",
+      "replyOptions": "更多回复选项",
+      "bodyFrame": "邮件内容",
+      "attachmentFailed": "无法加载附件。"
     },
     "apps": {
       "today": "今日",
@@ -512,7 +535,23 @@
       "deleteBoardConfirmEmpty": "是否删除看板 {{name}} 及其列和所有已归档任务？此操作无法撤销。",
       "deleteColumnConfirm_other": "是否删除列 {{name}}、其中的 {{count}} 个任务以及其中所有已归档任务？此操作无法撤销。",
       "deleteColumnConfirmEmpty": "是否删除列 {{name}}？此列中的已归档任务也将被删除。此操作无法撤销。",
-      "deleteCardConfirm": "是否删除任务 {{key}} 及其评论、检查清单和历史记录？此操作无法撤销。"
+      "deleteCardConfirm": "是否删除任务 {{key}} 及其评论、检查清单和历史记录？此操作无法撤销。",
+      "boardsLoadFailed": "无法加载看板。",
+      "boardLoadFailed": "无法加载该看板。",
+      "cardNotFound": "此任务不在看板上。它可能已被归档、删除或移至其他看板。",
+      "viewerHint": "只读访问权限。更改此看板需要编辑者访问权限。",
+      "archivedTitle": "已归档",
+      "archivedCards": "此看板的已归档任务",
+      "archivedBoards": "已归档的看板",
+      "noArchivedCards": "此看板上没有已归档的任务。",
+      "noArchivedBoards": "没有已归档的看板。",
+      "archivedLoadFailed": "无法加载已归档的项目。",
+      "restore": "恢复",
+      "cardRestored": "任务已恢复",
+      "boardRestored": "看板已恢复",
+      "automationsLoadFailed": "无法加载自动化。",
+      "checklistLoadFailed": "无法加载检查清单。",
+      "attachmentsLoadFailed": "无法加载附件。"
     },
     "calendar": {
       "newEvent": "新建活动",
@@ -528,7 +567,13 @@
       "emails": "需要处理",
       "noEvents": "今天没有日程安排。",
       "noTasks": "没有待办任务。",
-      "noAI": "AI 助手不可用。"
+      "noAI": "AI 助手不可用。",
+      "loading": "正在加载…",
+      "loadError": "无法加载此信息。",
+      "sourcesError": "今日的部分信息无法加载，因此未生成摘要。",
+      "aiError": "无法生成摘要。",
+      "allDay": "全天",
+      "noEmails": "收件箱中没有邮件。"
     },
     "files": {
       "title": "文件",
@@ -555,7 +600,8 @@
       "retrying": "发送失败，已安排再次尝试。",
       "openDraft": "打开草稿",
       "dismiss": "移除",
-      "canceledForEdit": "由于此邮件已被打开进行编辑，其定时发送已取消。"
+      "canceledForEdit": "由于此邮件已被打开进行编辑，其定时发送已取消。",
+      "loadFailed": "无法加载定时发送的邮件。"
     },
     "templates": {
       "title": "回复模板",
@@ -627,7 +673,8 @@
     "pwHintCommon": "包含密码中非常常见的词语。",
     "pwHintRepeat": "请避免重复（“abcabcabc”几乎不比“abc”更难破解）。",
     "pwHintSequence": "请避免使用键盘顺序或字母顺序。",
-    "pwHintWeak": "请再添加一个词语，或混合使用大写字母、数字和符号。"
+    "pwHintWeak": "请再添加一个词语，或混合使用大写字母、数字和符号。",
+    "openSearch": "搜索"
   },
   "settings": {
     "title": "设置",
@@ -765,7 +812,8 @@
   "errors": {
     "generic": "出现错误",
     "unauthorized": "凭据无效",
-    "http": "通信错误（HTTP {{status}}）"
+    "http": "通信错误（HTTP {{status}}）",
+    "network": "网络错误。请检查连接后重试。"
   },
   "server": {
     "chat.cannot_delete_general": "无法删除默认频道。",
@@ -837,6 +885,32 @@
         "archived": "{{channel}} 已归档。",
         "not_member": "作者已不再是 {{channel}} 的成员。",
         "failed": "发送到 {{channel}} 失败。"
+      },
+      "booking_new": {
+        "t": "新预约：{{name}}",
+        "b": "{{name}}（{{email}}）预约了 {{when}} 的会议"
+      },
+      "meet_knock": {
+        "t": "{{name}} 请求加入",
+        "b": "{{name}} 正在等待批准加入 {{title}}"
+      },
+      "event_reminder": {
+        "t": "提醒：{{title}}",
+        "b": "开始：{{when}}"
+      },
+      "event_updated": {
+        "t": "活动已改期：{{title}}",
+        "b": "{{actor}} 更改了时间 · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "活动已取消：{{title}}",
+        "b": "{{actor}} 取消了原定于 {{when}} 的活动"
+      },
+      "task_due_soon": {
+        "t": "即将到期：{{card}}"
+      },
+      "task_overdue": {
+        "t": "已逾期：{{card}}"
       }
     },
     "rsvp": {
@@ -1255,8 +1329,6 @@
     "profile.failed": "无法保存个人资料",
     "security.invalid_method": "MFA 方式无效",
     "mfa.org_required": "贵组织要求启用两步验证，因此无法停用",
-    "notif.booking_new.t": "新预约：{{name}}",
-    "notif.booking_new.b": "{{name}}（{{email}}）预约了 {{when}} 的会议",
     "booking.not_found": "未找到预约页面",
     "booking.slot_taken": "该时段已被预约",
     "booking.save_failed": "保存设置失败",
@@ -1264,14 +1336,10 @@
     "timeoff.invalid_date": "日期无效",
     "timeoff.create_failed": "标记休假失败",
     "timeoff.invalid_body": "请求无效",
-    "notif.event_cancelled.t": "活动已取消：{{title}}",
-    "notif.event_cancelled.b": "{{actor}} 取消了 {{when}} 的活动",
     "billing.no_subscription": "没有有效的订阅",
     "billing.cancel_failed": "取消失败",
     "billing.resume_failed": "恢复失败",
     "billing.portal_failed": "无法打开账单门户",
-    "notif.meet_knock.t": "{{name}} 请求加入",
-    "notif.meet_knock.b": "{{name}} 正在等待批准加入 {{title}}",
     "chat.cannot_archive_general": "无法归档默认频道。",
     "chat.channel_archived": "此频道已归档，仅可查看。",
     "rbac.cannot_grant": "您无法授予或撤销您本人不具备的权限。",
@@ -1348,7 +1416,11 @@
     "meet.removed": "主持人已将此账户移出会议。会议结束后可重新加入。",
     "meet.cannot_kick_owner": "无法将会议所有者移出会议。",
     "meet.recording_active": "此会议中已有录制正在进行。",
-    "notes.conflict": "该笔记已被其他人修改。"
+    "notes.conflict": "该笔记已被其他人修改。",
+    "events.end_before_start": "活动的结束时间必须晚于开始时间。",
+    "contacts.import_error": "无法导入联系人。请稍后重试。",
+    "storage.file_in_use": "此文件仍在聊天、Wiki 或任务中使用，无法永久删除。请先从这些位置将其移除。",
+    "meet.invalid_time": "结束时间必须晚于开始时间。"
   },
   "members": {
     "title": "成员",
@@ -1387,7 +1459,8 @@
     "phone": "电话",
     "sendCode": "发送验证码",
     "enabled": "已启用",
-    "disabled": "双重身份验证已停用"
+    "disabled": "双重身份验证已停用",
+    "phonePh": "+86 131 2345 6789"
   },
   "billing": {
     "title": "套餐与用量",
@@ -1509,7 +1582,10 @@
     "groups": "团队",
     "apps": "应用",
     "appsHint": "启用或停用组织的应用。停用的应用将从所有人的菜单中移除，其集成将被切断，AI 助手也将无法访问这些应用（包括工具和智能体）。",
-    "appsSaved": "应用已更新"
+    "appsSaved": "应用已更新",
+    "loadFailed": "无法加载管理控制台。",
+    "overviewLoadFailed": "部分数据无法加载。",
+    "appsLoadFailed": "无法加载应用列表。"
   },
   "branding": {
     "subtitle": "自定义贵组织的颜色和徽标。二者将显示在页面顶部和登录界面中。",
@@ -1544,7 +1620,8 @@
     "logoWhiteDark": "在深色模式下强制使用白色徽标",
     "previewLight": "浅色",
     "previewDark": "深色",
-    "logoWhiteDarkHint": "适用于在深色背景上难以辨识的深色徽标，徽标将显示为白色剪影。"
+    "logoWhiteDarkHint": "适用于在深色背景上难以辨识的深色徽标，徽标将显示为白色剪影。",
+    "loadFailed": "无法加载已保存的外观。加载完成前无法进行更改。"
   },
   "pro": {
     "upsellTitle": "Pro 版提供此功能",
@@ -1647,7 +1724,12 @@
     "notOwnerHint": "由于此联系人所在的某个组已与您共享，因此您可以查看该联系人。仅所有者可以编辑。",
     "deleteConfirm": "是否删除 {{name}}？该联系人及其所有备注将被永久删除。",
     "deleteGroupConfirm": "是否删除组 {{name}}？组中的联系人将保留；组及其共享设置将被删除。",
-    "sharesLoadFailed": "无法加载此组当前的共享设置。加载完成前无法保存。"
+    "sharesLoadFailed": "无法加载此组当前的共享设置。加载完成前无法保存。",
+    "loadFailed": "无法加载联系人。",
+    "groupsLoadFailed": "无法加载联系人组。",
+    "sharedMark": "已共享",
+    "sharedBy": "由 {{name}} 共享",
+    "domainPh": "company.cn"
   },
   "files": {
     "title": "文件",
@@ -1807,7 +1889,8 @@
     "aiUnavailable": "此部署中 AI 不可用。",
     "ai_base_url": "URL",
     "ai_api_key": "密钥",
-    "ai_model": "模型"
+    "ai_model": "模型",
+    "scriptFailed": "无法加载文档编辑器。"
   },
   "meet": {
     "prejoin": {
@@ -1993,12 +2076,25 @@
     "presNext": "下一张幻灯片",
     "presBarHide": "收起工具栏",
     "presBarShow": "显示工具栏",
-    "permissions": "权限"
+    "permissions": "权限",
+    "windowTitle": "Beskos — 会议室",
+    "roomLockedTitle": "会议室已锁定",
+    "guestRemoved": "主持人已将此参会者移出会议。",
+    "knockExpired": "加入请求已过期且未获回应。可以再次发送。",
+    "loadingList": "正在加载会议…",
+    "peopleLoading": "正在加载参会者…",
+    "peopleLoadFailed": "无法加载参会者列表。",
+    "recDeleteConfirm": "该录制内容将被永久删除。",
+    "cancelConfirm": "该会议将对所有参会者取消。",
+    "cancelMeeting": "取消会议",
+    "endBeforeStart": "结束时间必须晚于开始时间。"
   },
   "notif": {
     "title": "通知",
     "readAll": "全部标记为已读",
-    "empty": "没有通知。"
+    "empty": "没有通知。",
+    "loadError": "无法加载通知。",
+    "actionError": "无法更新通知。"
   },
   "cal": {
     "view_month": "月",
@@ -2097,7 +2193,14 @@
     "editSeries": "编辑系列",
     "deleteSeries": "删除系列",
     "seriesNote": "更改将应用于此重复活动的所有实例。",
-    "loadFailedNoSave": "无法加载活动详情。重新加载页面之前无法保存。"
+    "loadFailedNoSave": "无法加载活动详情。重新加载页面之前无法保存。",
+    "loadFailed": "无法加载日历。",
+    "prevPeriod": "上一个",
+    "nextPeriod": "下一个",
+    "showMore_other": "再显示 {{count}} 个活动",
+    "endBeforeStart": "结束时间必须晚于开始时间。",
+    "dateRequired": "请输入活动的日期和时间。",
+    "deleteCategoryConfirm": "是否删除类别“{{name}}”？该类别将从整个组织中移除。"
   },
   "chat": {
     "youSuffix": "（您）",
@@ -2454,7 +2557,12 @@
     "multiHint": "一位用户可以属于多个团队。加入团队时也将加入其聊天频道。",
     "save": "保存",
     "saved": "团队已更新",
-    "noneYet": "尚未创建任何团队。"
+    "noneYet": "尚未创建任何团队。",
+    "loadFailed": "无法加载组。",
+    "membersLoadFailed": "无法加载此组的成员。",
+    "peopleLoadFailed": "无法加载人员列表。",
+    "deleteConfirm": "是否删除组 {{name}}？聊天频道及其历史记录将保留。",
+    "removeMemberConfirm": "是否将 {{name}} 从此组及其频道中移除？"
   },
   "crm": {
     "transfer": "转移",
@@ -2527,7 +2635,12 @@
     "stOfTotal": "共 {{n}}",
     "searchContact": "搜索联系人…",
     "linkContact": "关联的联系人",
-    "mergeConfirm": "是否将 {{dup}} 合并到 {{keep}}？{{dup}} 将被删除。其电子邮件地址、电话号码、标签、组、备注和任务将转移到 {{keep}}；如果两者都有姓名、职位或公司，则保留 {{keep}} 的信息。"
+    "mergeConfirm": "是否将 {{dup}} 合并到 {{keep}}？{{dup}} 将被删除。其电子邮件地址、电话号码、标签、组、备注和任务将转移到 {{keep}}；如果两者都有姓名、职位或公司，则保留 {{keep}} 的信息。",
+    "notesLoadFailed": "无法加载备注。",
+    "tasksLoadFailed": "无法加载任务。",
+    "deleteNote": "删除备注",
+    "deleteNoteConfirm": "是否删除此备注？备注将被永久删除。",
+    "noteDeleted": "备注已删除"
   },
   "comments": {
     "title": "评论",
@@ -2536,7 +2649,8 @@
     "send": "评论",
     "reply": "回复",
     "replyingTo": "正在回复 {{who}}",
-    "hint": "按 ⌘/Ctrl + Enter 发送。被提及的人员将收到电子邮件。"
+    "hint": "按 ⌘/Ctrl + Enter 发送。被提及的人员将收到电子邮件。",
+    "loadFailed": "无法加载评论。"
   },
   "vacation": {
     "title": "假期自动回复",
@@ -2610,7 +2724,11 @@
     "replyHint": "自动回复对每位联系人每天仅发送一次，以避免两个自动回复程序之间无限循环。",
     "folderGone": "此规则的文件夹已不存在。服务器会在不提示的情况下新建一个文件夹，请选择其他文件夹。",
     "on": "开启",
-    "off": "关闭"
+    "off": "关闭",
+    "loadFailed": "无法加载规则。",
+    "saveFailed": "无法保存规则。未应用任何更改。",
+    "deleteConfirm": "是否删除规则“{{name}}”？",
+    "forwardPh": "name@company.cn"
   },
   "announce": {
     "title": "组织公告",
@@ -2794,7 +2912,8 @@
       "trabalho": "工作"
     },
     "auditTitle": "助手执行的操作",
-    "auditHint": "列出每项已执行的操作，包括操作内容及操作对象。"
+    "auditHint": "列出每项已执行的操作，包括操作内容及操作对象。",
+    "loadFailed": "无法加载记忆。"
   },
   "public": {
     "guest": "访客",
@@ -2981,7 +3100,10 @@
       "question": "此页面有未保存的更改。离开后这些更改将被丢弃。",
       "discard": "放弃更改"
     },
-    "commentDeleteConfirm": "此评论将被永久删除。"
+    "commentDeleteConfirm": "此评论将被永久删除。",
+    "loading": "正在加载…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "是否移除 {{name}} 的访问权限？"
   },
   "drivePicker": {
     "title": "从云盘选择",
@@ -3009,7 +3131,10 @@
     "methodDesc": "满足此策略的第二重验证方式。",
     "methodShort_any": "TOTP 或 SMS",
     "methodShort_totp": "仅限 TOTP",
-    "methodShort_sms": "仅限 SMS"
+    "methodShort_sms": "仅限 SMS",
+    "loadFailed": "无法加载安全策略。更改不可用。",
+    "confirmOn": "保存此策略将结束组织中除当前会话外的所有活动会话。",
+    "confirmOnAction": "保存并结束会话"
   },
   "mfaGate": {
     "title": "贵组织要求启用两步验证",
@@ -3157,7 +3282,10 @@
     "deliversTo": "投递至 {{who}}",
     "remove": "移除别名",
     "created": "别名已创建。",
-    "removed": "别名已移除。"
+    "removed": "别名已移除。",
+    "loadFailed": "无法加载别名。",
+    "peopleLoadFailed": "无法加载人员列表。无法创建新别名。",
+    "removeConfirm": "是否移除别名 {{address}}？发送到此地址的邮件将不再投递。"
   },
   "subscribe": {
     "title": "订阅 Beskos",
@@ -3313,7 +3441,8 @@
     "loadLatest": "加载最新版本",
     "keepMine": "保留此版本",
     "richInPanel": "此笔记包含会议面板无法编辑的格式。可在“笔记”中编辑。",
-    "openInNotes": "在“笔记”中打开"
+    "openInNotes": "在“笔记”中打开",
+    "draftConflict": "此设备保存有上次访问时此笔记未保存的更改，而该笔记此后已被修改。"
   },
   "accountBanner": {
     "domainUnpublished": "域名 {{domain}} 尚未在 DNS 中发布。发布之前，将无法接收邮件，且发送功能将被阻止。",
@@ -3329,7 +3458,9 @@
     "new": "新建",
     "empty": "暂无文档。新建的文档将显示在此处，并保存在云盘中。",
     "noMatch": "没有该名称的文档。",
-    "sharedWithMe": "与您共享"
+    "sharedWithMe": "与您共享",
+    "loadFailed": "无法加载文档。",
+    "openLocation": "在云端硬盘中显示"
   },
   "migration": {
     "title": "导入邮件",
@@ -3438,6 +3569,17 @@
     "emptyTrashConfirm_other": "是否永久删除回收站中的 {{count}} 个文件？此操作无法撤销。",
     "linkExpiryCurrent": "当前：至 {{date}}",
     "linkRemovePassword": "移除密码",
-    "linkPasswordWillClear": "应用更改后将移除密码"
+    "linkPasswordWillClear": "应用更改后将移除密码",
+    "storageUsedUnlimited": "已使用 {{used}} · 存储空间不限",
+    "trashKept_other": "{{count}} 个文件仍在聊天、Wiki 或任务中使用，因此保留在回收站中。",
+    "loadFailed": "无法加载文件。",
+    "searchFailed": "无法完成搜索。",
+    "sharedLoadFailed": "无法加载与您共享的文件。",
+    "trashLoadFailed": "无法加载回收站。",
+    "versionsLoadFailed": "无法加载版本历史记录。",
+    "sharesLoadFailed": "无法加载具有访问权限的人员列表。",
+    "shareExternalConfirm": "{{email}} 不属于本组织。系统将为此文件创建公开链接，并通过电子邮件发送到该地址。任何拥有该链接的人都可以打开此文件。",
+    "shareExternalAction": "通过链接共享",
+    "externalRemovedLinkActive": "已移除访问权限。通过电子邮件发送的公开链接将保持有效，直到常规访问权限设置为“受限”。"
   }
 }

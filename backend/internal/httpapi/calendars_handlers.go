@@ -109,14 +109,22 @@ func (s *Server) handleFreeBusy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "events.not_found")
 		return
 	}
-	// EndsAt = lower bound (ends_at > from), StartsAt = upper bound (starts_at < to).
-	blocks, err := s.q.FreeBusy(r.Context(), db.FreeBusyParams{OwnerUserID: pgUUID(target), TenantID: mu.TenantID, EndsAt: from, StartsAt: to})
+	// Busy time = the colleague's own timed events and the ones they accepted, recurring series
+	// expanded. Only start and end leave this handler.
+	evs, err := s.busyEvents(r.Context(), mu.TenantID, target, from, to, uuid.Nil, false)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "events.failed")
 		return
 	}
-	if blocks == nil {
-		blocks = []db.FreeBusyRow{}
+	blocks := make([]busyBlock, 0, len(evs))
+	for _, e := range evs {
+		blocks = append(blocks, busyBlock{StartsAt: e.StartsAt, EndsAt: e.EndsAt})
 	}
 	writeJSON(w, http.StatusOK, blocks)
+}
+
+// busyBlock is one busy interval of a colleague, without any detail of the event.
+type busyBlock struct {
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
 }

@@ -35,7 +35,16 @@ export function WikiHome({ onOpenPage }: { onOpenPage: (spaceId: string, pageId:
       .catch((e: Error) => toast(e.message));
   };
 
-  if (home.isLoading) return <div className="wiki-empty">…</div>;
+  // Loading and failure keep the home shell; the edit tool waits for the content it would replace.
+  if (home.isLoading || home.isError) {
+    return (
+      <article className="wiki-page wiki-home">
+        {home.isError
+          ? <div className="wiki-empty wiki-load-error">{home.error.message}</div>
+          : <div className="wiki-empty wiki-muted">{t("wiki.loading")}</div>}
+      </article>
+    );
+  }
   const h = home.data;
 
   if (editing) {

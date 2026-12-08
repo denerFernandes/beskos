@@ -82,3 +82,12 @@ export function parseRecipients(text: string): Recipient[] {
   }
   return [...seen.values()];
 }
+
+// pickOnEnter decides whether Enter/Tab takes the highlighted autocomplete suggestion instead of
+// the typed text: always after the arrows were used, otherwise only while the typed text is not
+// yet a complete, valid address (typing "ana" and pressing Enter picks Ana's suggestion).
+export function pickOnEnter(typed: string, arrowsUsed: boolean): boolean {
+  if (arrowsUsed) return true;
+  const parsed = parseRecipients(typed);
+  return parsed.length === 0 || parsed.some((r) => !r.valid);
+}

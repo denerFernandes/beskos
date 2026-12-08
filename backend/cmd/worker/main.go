@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -34,33 +33,6 @@ import (
 )
 
 type vapidKeys struct{ public, private, subject string }
-
-// scanReminders fires the event reminders whose moment has arrived: bell notification + Web Push
-// for the owner, and marks reminded so it does not repeat. The text is in pt-BR like the other
-// notifications.
-func scanReminders(ctx context.Context, q *db.Queries, v vapidKeys) {
-	rows, err := q.EventsToRemind(ctx)
-	if err != nil {
-		log.Printf("reminder-scan: query failed: %v", err)
-		return
-	}
-	for _, e := range rows {
-		owner := uuid.UUID(e.OwnerUserID.Bytes)
-		body := "Starts at " + e.StartsAt.Format("15:04")
-		if _, nerr := q.CreateNotification(ctx, db.CreateNotificationParams{
-			TenantID: e.TenantID, UserID: owner, Kind: "event_reminder",
-			Title: "Reminder: " + e.Title, Body: body, Link: "/mail/calendar", MeetingID: pgtype.UUID{},
-		}); nerr != nil {
-			log.Printf("reminder-scan: notify failed for event %s: %v", e.ID, nerr)
-			continue
-		}
-		sendPushToUser(ctx, q, v, owner, map[string]string{"kind": "event_reminder", "title": "Lembrete: " + e.Title, "body": body, "link": "/mail/calendar"})
-		_ = q.MarkEventReminded(ctx, e.ID)
-	}
-	if len(rows) > 0 {
-		log.Printf("reminder-scan: fired %d reminder(s)", len(rows))
-	}
-}
 
 // sendPushToUser delivers a Web Push to all of the user's subscriptions. Prunes dead subscriptions.
 // Do Not Disturb suppresses it, as it does for the API's pushes (the bell entry is still written).
@@ -140,37 +112,6 @@ func pollNewMail(ctx context.Context, q *db.Queries, box *secretbox.Box, stalwar
 	}
 	if notified > 0 {
 		log.Printf("mail-push: sent %d new-mail notification(s)", notified)
-	}
-}
-
-// scanDueCards notifies the assignee of cards coming due (by tomorrow) or already overdue, once
-// per deadline value (due_notified_for). Dates are 'YYYY-MM-DD' (lexicographic comparison =
-// chronological).
-func scanDueCards(ctx context.Context, q *db.Queries) {
-	today := time.Now().Format("2006-01-02")
-	limit := time.Now().AddDate(0, 0, 1).Format("2006-01-02") // includes what's due by tomorrow
-	cards, err := q.CardsDueForNotify(ctx, limit)
-	if err != nil {
-		log.Printf("due-scan: query failed: %v", err)
-		return
-	}
-	for _, c := range cards {
-		title := "Due soon"
-		if c.Due < today {
-			title = "Overdue"
-		}
-		link := fmt.Sprintf("/mail/kanban/%s/%s", c.BoardID, c.ID)
-		if _, err := q.CreateNotification(ctx, db.CreateNotificationParams{
-			TenantID: c.TenantID, UserID: c.AssigneeID.Bytes, Kind: "task_due",
-			Title: title, Body: c.Title + " · " + c.Due, Link: link, MeetingID: pgtype.UUID{},
-		}); err != nil {
-			log.Printf("due-scan: notify failed for card %s: %v", c.ID, err)
-			continue
-		}
-		_ = q.MarkCardDueNotified(ctx, c.ID)
-	}
-	if len(cards) > 0 {
-		log.Printf("due-scan: notified %d card(s)", len(cards))
 	}
 }
 

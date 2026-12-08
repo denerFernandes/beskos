@@ -1,0 +1,5 @@
+/* Mail list overrides that belong to the mail view only (imported by MailView). */
+
+/* The preview line uses the full width of the row instead of a fixed 220px cap, so a wider list
+   column shows more of each message. */
+.wm .row .sn{max-width:none;}

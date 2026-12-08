@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -40,6 +41,151 @@ func (q *Queries) AddContactToOwnGroup(ctx context.Context, arg AddContactToOwnG
 		arg.TenantID,
 	)
 	return err
+}
+
+const listVisibleContactGroups = `-- name: ListVisibleContactGroups :many
+
+SELECT g.id, g.tenant_id, g.owner_user_id, g.name, g.color, g.created_at,
+       (g.owner_user_id <> $1::uuid)::boolean AS shared,
+       COALESCE(NULLIF(o.name, ''), o.email, '')::text AS owner_name
+FROM contact_groups g
+LEFT JOIN mail_users o ON o.id = g.owner_user_id
+WHERE g.tenant_id = $2::uuid AND (
+    g.owner_user_id = $1::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = $1::uuid)
+)
+ORDER BY shared, g.name
+`
+
+type ListVisibleContactGroupsParams struct {
+	UserID   uuid.UUID `json:"user_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+type ListVisibleContactGroupsRow struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	OwnerUserID uuid.UUID `json:"owner_user_id"`
+	Name        string    `json:"name"`
+	Color       string    `json:"color"`
+	CreatedAt   time.Time `json:"created_at"`
+	Shared      bool      `json:"shared"`
+	OwnerName   string    `json:"owner_name"`
+}
+
+// ===== Contacts: groups visible to the caller =====
+// The caller's own groups plus the groups shared with them, directly or through a team, in the
+// tenant. owner_name names the owner; shared is true for a group the caller doesn't own.
+func (q *Queries) ListVisibleContactGroups(ctx context.Context, arg ListVisibleContactGroupsParams) ([]ListVisibleContactGroupsRow, error) {
+	rows, err := q.db.Query(ctx, listVisibleContactGroups, arg.UserID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVisibleContactGroupsRow
+	for rows.Next() {
+		var i ListVisibleContactGroupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OwnerUserID,
+			&i.Name,
+			&i.Color,
+			&i.CreatedAt,
+			&i.Shared,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisibleContactGroupsOf = `-- name: ListVisibleContactGroupsOf :many
+SELECT m.group_id FROM contact_group_members m
+JOIN contact_groups g ON g.id = m.group_id
+WHERE m.contact_id = $1::uuid AND g.tenant_id = $2::uuid AND (
+    g.owner_user_id = $3::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = $3::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = $3::uuid)
+)
+`
+
+type ListVisibleContactGroupsOfParams struct {
+	ContactID uuid.UUID `json:"contact_id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
+// Groups of one contact that are visible to the caller (own and shared with them).
+func (q *Queries) ListVisibleContactGroupsOf(ctx context.Context, arg ListVisibleContactGroupsOfParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listVisibleContactGroupsOf, arg.ContactID, arg.TenantID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var group_id uuid.UUID
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisibleContactMemberships = `-- name: ListVisibleContactMemberships :many
+SELECT m.contact_id, m.group_id FROM contact_group_members m
+JOIN contact_groups g ON g.id = m.group_id
+WHERE g.tenant_id = $1::uuid AND (
+    g.owner_user_id = $2::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = $2::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = $2::uuid)
+)
+`
+
+type ListVisibleContactMembershipsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	UserID   uuid.UUID `json:"user_id"`
+}
+
+// Group memberships of the groups visible to the caller (own and shared with them), in the tenant.
+func (q *Queries) ListVisibleContactMemberships(ctx context.Context, arg ListVisibleContactMembershipsParams) ([]ContactGroupMember, error) {
+	rows, err := q.db.Query(ctx, listVisibleContactMemberships, arg.TenantID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContactGroupMember
+	for rows.Next() {
+		var i ContactGroupMember
+		if err := rows.Scan(&i.ContactID, &i.GroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const mergeContactInto = `-- name: MergeContactInto :one

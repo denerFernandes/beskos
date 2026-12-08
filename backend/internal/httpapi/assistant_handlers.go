@@ -254,11 +254,15 @@ func (s *Server) assistantTaskCreate(ctx context.Context, id assistant.Identity,
 			assigneeName = matches[0].Email
 		}
 	}
+	pos, err := s.q.NextCardPosition(ctx, db.NextCardPositionParams{ColumnID: cols[0].ID, TenantID: id.TenantID})
+	if err != nil {
+		return assistant.TaskRef{}, fmt.Errorf("card position: %w", err)
+	}
 	card, err := s.q.CreateCard(ctx, db.CreateCardParams{
 		TenantID: id.TenantID, BoardID: board.ID, ColumnID: cols[0].ID,
 		Title: t.Title, Description: t.Description, Due: t.Due,
 		Priority:   normalizePriority(""),
-		Position:   0,
+		Position:   pos,
 		AssigneeID: assigneeID,
 		CreatedBy:  pgtype.UUID{Bytes: id.UserID, Valid: true},
 		Number:     seq.CardSeq,

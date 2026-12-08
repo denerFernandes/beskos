@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { MailService } from "../jmap/mail";
 import type { EmailFull } from "../jmap/types";
-import { mailCsp, sanitize, unblockImages } from "./mailHtml";
+import { mailCsp, sanitize, splitLinks, unblockImages } from "./mailHtml";
 import { IcMail } from "../panel/icons";
 
 // Email body. HTML when it exists (sanitized), otherwise plain text.
@@ -21,8 +21,15 @@ export function MailBody({ m, service, textBody, spam }: { m: EmailFull; service
   const htmlMeta = m.htmlBody?.[0];
   const rawHtml = htmlMeta?.type === "text/html" ? m.bodyValues[htmlMeta.partId]?.value : undefined;
 
-  if (!rawHtml) return <div className="rbody">{textBody}</div>;
+  if (!rawHtml) return <div className="rbody">{spam ? textBody : linkify(textBody)}</div>;
   return <HtmlBody html={rawHtml} m={m} service={service} t={t} spam={!!spam} />;
+}
+
+// linkify renders the web addresses of a plain-text body as links that open in a new tab.
+function linkify(text: string): ReactNode[] {
+  return splitLinks(text).map((p, i) => (p.url
+    ? <a key={i} href={p.url} target="_blank" rel="noopener noreferrer">{p.text}</a>
+    : p.text));
 }
 
 // Active theme: the data-theme on <html> (set by the toggle) takes precedence; otherwise, the OS preference.
@@ -146,7 +153,7 @@ function HtmlBody({ html, m, service, t, spam }: {
           {!spam && <button onClick={() => setShowImages(true)}>{t("webmail.reader.showImages")}</button>}
         </div>
       )}
-      <iframe ref={ref} title="email"
+      <iframe ref={ref} title={t("webmail.reader.bodyFrame")}
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcDoc={doc} onLoad={onLoad} style={{ height }} className="mail-iframe" />
     </div>

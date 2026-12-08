@@ -521,6 +521,14 @@ type EventInvite struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type EventReminderSend struct {
+	EventID  uuid.UUID `json:"event_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	OccursAt time.Time `json:"occurs_at"`
+	SentAt   time.Time `json:"sent_at"`
+}
+
 type FileLink struct {
 	ID            uuid.UUID          `json:"id"`
 	TenantID      uuid.UUID          `json:"tenant_id"`

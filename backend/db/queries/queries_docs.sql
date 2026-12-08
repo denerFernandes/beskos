@@ -7,9 +7,8 @@
 -- name: ListRecentDocuments :many
 -- The office documents this person can open, newest first.
 --
--- The visibility rule is copied VERBATIM from the file sync query (queries.sql, ListFilesForSync):
--- mine, or shared with me by e-mail. A second rule written here is how a listing ends up showing
--- somebody a document they were never given -- and the bug would live in a SELECT nobody re-reads.
+-- Visibility: mine, shared with me by e-mail, or shared with the whole organization ('@org'), the
+-- same rule as ListFilesSharedWithMe and the Drive access check (shareAccess).
 --
 -- ONE predicate, no top-level OR. The first draft of this query ended in `... AND ext IN (...) OR
 -- (tenant = ... )`, which SQL reads as `(everything) OR (the second half)` -- and the second half
@@ -22,7 +21,8 @@ WHERE f.tenant_id = @tenant_id
   AND (
         f.owner_user_id = @user_id
         OR EXISTS (SELECT 1 FROM storage_shares sh
-                   WHERE sh.file_id = f.id AND sh.tenant_id = @tenant_id AND sh.principal = @email)
+                   WHERE sh.file_id = f.id AND sh.tenant_id = @tenant_id
+                     AND (lower(sh.principal) = lower(@email::text) OR sh.principal = '@org'))
       )
   -- Only what the editor can actually open: a list that offers to edit a PDF is a list that lies.
   AND lower(substring(f.name from '\.[^.]+$')) = ANY (ARRAY[

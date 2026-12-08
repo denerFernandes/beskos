@@ -137,6 +137,6 @@ export function NotesView({ noteParam, onNote }: { noteParam?: string; onNote: (
 
 // A note with no title shows the meeting's, then a translated placeholder. The title is never
 // written into the database in one language -- see migration 00133.
-function noteTitle(n: Note, t: (k: string) => string): string {
+function noteTitle(n: Pick<Note, "title" | "meeting_title">, t: (k: string) => string): string {
   return n.title || n.meeting_title || t("notes.untitled");
 }

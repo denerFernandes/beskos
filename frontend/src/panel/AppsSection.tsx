@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { toast } from "../webmail/toast";
+import { IcColumns } from "./icons";
 
 // Some app ids don't match the rail's i18n key (kanban→board, cal→calendar).
 const APP_I18N: Record<string, string> = { kanban: "board", cal: "calendar" };
@@ -33,11 +34,14 @@ export function AppsSection() {
   };
 
   return (
+    <>
+    <div className="pnl-top"><div><h1>{t("panel.apps")}</h1><div className="desc">{t("panel.appsHint")}</div></div></div>
+    <div className="pnl-content">
     <div className="pnl-card">
-      <div className="pnl-card-h"><h3>{t("panel.apps")}</h3></div>
+      <div className="pnl-card-h"><IcColumns size={16} /><h3>{t("panel.apps")}</h3></div>
       <div className="pnl-card-b">
-        <p className="desc">{t("panel.appsHint")}</p>
-        {q.isError && <p className="desc">{(q.error as Error).message}</p>}
+        {q.isPending && <div className="pnl-empty">…</div>}
+        {q.isError && <div className="pnl-empty pnl-err">{t("panel.appsLoadFailed")}</div>}
         {(d?.apps ?? []).map((id) => (
           <label key={id} className="apps-row">
             <span>{t(`webmail.apps.${APP_I18N[id] ?? id}`)}</span>
@@ -49,5 +53,7 @@ export function AppsSection() {
         ))}
       </div>
     </div>
+    </div>
+    </>
   );
 }

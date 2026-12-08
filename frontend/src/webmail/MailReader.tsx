@@ -1,23 +1,23 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { MailService } from "../jmap/mail";
-import type { EmailAttachment, EmailFull, EmailAddress, UploadedBlob } from "../jmap/types";
+import type { EmailAttachment, UploadedBlob } from "../jmap/types";
 import type { ComposeInit } from "./Compose";
-import { addressNames, canReplyAll, isOwn, joinEmails, ownAddresses, replyFrom, replyRecipients } from "./replyAddressing";
+import { addressNames, canReplyAll, joinEmails, ownAddresses, replyFrom, replyRecipients } from "./replyAddressing";
 import { forwardSubject, replySubject } from "./mailSubject";
-import { backend, contactsApi, settingsApi } from "./backend";
+import { backend, settingsApi } from "./backend";
 import { toast } from "./toast";
 import { AiThinking } from "./Spinner";
-import { MailBody } from "./MailBody";
 import { LabelChips } from "./MailLabels";
 import { labelKeyword } from "./backend";
-import { displayName, shortTime, fullDateTime, relativeTime } from "./util";
-import { Avatar } from "./Avatar";
-import { IcReply, IcReplyAll, IcForward, IcSparkle, IcColumns, IcCalendar, IcShield, IcFolder, IcTrash, IcMail, IcPrinter, IcChevron, IcPlus, IcArchive, IcCheck } from "../panel/icons";
+import { displayName, fullDateTime } from "./util";
+import { IcReply, IcReplyAll, IcForward, IcSparkle, IcColumns, IcCalendar, IcShield, IcFolder, IcTrash, IcMail, IcChevron, IcArchive, IcCheck } from "../panel/icons";
 import { TagIcon } from "./MailLabels";
 import { replyTarget } from "../jmap/mailThread";
+import { MessageItem, fmtAddrs, htmlToText } from "./MailMessageItem";
+import { QueryError } from "./QueryError";
+import { useMenuDismiss } from "./useMenuDismiss";
 
 // Summaries were once cached in localStorage under this prefix; they are removed so no summary
 // outlives the session on a shared browser.
@@ -59,19 +59,28 @@ export function MailReader({
   const [replyOpen, setReplyOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreView, setMoreView] = useState<"root" | "move" | "labels">("root");
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels() });
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels(), retry: false });
   const { t } = useTranslation();
-  const thread = useQuery({ queryKey: ["thread", emailId], queryFn: () => service.getThread(emailId!), enabled: !!emailId });
+  const thread = useQuery({ queryKey: ["thread", emailId], queryFn: () => service.getThread(emailId!), enabled: !!emailId, retry: false });
+  // Touch screens have no mouseleave: the menus also close on an outside press or Escape.
+  const replyRef = useMenuDismiss<HTMLDivElement>(replyOpen, () => setReplyOpen(false));
+  const snoozeRef = useMenuDismiss<HTMLDivElement>(snoozeOpen, () => setSnoozeOpen(false));
+  const moreRef = useMenuDismiss<HTMLDivElement>(moreOpen, () => { setMoreOpen(false); setMoreView("root"); });
   // The person's own addresses (primary + aliases): replies go out from the one that received the
   // message and never copy any of them back in.
   const myAddr = useQuery({ queryKey: ["my-addresses"], queryFn: () => backend.myAddresses(), retry: false, staleTime: 300000 });
   const mine = ownAddresses(me, [myAddr.data?.primary ?? "", ...(myAddr.data?.aliases ?? [])]);
 
   const msgs = thread.data ?? [];
-  // By default, only the most recent one is open. Recalculated when the conversation changes.
+  // Opening a conversation expands only its most recent message. A message arriving while it is
+  // open is expanded too, and the messages the person already expanded stay open.
+  const lastId = msgs.length ? msgs[msgs.length - 1].id : null;
+  const expandedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (msgs.length) setExpanded(new Set([msgs[msgs.length - 1].id]));
-  }, [emailId, msgs.length]);
+    if (!lastId) return;
+    if (expandedFor.current !== emailId) { expandedFor.current = emailId; setExpanded(new Set([lastId])); return; }
+    setExpanded((s) => (s.has(lastId) ? s : new Set([...s, lastId])));
+  }, [emailId, lastId]);
   // Switching emails hides the summary again (it's on-demand per email).
   useEffect(() => { setWantSummary(false); }, [emailId]);
   // Keyboard shortcuts (e archives the open conversation, # deletes it) live in useMailKeyboardNav:
@@ -103,7 +112,10 @@ export function MailReader({
   });
 
   if (!emailId) return <div className="empty">{t("webmail.reader.none")}</div>;
-  if (thread.isLoading || !m) return <div className="loading">…</div>;
+  if (thread.isLoading) return <div className="loading">…</div>;
+  if (thread.isError) return <QueryError message={t("webmail.reader.loadFailed")} onRetry={() => void thread.refetch()} />;
+  // An empty conversation: the message was deleted or moved away since the list was loaded.
+  if (!m) return <div className="empty">{t("webmail.reader.notFound")}</div>;
 
   const name = displayName(m.from);
   const sendAs = replyFrom(m, mine, me);
@@ -134,7 +146,12 @@ export function MailReader({
       from: sendAs, subject: replySubject(m.subject), ...threadRef,
     };
   };
-  const doReply = (all: boolean) => onReply({ ...replyInit(all), body: quoted(), bodyHtml: quotedHtml() });
+  // A reply carries only the original's inline parts (cid images) so the quoted HTML still shows
+  // them; the composer drops any the body no longer references.
+  const doReply = (all: boolean) => {
+    const inline = replyInlineParts();
+    onReply({ ...replyInit(all), body: quoted(), bodyHtml: quotedHtml(), attachments: inline.length ? inline : undefined });
+  };
   // "Draft with AI": opens the assistant already with the REPLY context (recipient + "Re:"),
   // so the generated text turns into a reply instead of a new email.
   const draftAI = () => onDraftAI(body, replyInit(false));
@@ -150,6 +167,7 @@ export function MailReader({
     blobId: a.blobId, type: a.type, name: a.name || t("webmail.reader.attachment"), size: a.size,
     ...(keepCid && a.cid ? { cid: a.cid } : {}),
   }));
+  const replyInlineParts = (): UploadedBlob[] => (keepCid ? fwdAttachments.filter((a) => a.cid) : []);
   const doForward = () => onReply({
     from: sendAs,
     subject: forwardSubject(m.subject),
@@ -190,9 +208,9 @@ export function MailReader({
     <div className="rin">
       <div className="ract">
         {/* Reply — split button: clicking replies; the ▾ opens reply all / forward / AI. */}
-        <div className="split movewrap">
+        <div className="split movewrap" ref={replyRef}>
           <button className="split-main" onClick={() => doReply(false)}><IcReply size={15} /> {t("webmail.reader.reply")}</button>
-          <button className={"split-caret" + (replyOpen ? " on" : "")} aria-label={t("webmail.reader.forward")} onClick={() => setReplyOpen((v) => !v)}><IcChevron size={14} className="down" /></button>
+          <button className={"split-caret" + (replyOpen ? " on" : "")} aria-label={t("webmail.reader.replyOptions")} title={t("webmail.reader.replyOptions")} onClick={() => setReplyOpen((v) => !v)}><IcChevron size={14} className="down" /></button>
           {replyOpen && (
             <div className="move-menu" onMouseLeave={() => setReplyOpen(false)}>
               {canReplyAll(m, mine) && <button onClick={() => { setReplyOpen(false); doReply(true); }}><IcReplyAll size={15} /> {t("webmail.reader.replyAll")}</button>}
@@ -205,7 +223,7 @@ export function MailReader({
         {/* Triage — 3 icons (the most used): archive, snooze, delete. */}
         {onArchive && <button className="iconbtn" title={t("webmail.archive")} onClick={onArchive}><IcArchive size={17} /></button>}
         {onSnooze && (
-          <div className="movewrap">
+          <div className="movewrap" ref={snoozeRef}>
             <button className={"iconbtn" + (snoozeOpen ? " on" : "")} title={t("webmail.snooze")} onClick={() => setSnoozeOpen((v) => !v)}><IcCalendar size={17} /></button>
             {snoozeOpen && (
               <div className="move-menu" onMouseLeave={() => setSnoozeOpen(false)}>
@@ -224,7 +242,7 @@ export function MailReader({
         <div className="grow" />
 
         {/* ⋯ More — everything else, with sub-menus (move, labels) iOS-style. */}
-        <div className="movewrap">
+        <div className="movewrap" ref={moreRef}>
           <button className={"iconbtn more-btn" + (moreOpen ? " on" : "")} title={t("webmail.more")} aria-label={t("webmail.more")}
             onClick={() => { setMoreOpen((v) => !v); setMoreView("root"); }}>⋯</button>
           {moreOpen && (
@@ -292,121 +310,6 @@ export function MailReader({
   );
 }
 
-// A message in the conversation. Collapsed shows only sender + snippet + time; open shows the header
-// Automatic capture: if the sender isn't in the address book yet, offers to add them with one click.
-// Disappears once they're already a contact (or it's the user themself). Compares email case-insensitively.
-function AddSenderButton({ name, email }: { name: string; email: string }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const contacts = useQuery({ queryKey: ["contacts"], queryFn: () => contactsApi.list(), retry: false });
-  const me = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), retry: false });
-  const add = useMutation({
-    mutationFn: () => contactsApi.create({
-      kind: "person", name: name || email, email, phone: "", company: "", domain: "", notes: "",
-      tags: [], group_ids: [], title: "", mobile: "", is_whatsapp: false, allow_phone: false,
-      allow_email: false, company_id: null, extra_emails: [], extra_phones: [],
-    }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["contacts"] }); toast(t("webmail.reader.contactAdded")); },
-    onError: (e) => toast((e as Error).message),
-  });
-  const norm = email.trim().toLowerCase();
-  if (!norm || add.isSuccess) return null;
-  if ((me.data?.email ?? "").toLowerCase() === norm) return null; // don't add myself
-  const exists = (contacts.data ?? []).some((c) => (c.email ?? "").toLowerCase() === norm);
-  if (exists) return null;
-  return (
-    <button className="ib" title={t("webmail.reader.addContact")} disabled={add.isPending}
-      onClick={(e) => { e.stopPropagation(); add.mutate(); }}><IcPlus size={15} /></button>
-  );
-}
-
-// full one (with details and print) and the body. In a single-message conversation, with no collapse chrome.
-function MessageItem({ m, service, locale, t, single, spam, mine, open, onToggle, onOpenAttachment, summarySlot }: {
-  m: EmailFull; service: MailService; locale: string; t: TFunction; mine: string[];
-  single: boolean; spam: boolean; open: boolean; onToggle: () => void; onOpenAttachment: (a: EmailAttachment) => void;
-  summarySlot?: ReactNode;
-}) {
-  const [details, setDetails] = useState(false);
-  const name = displayName(m.from);
-  const addr = m.from?.[0]?.email ?? "";
-  // In an HTML-only email textBody points to the HTML part: print (and the text fallback) use its
-  // readable text, not the markup.
-  const textMeta = m.textBody?.[0];
-  const rawText = textMeta ? m.bodyValues[textMeta.partId]?.value ?? "" : m.preview;
-  const body = textMeta?.type === "text/html" ? htmlToText(rawText) : rawText;
-
-  const printEmail = () => {
-    const rows: [string, string][] = [
-      [t("webmail.reader.from"), fmtAddrs(m.from)],
-      [t("webmail.reader.to"), fmtAddrs(m.to)],
-      ...(m.cc?.length ? [[t("webmail.reader.cc"), fmtAddrs(m.cc)] as [string, string]] : []),
-      [t("webmail.reader.date"), fullDateTime(m.receivedAt, locale)],
-    ];
-    const head = rows.map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
-    const w = window.open("", "_blank", "width=800,height=900");
-    if (!w) { toast(t("webmail.reader.printBlocked")); return; }
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(m.subject)}</title>` +
-      `<style>body{font:14px -apple-system,system-ui,sans-serif;color:#111;padding:32px;max-width:720px}` +
-      `h1{font-size:20px}table{margin:12px 0 20px;font-size:13px;color:#444}td.k{padding-right:14px;color:#888;white-space:nowrap;vertical-align:top}` +
-      `pre{white-space:pre-wrap;word-wrap:break-word;font:inherit}</style>` +
-      `<h1>${esc(m.subject || t("webmail.noSubject"))}</h1><table>${head}</table><pre>${esc(body)}</pre>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 250);
-  };
-
-  // Collapsed row: a clickable summary. Doesn't appear in a single-message conversation.
-  if (!open && !single) {
-    return (
-      <button className="emsg-collapsed" onClick={onToggle}>
-        <Avatar name={name} email={addr} size={26} className="sm" />
-        <span className="w">{name}</span>
-        <span className="snip">{m.preview}</span>
-        <span className="tm">{shortTime(m.receivedAt, locale)}</span>
-      </button>
-    );
-  }
-
-  return (
-    <div className={"emsg" + (single ? " single" : "")}>
-      <div className="rfrom" onClick={single ? undefined : onToggle} style={single ? undefined : { cursor: "pointer" }}>
-        <Avatar name={name} email={addr} size={38} />
-        <div className="rfrom-id">
-          <div className="n">{name} <span className="a">&lt;{addr}&gt;</span></div>
-          <button className="rdetails-toggle" onClick={(e) => { e.stopPropagation(); setDetails((v) => !v); }}>
-            {recipientSummary(m, t, mine)}
-            <IcChevron size={12} className={details ? "up" : ""} />
-          </button>
-        </div>
-        <div className="rfrom-r">
-          <AddSenderButton name={name} email={addr} />
-          <button className="ib" title={t("webmail.reader.print")} onClick={(e) => { e.stopPropagation(); printEmail(); }}><IcPrinter size={15} /></button>
-          <span className="tm" title={fullDateTime(m.receivedAt, locale)}>
-            {shortTime(m.receivedAt, locale)} <i>({relativeTime(m.receivedAt, locale)})</i>
-          </span>
-        </div>
-      </div>
-
-      {details && <DetailsPanel m={m} locale={locale} />}
-
-      {summarySlot}
-
-      <MailBody m={m} service={service} textBody={body} spam={spam} />
-
-      {m.attachments?.length > 0 && (
-        <div className="att-grid">
-          {m.attachments.map((a, i) => (
-            <button key={i} className="att" onClick={() => onOpenAttachment(a)}>
-              <div className="ic">{(a.type.split("/")[1] ?? "bin").slice(0, 4).toUpperCase()}</div>
-              <div><div className="nm">{a.name ?? t("webmail.reader.attachment")}</div><div className="z">{Math.max(1, Math.round(a.size / 1024))} KB</div></div>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Gmail-style snooze presets: later (+3h), tonight (6pm), tomorrow (8am), next week
 // (Monday 8am). Calculated from now — always in the future.
 function snoozeOptions(): { key: string; when: Date }[] {
@@ -426,48 +329,3 @@ function snoozeOptions(): { key: string; when: Date }[] {
   ];
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-
-// Extracts the readable text from an HTML body (so the AI and reply quotes don't see raw tags).
-function htmlToText(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  return (doc.body.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
-}
-
-function fmtAddrs(list?: EmailAddress[] | null): string {
-  if (!list?.length) return "—";
-  return list.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(", ");
-}
-
-// "to me", "to Ana", "to dener@x.com and +2" — the short summary next to the sender, Gmail-style.
-// Uses the real recipient and only says "me" when the address is one of the user's own (aliases included).
-function recipientSummary(m: EmailFull, t: TFunction, mine: string[]): string {
-  const all = [...(m.to ?? []), ...(m.cc ?? [])];
-  if (!all.length) return t("webmail.reader.toNobody");
-  const label = (a: EmailAddress) => (isOwn(a.email, mine) ? t("webmail.reader.meWord") : a.name || a.email);
-  if (all.length === 1) return t("webmail.reader.toOne", { who: label(all[0]) });
-  return t("webmail.reader.toMany", { who: label(all[0]), n: all.length - 1 });
-}
-
-// Details panel: the headers Gmail hides behind the little arrow. Only shows what exists.
-function DetailsPanel({ m, locale }: { m: EmailFull; locale: string }) {
-  const { t } = useTranslation();
-  const rows: [string, string][] = [
-    [t("webmail.reader.from"), fmtAddrs(m.from)],
-    ...(m.replyTo?.length && m.replyTo[0]?.email !== m.from?.[0]?.email
-      ? [[t("webmail.reader.replyTo"), fmtAddrs(m.replyTo)] as [string, string]] : []),
-    [t("webmail.reader.to"), fmtAddrs(m.to)],
-    ...(m.cc?.length ? [[t("webmail.reader.cc"), fmtAddrs(m.cc)] as [string, string]] : []),
-    [t("webmail.reader.date"), fullDateTime(m.receivedAt, locale)],
-    ...(m.sentAt && m.sentAt !== m.receivedAt
-      ? [[t("webmail.reader.sentAt"), fullDateTime(m.sentAt, locale)] as [string, string]] : []),
-    [t("webmail.reader.subject"), m.subject || "—"],
-  ];
-  return (
-    <div className="rdetails">
-      <table><tbody>
-        {rows.map(([k, v]) => <tr key={k}><td className="k">{k}</td><td>{v}</td></tr>)}
-      </tbody></table>
-    </div>
-  );
-}

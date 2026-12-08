@@ -48,6 +48,7 @@ func (s *Service) GetPage(ctx context.Context, tenantID, userID, pageID uuid.UUI
 	if page.Status == "draft" && role < RoleEditor {
 		return db.WikiPage{}, 0, ErrNotFound
 	}
+	page.BodyHtml = freshHTML(page.BodyJson, page.BodyHtml)
 	return page, role, nil
 }
 

@@ -24,8 +24,10 @@ func (s *Server) recordRecipientContacts(ctx context.Context, tenantID, userID u
 		return
 	}
 	for _, c := range rows {
-		if e := strings.ToLower(strings.TrimSpace(c.Email)); e != "" {
-			known[e] = true
+		for _, e := range append([]string{c.Email}, c.ExtraEmails...) {
+			if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+				known[e] = true
+			}
 		}
 	}
 	for _, raw := range addrs {

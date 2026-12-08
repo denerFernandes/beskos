@@ -4,6 +4,7 @@ import type { Label } from "./labelsApi";
 import { IcPencil, IcFolderPlus, IcSparkle, IcStar, IcClock } from "../panel/icons";
 import { MailAccountSwitcher } from "./MailAccountSwitcher";
 import { folderLabel, layoutFolders } from "./mailFolders";
+import { useMenuDismiss } from "./useMenuDismiss";
 
 // Folder rail of the mail view (compose button, account switcher, folder tree, starred, labels,
 // scheduled/rules entries), extracted from MailView.tsx (law 1.4 -- 600 lines).
@@ -59,13 +60,19 @@ export function MailSidebar(props: MailSidebarProps) {
     kebabFolder, setKebabFolder, subfolderOf, setSubfolderOf, onCreateSubfolder, onDeleteFolder,
     newFolder, setNewFolder, onCreateFolder, labels, labelId, nav, onOpenScheduled, rules, t,
   } = props;
+  // On a phone the rail is a drawer: it closes when the person goes somewhere (a folder, a view, an
+  // address), and stays open for the actions that happen inside it (new folder, rename, menus).
+  const go = (fn: () => void) => () => { setFolderMenu(false); fn(); };
+  const pickAddr: Dispatch<SetStateAction<string>> = (v) => { setAddrFilter(v); setFolderMenu(false); };
+  const kebabRef = useMenuDismiss<HTMLDivElement>(kebabFolder !== null, () => setKebabFolder(null));
+  const inView = !search && !starred && !labelId;
 
   return (
     <>
       {folderMenu && <div className="mgrid-backdrop" onClick={() => setFolderMenu(false)} />}
-      <aside className={"mrail" + (folderMenu ? " open" : "")} onClick={() => setFolderMenu(false)}>
-        <button className="compose" onClick={onCompose}><IcPencil size={16} /> <span>{t("webmail.compose.new")}</span></button>
-        <MailAccountSwitcher aliases={aliases} primary={primary} addrFilter={addrFilter} setAddrFilter={setAddrFilter}
+      <aside className={"mrail" + (folderMenu ? " open" : "")}>
+        <button className="compose" onClick={go(onCompose)}><IcPencil size={16} /> <span>{t("webmail.compose.new")}</span></button>
+        <MailAccountSwitcher aliases={aliases} primary={primary} addrFilter={addrFilter} setAddrFilter={pickAddr}
           addrOpen={addrOpen} setAddrOpen={setAddrOpen} t={t} />
         <div className="nav">
           {layoutFolders(boxes).map(({ f, depth }) => (
@@ -75,9 +82,9 @@ export function MailSidebar(props: MailSidebarProps) {
                   onKeyDown={(e) => { if (e.key === "Enter") void onRenameFolder(f.id); if (e.key === "Escape") { setRenameFolderId(null); setFolderInput(""); } }}
                   onBlur={() => void onRenameFolder(f.id)} />
               ) : (
-                <button className={"fbtn " + (f.id === activeFolder && !search && !starred ? "on" : "") + (dropOn === f.id ? " drop" : "")}
+                <button className={"fbtn " + (f.id === activeFolder && inView ? "on" : "") + (dropOn === f.id ? " drop" : "")}
                   // Clicking a folder LEAVES Automations: it is a page of the mail app, not a layer.
-                  onClick={() => onOpenFolder(f)}
+                  onClick={go(() => onOpenFolder(f))}
                   onDragOver={(e) => { if (dragId) { e.preventDefault(); setDropOn(f.id); } }}
                   onDragLeave={() => setDropOn((v) => (v === f.id ? null : v))}
                   onDrop={(e) => { e.preventDefault(); void onDropInto(f.id); }}>
@@ -85,7 +92,7 @@ export function MailSidebar(props: MailSidebarProps) {
                   {unreadOf(f) > 0 && (
                     // Clicking the number shows the unread ones -- that is the question the number raises.
                     <span className={"c" + (unreadOnly && f.id === activeFolder ? " on" : "")} title={t("webmail.showUnread")}
-                      onClick={(e) => { e.stopPropagation(); onOpenFolder(f); setUnreadOnly((v) => !(v && f.id === activeFolder)); }}>
+                      onClick={(e) => { e.stopPropagation(); setFolderMenu(false); onOpenFolder(f); setUnreadOnly((v) => !(v && f.id === activeFolder)); }}>
                       {unreadOf(f)}
                     </span>
                   )}
@@ -93,7 +100,7 @@ export function MailSidebar(props: MailSidebarProps) {
               )}
               {/* Only user folders (without a system role) can be renamed/deleted/nested. */}
               {!f.role && renameFolderId !== f.id && (
-                <div className="folder-menuwrap">
+                <div className="folder-menuwrap" ref={kebabFolder === f.id ? kebabRef : undefined}>
                   <button className="folder-kebab" title={t("webmail.folderActions")} onClick={() => setKebabFolder((v) => (v === f.id ? null : f.id))}>⋯</button>
                   {kebabFolder === f.id && (
                     <div className="move-menu" onMouseLeave={() => setKebabFolder(null)}>
@@ -114,7 +121,7 @@ export function MailSidebar(props: MailSidebarProps) {
           {/* Starred sits WITH the folders: it is somewhere to navigate to, not an action. The
               $flagged mark decides the content, but to the user it reads as one more place. */}
           <button className={"star-row" + (starred ? " on" : "")}
-            onClick={() => nav(starred ? "/mail/mail" : "/mail/mail/starred")}>
+            onClick={go(() => nav(starred ? "/mail/mail" : "/mail/mail/starred"))}>
             <IcStar size={15} filled={starred} />
             <span>{t("webmail.starred")}</span>
           </button>
@@ -122,7 +129,7 @@ export function MailSidebar(props: MailSidebarProps) {
           {/* Labels: each one is a view by keyword. The catalog is managed in the reader. */}
           {labels.map((l) => (
             <button key={l.id} className={"label-row" + (labelId === l.id ? " on" : "")}
-              onClick={() => nav(labelId === l.id ? "/mail/mail" : `/mail/mail/label:${l.id}`)}>
+              onClick={go(() => nav(labelId === l.id ? "/mail/mail" : `/mail/mail/label:${l.id}`))}>
               <span className="label-dot" style={{ background: l.color }} />
               <span>{l.name}</span>
             </button>
@@ -135,11 +142,11 @@ export function MailSidebar(props: MailSidebarProps) {
                 onBlur={() => void onCreateFolder()} />
             : <button className="addfolder" onClick={() => setNewFolder("")}><IcFolderPlus size={15} /> <span>{t("webmail.newFolder")}</span></button>}
         </div>
-        <button className="addfolder rules-entry" onClick={onOpenScheduled}>
+        <button className="addfolder rules-entry" onClick={go(onOpenScheduled)}>
           <IcClock size={15} /> <span>{t("webmail.scheduled.title")}</span>
         </button>
         <button className={"addfolder rules-entry" + (rules ? " on" : "")}
-          onClick={() => nav(rules ? "/mail/mail" : "/mail/mail/rules")}>
+          onClick={go(() => nav(rules ? "/mail/mail" : "/mail/mail/rules"))}>
           <IcSparkle size={15} /> <span>{t("rules.title")}</span>
         </button>
       </aside>

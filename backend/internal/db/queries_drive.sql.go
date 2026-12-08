@@ -12,6 +12,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const fileInUse = `-- name: FileInUse :one
+SELECT (
+     EXISTS (SELECT 1 FROM message_attachments WHERE message_attachments.file_id = $1)
+  OR EXISTS (SELECT 1 FROM channel_bookmarks WHERE channel_bookmarks.file_id = $1)
+  OR EXISTS (SELECT 1 FROM card_attachments WHERE card_attachments.file_id = $1)
+  OR EXISTS (SELECT 1 FROM wiki_attachments WHERE wiki_attachments.file_id = $1)
+  OR EXISTS (SELECT 1 FROM workspace_emojis WHERE workspace_emojis.file_id = $1)
+  OR EXISTS (SELECT 1 FROM gif_library WHERE gif_library.file_id = $1)
+)::boolean AS in_use
+`
+
+// Reports whether another app points at the file: a chat message, a channel bookmark, a task card,
+// a wiki page, a custom emoji or the GIF library. Those rows are removed with the file, so a purge
+// of a file in use would erase it from those apps too.
+func (q *Queries) FileInUse(ctx context.Context, fileID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, fileInUse, fileID)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
 const trashFilesInFolders = `-- name: TrashFilesInFolders :execrows
 
 UPDATE storage_files SET deleted_at = now()

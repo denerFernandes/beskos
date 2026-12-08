@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} van {{total}} vereiste records gepubliceerd",
     "dnsOptionalCount": "{{n}} optioneel",
     "dnsShow": "{{n}} weergeven",
-    "dnsHide": "Verbergen"
+    "dnsHide": "Verbergen",
+    "loadFailed": "De domeinen kunnen niet worden geladen.",
+    "detailLoadFailed": "Dit domein kan niet worden geladen.",
+    "dnsCheckFailed": "De DNS-controle kan niet worden voltooid."
   },
   "webmail": {
     "list": {
       "to": "Aan: {{who}}",
       "toMany": "Aan: {{who}} en +{{n}}",
-      "toNobody": "Aan: (geen ontvanger)"
+      "toNobody": "Aan: (geen ontvanger)",
+      "loadFailed": "De berichten kunnen niet worden geladen.",
+      "searchMinChars": "Voer ten minste twee tekens in om te zoeken.",
+      "resize": "Formaat van de berichtenlijst wijzigen",
+      "folders": "Mappen"
     },
     "searchPlaceholder": "Zoeken in e-mail, personen en bijlagen",
     "searchResults": "Zoekresultaten",
@@ -319,7 +326,18 @@
         "overQuota": "De mailbox heeft geen ruimte meer. Maak ruimte vrij en probeer het opnieuw.",
         "forbiddenFrom": "Het geselecteerde afzenderadres mag dit bericht niet verzenden.",
         "notFound": "Het concept bestaat niet meer op de server. Sla het bericht opnieuw op."
-      }
+      },
+      "fmt": {
+        "bold": "Vet",
+        "italic": "Cursief",
+        "underline": "Onderstrepen",
+        "bulletList": "Lijst met opsommingstekens",
+        "numberedList": "Genummerde lijst",
+        "quote": "Citaat",
+        "clear": "Opmaak wissen"
+      },
+      "linkInvalid": "Voer een webadres (https://) of een e-mailadres in.",
+      "templatesError": "De sjablonen kunnen niet worden geladen."
     },
     "reader": {
       "none": "Selecteer een bericht om het te lezen.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Afbeeldingen geblokkeerd ({{n}}). Het bericht staat in Spam.",
       "showImages": "Afbeeldingen weergeven",
       "spamTitle": "Waarom staat dit bericht in Spam?",
-      "spamWhy": "Het lijkt op berichten die als spam zijn aangemerkt. Links en afbeeldingen zijn voor uw veiligheid geblokkeerd."
+      "spamWhy": "Het lijkt op berichten die als spam zijn aangemerkt. Links en afbeeldingen zijn voor uw veiligheid geblokkeerd.",
+      "loadFailed": "Het gesprek kan niet worden geladen.",
+      "notFound": "Dit bericht is niet meer beschikbaar. Mogelijk is het verwijderd of verplaatst.",
+      "replyOptions": "Meer antwoordopties",
+      "bodyFrame": "Inhoud van het bericht",
+      "attachmentFailed": "De bijlage kan niet worden geladen."
     },
     "apps": {
       "today": "Vandaag",
@@ -514,7 +537,23 @@
       "deleteColumnConfirm_one": "De kolom {{name}} verwijderen, met {{count}} taak en eventuele gearchiveerde taken in deze kolom? Dit kan niet ongedaan worden gemaakt.",
       "deleteColumnConfirm_other": "De kolom {{name}} verwijderen, met {{count}} taken en eventuele gearchiveerde taken in deze kolom? Dit kan niet ongedaan worden gemaakt.",
       "deleteColumnConfirmEmpty": "De kolom {{name}} verwijderen? Gearchiveerde taken in deze kolom worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.",
-      "deleteCardConfirm": "De taak {{key}} verwijderen, met de opmerkingen, checklist en geschiedenis? Dit kan niet ongedaan worden gemaakt."
+      "deleteCardConfirm": "De taak {{key}} verwijderen, met de opmerkingen, checklist en geschiedenis? Dit kan niet ongedaan worden gemaakt.",
+      "boardsLoadFailed": "De borden kunnen niet worden geladen.",
+      "boardLoadFailed": "Het bord kan niet worden geladen.",
+      "cardNotFound": "Deze taak staat niet op het bord. Mogelijk is deze gearchiveerd, verwijderd of naar een ander bord verplaatst.",
+      "viewerHint": "Alleen-lezentoegang. Voor wijzigingen aan dit bord is bewerkingstoegang vereist.",
+      "archivedTitle": "Gearchiveerd",
+      "archivedCards": "Gearchiveerde taken van dit bord",
+      "archivedBoards": "Gearchiveerde borden",
+      "noArchivedCards": "Er zijn geen gearchiveerde taken op dit bord.",
+      "noArchivedBoards": "Er zijn geen gearchiveerde borden.",
+      "archivedLoadFailed": "De gearchiveerde items kunnen niet worden geladen.",
+      "restore": "Herstellen",
+      "cardRestored": "Taak hersteld",
+      "boardRestored": "Bord hersteld",
+      "automationsLoadFailed": "De automatiseringen kunnen niet worden geladen.",
+      "checklistLoadFailed": "De checklist kan niet worden geladen.",
+      "attachmentsLoadFailed": "De bijlagen kunnen niet worden geladen."
     },
     "calendar": {
       "newEvent": "Nieuwe afspraak",
@@ -530,7 +569,13 @@
       "emails": "Vereist aandacht",
       "noEvents": "Niets gepland voor vandaag.",
       "noTasks": "Geen openstaande taken.",
-      "noAI": "AI-assistent niet beschikbaar."
+      "noAI": "AI-assistent niet beschikbaar.",
+      "loading": "Laden…",
+      "loadError": "Deze informatie kan niet worden geladen.",
+      "sourcesError": "Een deel van de informatie van vandaag kan niet worden geladen; daarom is de samenvatting niet gemaakt.",
+      "aiError": "De samenvatting kan niet worden gemaakt.",
+      "allDay": "Hele dag",
+      "noEmails": "Geen berichten in het Postvak IN."
     },
     "files": {
       "title": "Bestanden",
@@ -557,7 +602,8 @@
       "retrying": "Het verzenden is mislukt. Er is een nieuwe poging gepland.",
       "openDraft": "Concept openen",
       "dismiss": "Verwijderen",
-      "canceledForEdit": "De geplande verzending van dit bericht is geannuleerd, omdat het bericht is geopend om te bewerken."
+      "canceledForEdit": "De geplande verzending van dit bericht is geannuleerd, omdat het bericht is geopend om te bewerken.",
+      "loadFailed": "De geplande berichten kunnen niet worden geladen."
     },
     "templates": {
       "title": "Antwoordsjablonen",
@@ -630,7 +676,8 @@
     "pwHintCommon": "Bevat een woord dat zeer vaak in wachtwoorden voorkomt.",
     "pwHintRepeat": "Vermijd herhalingen (\"abcabcabc\" is nauwelijks sterker dan \"abc\").",
     "pwHintSequence": "Vermijd reeksen van het toetsenbord of het alfabet.",
-    "pwHintWeak": "Voeg nog een woord toe, of gebruik ook hoofdletters, cijfers en symbolen."
+    "pwHintWeak": "Voeg nog een woord toe, of gebruik ook hoofdletters, cijfers en symbolen.",
+    "openSearch": "Zoeken"
   },
   "settings": {
     "title": "Instellingen",
@@ -768,7 +815,8 @@
   "errors": {
     "generic": "Er is iets misgegaan",
     "unauthorized": "Ongeldige aanmeldingsgegevens",
-    "http": "Communicatiefout (HTTP {{status}})"
+    "http": "Communicatiefout (HTTP {{status}})",
+    "network": "Netwerkfout. Controleer de verbinding en probeer het opnieuw."
   },
   "server": {
     "chat.cannot_delete_general": "Het standaardkanaal kan niet worden verwijderd.",
@@ -840,6 +888,32 @@
         "archived": "{{channel}} is gearchiveerd.",
         "not_member": "De auteur is geen lid meer van {{channel}}.",
         "failed": "Verzenden naar {{channel}} is mislukt."
+      },
+      "booking_new": {
+        "t": "Nieuwe boeking: {{name}}",
+        "b": "{{name}} ({{email}}) heeft een vergadering geboekt op {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} wil deelnemen",
+        "b": "{{name}} wacht op toestemming om deel te nemen aan {{title}}"
+      },
+      "event_reminder": {
+        "t": "Herinnering: {{title}}",
+        "b": "Begin: {{when}}"
+      },
+      "event_updated": {
+        "t": "Afspraak verplaatst: {{title}}",
+        "b": "{{actor}} heeft de tijd gewijzigd · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Afspraak geannuleerd: {{title}}",
+        "b": "{{actor}} heeft de afspraak van {{when}} geannuleerd"
+      },
+      "task_due_soon": {
+        "t": "Binnenkort te voltooien: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Te laat: {{card}}"
       }
     },
     "rsvp": {
@@ -1258,8 +1332,6 @@
     "profile.failed": "Het profiel kan niet worden opgeslagen",
     "security.invalid_method": "Ongeldige MFA-methode",
     "mfa.org_required": "Uw organisatie vereist verificatie in twee stappen. Deze kan niet worden uitgeschakeld",
-    "notif.booking_new.t": "Nieuwe boeking: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) heeft een vergadering geboekt op {{when}}",
     "booking.not_found": "Boekingspagina niet gevonden",
     "booking.slot_taken": "Dit tijdslot is al bezet",
     "booking.save_failed": "De instellingen kunnen niet worden opgeslagen",
@@ -1267,14 +1339,10 @@
     "timeoff.invalid_date": "Ongeldige datum",
     "timeoff.create_failed": "De afwezigheid kan niet worden geregistreerd",
     "timeoff.invalid_body": "Ongeldige aanvraag",
-    "notif.event_cancelled.t": "Afspraak geannuleerd: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} heeft de afspraak van {{when}} geannuleerd",
     "billing.no_subscription": "Geen actief abonnement",
     "billing.cancel_failed": "Opzeggen is mislukt",
     "billing.resume_failed": "Hervatten is mislukt",
     "billing.portal_failed": "Het factureringsportaal kan niet worden geopend",
-    "notif.meet_knock.t": "{{name}} wil deelnemen",
-    "notif.meet_knock.b": "{{name}} wacht op toestemming om deel te nemen aan {{title}}",
     "chat.cannot_archive_general": "Het standaardkanaal kan niet worden gearchiveerd.",
     "chat.channel_archived": "Dit kanaal is gearchiveerd en kan alleen worden gelezen.",
     "rbac.cannot_grant": "U kunt geen machtiging toekennen of intrekken die u zelf niet hebt.",
@@ -1351,7 +1419,11 @@
     "meet.removed": "Een organisator heeft dit account uit de vergadering verwijderd. Opnieuw deelnemen is mogelijk nadat de vergadering is afgelopen.",
     "meet.cannot_kick_owner": "De eigenaar van de vergadering kan niet uit de vergadering worden verwijderd.",
     "meet.recording_active": "Er loopt al een opname in deze vergadering.",
-    "notes.conflict": "De notitie is door iemand anders gewijzigd."
+    "notes.conflict": "De notitie is door iemand anders gewijzigd.",
+    "events.end_before_start": "Het einde van de afspraak moet na het begin liggen.",
+    "contacts.import_error": "De contactpersonen kunnen niet worden geïmporteerd. Probeer het zo meteen opnieuw.",
+    "storage.file_in_use": "Dit bestand wordt nog gebruikt in de chat, de wiki of taken en kan niet definitief worden verwijderd. Verwijder het daar eerst.",
+    "meet.invalid_time": "De eindtijd moet na de begintijd liggen."
   },
   "members": {
     "title": "Leden",
@@ -1390,7 +1462,8 @@
     "phone": "Telefoon",
     "sendCode": "Code verzenden",
     "enabled": "Ingeschakeld",
-    "disabled": "Tweestapsverificatie uitgeschakeld"
+    "disabled": "Tweestapsverificatie uitgeschakeld",
+    "phonePh": "+31 6 12345678"
   },
   "billing": {
     "title": "Abonnement en gebruik",
@@ -1512,7 +1585,10 @@
     "groups": "Teams",
     "apps": "Apps",
     "appsHint": "Schakel apps van de organisatie in of uit. Uitgeschakelde apps verdwijnen voor iedereen uit het menu, hun integraties worden verbroken en de AI-assistent verliest de toegang ertoe (hulpmiddelen en agent).",
-    "appsSaved": "Apps bijgewerkt"
+    "appsSaved": "Apps bijgewerkt",
+    "loadFailed": "De beheerconsole kan niet worden geladen.",
+    "overviewLoadFailed": "Sommige cijfers kunnen niet worden geladen.",
+    "appsLoadFailed": "De lijst met applicaties kan niet worden geladen."
   },
   "branding": {
     "subtitle": "Pas de kleur en het logo van uw organisatie aan. Deze worden boven aan de pagina en op het aanmeldscherm weergegeven.",
@@ -1547,7 +1623,8 @@
     "logoWhiteDark": "Wit logo afdwingen in donkere modus",
     "previewLight": "licht",
     "previewDark": "donker",
-    "logoWhiteDarkHint": "Geschikt voor donkere logo's die op de donkere achtergrond wegvallen. Het logo wordt een wit silhouet."
+    "logoWhiteDarkHint": "Geschikt voor donkere logo's die op de donkere achtergrond wegvallen. Het logo wordt een wit silhouet.",
+    "loadFailed": "De opgeslagen vormgeving kan niet worden geladen. Wijzigingen zijn pas beschikbaar nadat deze is geladen."
   },
   "pro": {
     "upsellTitle": "Beschikbaar in de Pro-editie",
@@ -1651,7 +1728,12 @@
     "notOwnerHint": "U ziet deze contactpersoon omdat een van de groepen ervan met u is gedeeld. Alleen de eigenaar kan bewerken.",
     "deleteConfirm": "{{name}} verwijderen? De contactpersoon en alle bijbehorende notities worden definitief verwijderd.",
     "deleteGroupConfirm": "De groep {{name}} verwijderen? De contactpersonen in de groep blijven behouden; de groep en het delen ervan worden verwijderd.",
-    "sharesLoadFailed": "De huidige deelinstellingen van deze groep konden niet worden geladen. Opslaan is pas mogelijk nadat deze zijn geladen."
+    "sharesLoadFailed": "De huidige deelinstellingen van deze groep konden niet worden geladen. Opslaan is pas mogelijk nadat deze zijn geladen.",
+    "loadFailed": "De contactpersonen kunnen niet worden geladen.",
+    "groupsLoadFailed": "De contactgroepen kunnen niet worden geladen.",
+    "sharedMark": "Gedeeld",
+    "sharedBy": "Gedeeld door {{name}}",
+    "domainPh": "bedrijf.nl"
   },
   "files": {
     "title": "Bestanden",
@@ -1811,7 +1893,8 @@
     "aiUnavailable": "AI is niet beschikbaar in deze installatie.",
     "ai_base_url": "URL",
     "ai_api_key": "Sleutel",
-    "ai_model": "Model"
+    "ai_model": "Model",
+    "scriptFailed": "De documenteditor kan niet worden geladen."
   },
   "meet": {
     "prejoin": {
@@ -1997,12 +2080,25 @@
     "presNext": "Volgende dia",
     "presBarHide": "Balk samenvouwen",
     "presBarShow": "Balk weergeven",
-    "permissions": "Machtigingen"
+    "permissions": "Machtigingen",
+    "windowTitle": "Beskos — Vergaderruimte",
+    "roomLockedTitle": "De ruimte is vergrendeld",
+    "guestRemoved": "Een organisator heeft deze deelnemer uit de vergadering verwijderd.",
+    "knockExpired": "Het verzoek om deel te nemen is zonder antwoord verlopen. Het kan opnieuw worden verzonden.",
+    "loadingList": "Vergaderingen laden…",
+    "peopleLoading": "Deelnemers laden…",
+    "peopleLoadFailed": "De deelnemerslijst kan niet worden geladen.",
+    "recDeleteConfirm": "De opname wordt definitief verwijderd.",
+    "cancelConfirm": "De vergadering wordt voor alle deelnemers geannuleerd.",
+    "cancelMeeting": "Vergadering annuleren",
+    "endBeforeStart": "De eindtijd moet na de begintijd liggen."
   },
   "notif": {
     "title": "Meldingen",
     "readAll": "Alles markeren als gelezen",
-    "empty": "Geen meldingen."
+    "empty": "Geen meldingen.",
+    "loadError": "De meldingen kunnen niet worden geladen.",
+    "actionError": "De melding kan niet worden bijgewerkt."
   },
   "cal": {
     "view_month": "Maand",
@@ -2101,7 +2197,15 @@
     "editSeries": "Reeks bewerken",
     "deleteSeries": "Reeks verwijderen",
     "seriesNote": "Wijzigingen gelden voor alle exemplaren van deze terugkerende afspraak.",
-    "loadFailedNoSave": "De details van de afspraak konden niet worden geladen. Opslaan is uitgeschakeld totdat de pagina opnieuw is geladen."
+    "loadFailedNoSave": "De details van de afspraak konden niet worden geladen. Opslaan is uitgeschakeld totdat de pagina opnieuw is geladen.",
+    "loadFailed": "De agenda kan niet worden geladen.",
+    "prevPeriod": "Vorige",
+    "nextPeriod": "Volgende",
+    "showMore_one": "Nog {{count}} afspraak tonen",
+    "showMore_other": "Nog {{count}} afspraken tonen",
+    "endBeforeStart": "Het einde moet na het begin liggen.",
+    "dateRequired": "Vul de datum en de tijden van de afspraak in.",
+    "deleteCategoryConfirm": "De categorie ‘{{name}}’ verwijderen? Deze wordt voor de hele organisatie verwijderd."
   },
   "chat": {
     "youSuffix": " (u)",
@@ -2464,7 +2568,12 @@
     "multiHint": "Een gebruiker kan lid zijn van meerdere teams. Wie lid wordt van een team, wordt ook lid van het chatkanaal ervan.",
     "save": "Opslaan",
     "saved": "Teams bijgewerkt",
-    "noneYet": "Nog geen teams aangemaakt."
+    "noneYet": "Nog geen teams aangemaakt.",
+    "loadFailed": "De groepen kunnen niet worden geladen.",
+    "membersLoadFailed": "De leden van deze groep kunnen niet worden geladen.",
+    "peopleLoadFailed": "De lijst met personen kan niet worden geladen.",
+    "deleteConfirm": "De groep {{name}} verwijderen? Het chatkanaal en de geschiedenis ervan blijven behouden.",
+    "removeMemberConfirm": "{{name}} uit deze groep en het bijbehorende kanaal verwijderen?"
   },
   "crm": {
     "transfer": "Overdragen",
@@ -2537,7 +2646,12 @@
     "stOfTotal": "van {{n}}",
     "searchContact": "Contactpersoon zoeken…",
     "linkContact": "Gekoppelde contactpersoon",
-    "mergeConfirm": "{{dup}} samenvoegen met {{keep}}? {{dup}} wordt verwijderd. De e-mailadressen, telefoonnummers, tags, groepen, notities en taken gaan over naar {{keep}}; als beide een naam, functie of bedrijf hebben, blijven die van {{keep}} behouden."
+    "mergeConfirm": "{{dup}} samenvoegen met {{keep}}? {{dup}} wordt verwijderd. De e-mailadressen, telefoonnummers, tags, groepen, notities en taken gaan over naar {{keep}}; als beide een naam, functie of bedrijf hebben, blijven die van {{keep}} behouden.",
+    "notesLoadFailed": "De notities kunnen niet worden geladen.",
+    "tasksLoadFailed": "De taken kunnen niet worden geladen.",
+    "deleteNote": "Notitie verwijderen",
+    "deleteNoteConfirm": "Deze notitie verwijderen? Deze wordt definitief verwijderd.",
+    "noteDeleted": "Notitie verwijderd"
   },
   "comments": {
     "title": "Opmerkingen",
@@ -2546,7 +2660,8 @@
     "send": "Plaatsen",
     "reply": "Beantwoorden",
     "replyingTo": "Antwoord aan {{who}}",
-    "hint": "⌘/Ctrl + Enter verzendt. Vermelde personen ontvangen een e-mail."
+    "hint": "⌘/Ctrl + Enter verzendt. Vermelde personen ontvangen een e-mail.",
+    "loadFailed": "De opmerkingen kunnen niet worden geladen."
   },
   "vacation": {
     "title": "Automatisch antwoord bij afwezigheid",
@@ -2620,7 +2735,11 @@
     "replyHint": "Het automatische antwoord wordt eenmaal per dag per persoon verzonden, zodat twee automatische beantwoorders niet eindeloos op elkaar reageren.",
     "folderGone": "De map van deze regel bestaat niet meer. De server zou zonder melding een nieuwe map aanmaken. Kies een andere map.",
     "on": "Aan",
-    "off": "Uit"
+    "off": "Uit",
+    "loadFailed": "De regels kunnen niet worden geladen.",
+    "saveFailed": "De regels kunnen niet worden opgeslagen. Er is geen wijziging toegepast.",
+    "deleteConfirm": "De regel ‘{{name}}’ verwijderen?",
+    "forwardPh": "naam@bedrijf.nl"
   },
   "announce": {
     "title": "Mededelingen van de organisatie",
@@ -2805,7 +2924,8 @@
       "trabalho": "Werk"
     },
     "auditTitle": "Wat de assistent heeft gedaan",
-    "auditHint": "Elke uitgevoerde actie, met wat er is gedaan en waarop."
+    "auditHint": "Elke uitgevoerde actie, met wat er is gedaan en waarop.",
+    "loadFailed": "Het geheugen kan niet worden geladen."
   },
   "public": {
     "guest": "Gast",
@@ -2992,7 +3112,10 @@
       "question": "Deze pagina bevat niet-opgeslagen wijzigingen. Bij het verlaten van de pagina gaan ze verloren.",
       "discard": "Wijzigingen verwerpen"
     },
-    "commentDeleteConfirm": "Deze opmerking wordt definitief verwijderd."
+    "commentDeleteConfirm": "Deze opmerking wordt definitief verwijderd.",
+    "loading": "Laden…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "De toegang van {{name}} verwijderen?"
   },
   "drivePicker": {
     "title": "Kiezen uit Drive",
@@ -3020,7 +3143,10 @@
     "methodDesc": "Welke tweede factor aan het beleid voldoet.",
     "methodShort_any": "TOTP of SMS",
     "methodShort_totp": "Alleen TOTP",
-    "methodShort_sms": "Alleen SMS"
+    "methodShort_sms": "Alleen SMS",
+    "loadFailed": "Het beveiligingsbeleid kan niet worden geladen. Wijzigingen zijn niet beschikbaar.",
+    "confirmOn": "Het opslaan van dit beleid beëindigt alle actieve sessies van de organisatie, behalve deze.",
+    "confirmOnAction": "Opslaan en sessies beëindigen"
   },
   "mfaGate": {
     "title": "Uw organisatie vereist verificatie in twee stappen",
@@ -3168,7 +3294,10 @@
     "deliversTo": "levert af bij {{who}}",
     "remove": "Alias verwijderen",
     "created": "Alias aangemaakt.",
-    "removed": "Alias verwijderd."
+    "removed": "Alias verwijderd.",
+    "loadFailed": "De aliassen kunnen niet worden geladen.",
+    "peopleLoadFailed": "De lijst met personen kan niet worden geladen. Er kunnen geen nieuwe aliassen worden aangemaakt.",
+    "removeConfirm": "De alias {{address}} verwijderen? Berichten aan dit adres worden niet meer bezorgd."
   },
   "subscribe": {
     "title": "Abonneren op Beskos",
@@ -3324,7 +3453,8 @@
     "loadLatest": "Nieuwste versie laden",
     "keepMine": "Deze versie behouden",
     "richInPanel": "Deze notitie bevat opmaak die het vergaderpaneel niet kan bewerken. Bewerken is mogelijk in Notities.",
-    "openInNotes": "Openen in Notities"
+    "openInNotes": "Openen in Notities",
+    "draftConflict": "Dit apparaat bevat niet-opgeslagen wijzigingen aan deze notitie van een eerder bezoek, en de notitie is sindsdien gewijzigd."
   },
   "accountBanner": {
     "domainUnpublished": "Het domein {{domain}} is nog niet in DNS gepubliceerd. Tot die tijd komt er geen e-mail binnen en is verzenden geblokkeerd.",
@@ -3342,7 +3472,9 @@
     "new": "Nieuw",
     "empty": "Nog geen documenten. Een nieuw document verschijnt hier en in Drive, waar het wordt opgeslagen.",
     "noMatch": "Geen document met die naam.",
-    "sharedWithMe": "gedeeld met u"
+    "sharedWithMe": "gedeeld met u",
+    "loadFailed": "De documenten kunnen niet worden geladen.",
+    "openLocation": "Tonen in Drive"
   },
   "migration": {
     "title": "E-mail importeren",
@@ -3453,6 +3585,18 @@
     "emptyTrashConfirm_other": "{{count}} bestanden in de Prullenbak definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "linkExpiryCurrent": "Huidig: tot {{date}}",
     "linkRemovePassword": "Wachtwoord verwijderen",
-    "linkPasswordWillClear": "Het wachtwoord wordt verwijderd wanneer de wijzigingen worden toegepast"
+    "linkPasswordWillClear": "Het wachtwoord wordt verwijderd wanneer de wijzigingen worden toegepast",
+    "storageUsedUnlimited": "{{used}} in gebruik · onbeperkte opslag",
+    "trashKept_one": "{{count}} bestand wordt nog gebruikt in de chat, de wiki of taken en blijft in de prullenbak.",
+    "trashKept_other": "{{count}} bestanden worden nog gebruikt in de chat, de wiki of taken en blijven in de prullenbak.",
+    "loadFailed": "De bestanden kunnen niet worden geladen.",
+    "searchFailed": "De zoekopdracht kan niet worden voltooid.",
+    "sharedLoadFailed": "De met u gedeelde bestanden kunnen niet worden geladen.",
+    "trashLoadFailed": "De prullenbak kan niet worden geladen.",
+    "versionsLoadFailed": "De versiegeschiedenis kan niet worden geladen.",
+    "sharesLoadFailed": "De lijst met personen met toegang kan niet worden geladen.",
+    "shareExternalConfirm": "{{email}} hoort niet bij de organisatie. Er wordt een openbare link naar dit bestand aangemaakt en per e-mail naar dit adres verzonden. Iedereen met de link kan het bestand openen.",
+    "shareExternalAction": "Delen via link",
+    "externalRemovedLinkActive": "Toegang verwijderd. De per e-mail verzonden openbare link blijft actief totdat Algemene toegang op Beperkt wordt gezet."
   }
 }

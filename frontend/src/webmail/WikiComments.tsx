@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import * as locales from "@blocknote/core/locales";
 import { BlockNoteView } from "@blocknote/mantine";
 import { useCreateBlockNote } from "@blocknote/react";
 
@@ -9,6 +8,7 @@ import { wikiApi, backend } from "./backend";
 import { toast } from "./toast";
 import { IcTrash } from "../panel/icons";
 import { InlineConfirm } from "./InlineConfirm";
+import { blockNoteDictionary } from "./wikiDictionary";
 import "./wiki.css";
 
 const AV_COLORS = ["#e07a5f", "#3d84a8", "#81b29a", "#f2a154", "#9b5de5", "#00afb9", "#ef476f", "#118ab2"];
@@ -87,7 +87,7 @@ export function WikiComments({ pageId, canComment, canManage }: { pageId: string
 function CommentEditor({ onSubmit, busy }: { onSubmit: (doc: unknown) => void; busy: boolean }) {
   const { t, i18n } = useTranslation();
   const editor = useCreateBlockNote({
-    dictionary: i18n.language.toLowerCase().startsWith("pt") ? locales.pt : locales.en,
+    dictionary: blockNoteDictionary(i18n.language),
   });
   const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
   const style = (st: Record<string, boolean>) => { editor.focus(); editor.toggleStyles(st); };

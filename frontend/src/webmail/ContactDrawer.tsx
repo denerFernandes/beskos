@@ -36,6 +36,8 @@ export function ContactDrawer({ contact, initial, onClose, onOpen, onSaved, onDe
 
   const all = useQuery({ queryKey: ["contacts"], queryFn: () => contactsApi.list(), retry: false });
   const groups = useQuery({ queryKey: ["contact-groups"], queryFn: () => contactsApi.groups(), retry: false });
+  // A contact goes only into the caller's own groups; groups shared with them are not offered.
+  const ownGroups = (groups.data ?? []).filter((g) => !g.shared);
   const companies = (all.data ?? []).filter((c) => c.kind === "company" && c.id !== contact?.id);
 
   const done = () => {
@@ -82,7 +84,7 @@ export function ContactDrawer({ contact, initial, onClose, onOpen, onSaved, onDe
           <div className="field"><label>{t("contacts.name")}</label><input autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
 
           {isCompany
-            ? <div className="field"><label>{t("crm.domain")}</label><input value={f.domain} onChange={(e) => set("domain", e.target.value)} placeholder="empresa.com.br" /></div>
+            ? <div className="field"><label>{t("crm.domain")}</label><input value={f.domain} onChange={(e) => set("domain", e.target.value)} placeholder={t("contacts.domainPh")} /></div>
             : (
               <>
                 <div className="field"><label>{t("crm.title")}</label><input value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={t("crm.titlePh")} /></div>
@@ -126,9 +128,10 @@ export function ContactDrawer({ contact, initial, onClose, onOpen, onSaved, onDe
           </div>
 
           <div className="field"><label>{t("contacts.groups")}</label>
-            {(groups.data ?? []).length === 0 ? <p className="desc">{t("contacts.noGroups")}</p> : (
+            {groups.isError ? <p className="err" role="alert">{t("contacts.groupsLoadFailed")}</p>
+              : ownGroups.length === 0 ? <p className="desc">{t("contacts.noGroups")}</p> : (
               <div className="grp-picker">
-                {(groups.data ?? []).map((g) => {
+                {ownGroups.map((g) => {
                   const on = f.group_ids.includes(g.id);
                   return (
                     <label key={g.id} className={"grp-chk" + (on ? " on" : "")}>

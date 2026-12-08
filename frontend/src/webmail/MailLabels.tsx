@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend, labelKeyword } from "./backend";
 import { IcPlus, IcCheck, IcTrash } from "../panel/icons";
 import { toast } from "./toast";
+import { apiErrorText } from "./mailErrors";
 
 // Label palette (same visual language as tags/events).
 const LABEL_COLORS = ["#B4785F", "#c0392b", "#8e44ad", "#2980b9", "#d68910", "#27ae60", "#2c3e50"];
@@ -20,7 +21,7 @@ export function TagIcon({ size = 15 }: { size?: number }) {
 
 // LabelChips: the labels applied to an email, read from the JMAP keywords.
 export function LabelChips({ keywords }: { keywords?: Record<string, boolean> }) {
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels() });
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels(), retry: false });
   const applied = (labelsQ.data ?? []).filter((l) => keywords?.[labelKeyword(l.id)]);
   if (!applied.length) return null;
   return (
@@ -43,7 +44,7 @@ export function LabelMenu({ keywords, onToggle }: {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [color, setColor] = useState(LABEL_COLORS[0]);
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels() });
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: () => backend.labels(), retry: false });
   const labels = labelsQ.data ?? [];
 
   const create = async () => {
@@ -54,12 +55,12 @@ export function LabelMenu({ keywords, onToggle }: {
       await qc.invalidateQueries({ queryKey: ["labels"] });
       setName("");
       onToggle(l.id, true); // already applies the new label to the open email
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toast(apiErrorText(e, t("webmail.actionFailed"))); }
   };
   const remove = async (id: string) => {
     // Deletes from the catalog; the keyword on older emails loses its name/color (disappears from the UI). That's fine.
     try { await backend.deleteLabel(id); await qc.invalidateQueries({ queryKey: ["labels"] }); }
-    catch (e) { toast((e as Error).message); }
+    catch (e) { toast(apiErrorText(e, t("webmail.actionFailed"))); }
   };
 
   return (

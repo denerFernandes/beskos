@@ -109,9 +109,11 @@ func (s *Server) handleShareTeams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handleListContactGroups returns the caller's own groups and the groups shared with them; a
+// shared group comes with `shared: true` and its owner's name, and only its owner may change it.
 func (s *Server) handleListContactGroups(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	groups, err := s.q.ListContactGroups(r.Context(), mu.ID)
+	groups, err := s.q.ListVisibleContactGroups(r.Context(), db.ListVisibleContactGroupsParams{UserID: mu.ID, TenantID: mu.TenantID})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "contacts.failed")
 		return
@@ -119,8 +121,8 @@ func (s *Server) handleListContactGroups(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, orEmpty(groups))
 }
 
-// handleContactGroupEmails returns the emails of the group's contacts (distribution list). Checks
-// group ownership first; the query already limits results to the owner's contacts.
+// handleContactGroupEmails returns the emails of the group's contacts (distribution list). The group
+// must be visible to the caller (own or shared with them); its contacts are the group owner's.
 func (s *Server) handleContactGroupEmails(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -128,16 +130,32 @@ func (s *Server) handleContactGroupEmails(w http.ResponseWriter, r *http.Request
 		writeErr(w, http.StatusBadRequest, "contacts.invalid_id")
 		return
 	}
-	if _, err := s.q.GetContactGroupOwned(r.Context(), db.GetContactGroupOwnedParams{ID: id, OwnerUserID: mu.ID}); err != nil {
+	groups, err := s.q.ListVisibleContactGroups(r.Context(), db.ListVisibleContactGroupsParams{UserID: mu.ID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "contacts.failed")
+		return
+	}
+	owner, found := visibleGroupOwner(groups, id)
+	if !found {
 		writeErr(w, http.StatusNotFound, "contacts.group_not_found")
 		return
 	}
-	rows, err := s.q.ListContactGroupEmails(r.Context(), db.ListContactGroupEmailsParams{GroupID: id, OwnerUserID: mu.ID})
+	rows, err := s.q.ListContactGroupEmails(r.Context(), db.ListContactGroupEmailsParams{GroupID: id, OwnerUserID: owner})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "contacts.failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, orEmpty(rows))
+}
+
+// visibleGroupOwner returns the owner of the group with the given id among the visible groups.
+func visibleGroupOwner(groups []db.ListVisibleContactGroupsRow, id uuid.UUID) (uuid.UUID, bool) {
+	for _, g := range groups {
+		if g.ID == id {
+			return g.OwnerUserID, true
+		}
+	}
+	return uuid.UUID{}, false
 }
 
 type groupReq struct {

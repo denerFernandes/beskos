@@ -2,15 +2,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IcCalendar } from "../panel/icons";
 
-// Formats the scheduled instant for the toast/label, in the active locale.
-export function fmtWhen(d: Date): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d);
+// Formats the scheduled instant for the toast/label, in the app's language.
+export function fmtWhen(d: Date, lang?: string): string {
+  return new Intl.DateTimeFormat(lang, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d);
 }
 
 // Scheduling menu: useful presets + a custom time. The presets are computed from
 // now (only here, in UI code — no Date restriction). datetime-local returns local time.
 export function ScheduleMenu({ onPick, onClose }: { onPick: (d: Date) => void; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [custom, setCustom] = useState("");
   const now = new Date();
 
@@ -44,7 +44,7 @@ export function ScheduleMenu({ onPick, onClose }: { onPick: (d: Date) => void; o
         <div className="sched-head"><IcCalendar size={15} /> {t("webmail.compose.scheduleSend")}</div>
         {presets.map((p) => (
           <button key={p.label} className="sched-opt" onClick={() => onPick(p.d)}>
-            <span>{p.label}</span><small>{fmtWhen(p.d)}</small>
+            <span>{p.label}</span><small>{fmtWhen(p.d, i18n.language)}</small>
           </button>
         ))}
         <div className="sched-custom">

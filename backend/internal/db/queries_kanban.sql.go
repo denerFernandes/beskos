@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addCardAssignee = `-- name: AddCardAssignee :exec
+const addCardAssignee = `-- name: AddCardAssignee :execrows
 INSERT INTO card_assignees (card_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
 
@@ -22,9 +22,12 @@ type AddCardAssigneeParams struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-func (q *Queries) AddCardAssignee(ctx context.Context, arg AddCardAssigneeParams) error {
-	_, err := q.db.Exec(ctx, addCardAssignee, arg.CardID, arg.UserID)
-	return err
+func (q *Queries) AddCardAssignee(ctx context.Context, arg AddCardAssigneeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addCardAssignee, arg.CardID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const addCardDep = `-- name: AddCardDep :exec
@@ -97,6 +100,51 @@ func (q *Queries) AutomationsForColumn(ctx context.Context, triggerColumnID uuid
 	return items, nil
 }
 
+const boardAudience = `-- name: BoardAudience :many
+SELECT u.id FROM mail_users u JOIN boards b ON b.id = $1 AND b.tenant_id = u.tenant_id
+WHERE u.tenant_id = $2 AND (
+    u.role IN ('owner', 'admin', 'internal_admin')
+    OR b.owner_user_id = u.id
+    OR (b.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM board_grants g WHERE g.board_id = b.id))
+    OR EXISTS (
+        SELECT 1 FROM board_grants g WHERE g.board_id = b.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = u.id)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = u.id))))
+    OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = u.id)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = u.id)
+)
+`
+
+type BoardAudienceParams struct {
+	BoardID  uuid.UUID `json:"board_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Tenant users who can see the board: org admins plus everyone ListBoards would show it to.
+func (q *Queries) BoardAudience(ctx context.Context, arg BoardAudienceParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, boardAudience, arg.BoardID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const boardRole = `-- name: BoardRole :one
 SELECT COALESCE(MAX(rank), 0)::int AS role_rank FROM (
     SELECT CASE WHEN b.owner_user_id = $1 THEN 4
@@ -115,7 +163,10 @@ SELECT COALESCE(MAX(rank), 0)::int AS role_rank FROM (
             WHERE ugm.group_id = g.subject_id AND ugm.user_id = $1)))
     UNION ALL
     SELECT 3 FROM cards c
-    WHERE c.board_id = $2 AND c.tenant_id = $3 AND c.assignee_id = $1 LIMIT 1
+    WHERE c.board_id = $2 AND c.tenant_id = $3 AND c.assignee_id = $1
+    UNION ALL
+    SELECT 3 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+    WHERE c.board_id = $2 AND c.tenant_id = $3 AND ca.user_id = $1
 ) t
 `
 
@@ -125,7 +176,8 @@ type BoardRoleParams struct {
 	TenantID uuid.UUID   `json:"tenant_id"`
 }
 
-// Effective role (rank) on the board: 0=no access, 1=viewer, 3=editor, 4=manager. Assigned card = 3.
+// Effective role (rank) on the board: 0=no access, 1=viewer, 3=editor, 4=manager. A card assigned
+// to the user, as primary or additional assignee, gives 3.
 func (q *Queries) BoardRole(ctx context.Context, arg BoardRoleParams) (int32, error) {
 	row := q.db.QueryRow(ctx, boardRole, arg.UserID, arg.BoardID, arg.TenantID)
 	var role_rank int32
@@ -150,12 +202,14 @@ func (q *Queries) CardBoard(ctx context.Context, arg CardBoardParams) (uuid.UUID
 }
 
 const cardsDueForNotify = `-- name: CardsDueForNotify :many
-SELECT id, tenant_id, board_id, column_id, title, description, label, assignee, due, source_email_id, position, created_at, contact_id, assignee_id, created_by, number, priority, due_notified_for, archived_at, start_date, color FROM cards
-WHERE due <> '' AND due <= $1 AND assignee_id IS NOT NULL AND due_notified_for <> due
-ORDER BY due LIMIT 200
+SELECT c.id, c.tenant_id, c.board_id, c.column_id, c.title, c.description, c.label, c.assignee, c.due, c.source_email_id, c.position, c.created_at, c.contact_id, c.assignee_id, c.created_by, c.number, c.priority, c.due_notified_for, c.archived_at, c.start_date, c.color FROM cards c JOIN boards b ON b.id = c.board_id
+WHERE c.due <> '' AND c.due <= $1 AND c.assignee_id IS NOT NULL AND c.due_notified_for <> c.due
+  AND c.archived_at IS NULL AND b.archived_at IS NULL
+ORDER BY c.due LIMIT 200
 `
 
-// Cards with a due date (due 'YYYY-MM-DD') up to the cutoff, with an assignee, not yet notified
+// Live cards (card and board not archived) with a due date (due 'YYYY-MM-DD') up to the cutoff,
+// with an assignee, not yet notified
 // for THIS due date. ISO dates compare lexicographically, so <= $1 catches overdue and due-by cards.
 func (q *Queries) CardsDueForNotify(ctx context.Context, due string) ([]Card, error) {
 	rows, err := q.db.Query(ctx, cardsDueForNotify, due)
@@ -881,6 +935,8 @@ SELECT b.id, b.tenant_id, b.name, b.created_at, b.prefix, b.card_seq, b.archived
                 SELECT 1 FROM user_group_members ugm
                 WHERE ugm.group_id = g.subject_id AND ugm.user_id = $2))))
     OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = $2)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = $2)
 ) ORDER BY b.archived_at DESC
 `
 
@@ -1091,6 +1147,8 @@ SELECT b.id, b.tenant_id, b.name, b.created_at, b.prefix, b.card_seq, b.archived
                 SELECT 1 FROM user_group_members ugm
                 WHERE ugm.group_id = g.subject_id AND ugm.user_id = $2))))
     OR EXISTS (SELECT 1 FROM cards c WHERE c.board_id = b.id AND c.assignee_id = $2)
+    OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c ON c.id = ca.card_id
+               WHERE c.board_id = b.id AND ca.user_id = $2)
 ) ORDER BY b.created_at
 `
 
@@ -1105,7 +1163,7 @@ type ListBoardsParams struct {
 // allows (law 1.4). sqlc reads every file in this directory, so moving a query changes nothing
 // about the generated API; only where it lives.
 // Per-user visibility: owner, legacy (no owner and no grants = whole org), a grant (org/user/group),
-// or a card assigned to the user on the board (automatic access).
+// or a card assigned to the user on the board, as primary or additional assignee (automatic access).
 func (q *Queries) ListBoards(ctx context.Context, arg ListBoardsParams) ([]Board, error) {
 	rows, err := q.db.Query(ctx, listBoards, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -1179,6 +1237,30 @@ func (q *Queries) ListCardActivity(ctx context.Context, arg ListCardActivityPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCardAssignees = `-- name: ListCardAssignees :many
+SELECT user_id FROM card_assignees WHERE card_id = $1
+`
+
+func (q *Queries) ListCardAssignees(ctx context.Context, cardID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listCardAssignees, cardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1594,6 +1676,23 @@ func (q *Queries) NextCardNumber(ctx context.Context, id uuid.UUID) (NextCardNum
 	return i, err
 }
 
+const nextCardPosition = `-- name: NextCardPosition :one
+SELECT (COALESCE(max(position), 0) + 1)::int FROM cards WHERE column_id = $1 AND tenant_id = $2
+`
+
+type NextCardPositionParams struct {
+	ColumnID uuid.UUID `json:"column_id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+// Position after the last card of the column, so a new card lands at the bottom.
+func (q *Queries) NextCardPosition(ctx context.Context, arg NextCardPositionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextCardPosition, arg.ColumnID, arg.TenantID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const nextChecklistPos = `-- name: NextChecklistPos :one
 SELECT COALESCE(max(position), -1) + 1 FROM card_checklist_items WHERE card_id = $1 AND tenant_id = $2
 `
@@ -1715,6 +1814,8 @@ WHERE c.tenant_id = $1 AND c.archived_at IS NULL AND b.archived_at IS NULL
                   SELECT 1 FROM user_group_members ugm
                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = $3))))
       OR EXISTS (SELECT 1 FROM cards c2 WHERE c2.board_id = b.id AND c2.assignee_id = $3)
+      OR EXISTS (SELECT 1 FROM card_assignees ca JOIN cards c3 ON c3.id = ca.card_id
+                 WHERE c3.board_id = b.id AND ca.user_id = $3)
   )
 ORDER BY (upper(b.prefix || '-' || c.number) = upper($2::text)) DESC, c.created_at DESC
 LIMIT 20

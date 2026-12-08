@@ -148,15 +148,26 @@ func (s *Server) buildPresentationPDF(ctx context.Context, tenant uuid.UUID, nam
 // tenant (a chat call's room also needs channel membership), mu was not removed from it, and mu is
 // a host or the meeting allows screen sharing.
 func (s *Server) mayPresentIn(ctx context.Context, mu db.MailUser, room string) bool {
-	room = strings.TrimSpace(room)
-	m, err := s.q.GetMeetingByRoom(ctx, room)
-	if err != nil || m.TenantID != mu.TenantID || m.Status == "canceled" {
-		return false
-	}
-	if !s.chatRoomMember(ctx, mu, room) || s.removedFromMeeting(ctx, m, mu.ID.String()) {
+	m, ok := s.roomAccess(ctx, mu, room)
+	if !ok || m.Status == "canceled" {
 		return false
 	}
 	return m.AllowShare || s.isHostOf(ctx, m, mu.ID)
+}
+
+// roomAccess returns the room's meeting when the member may be in it: same tenant, a member of
+// the channel for a chat call, and not removed by a host. Reading or steering a room's
+// presentation needs this as much as starting one does.
+func (s *Server) roomAccess(ctx context.Context, mu db.MailUser, room string) (db.Meeting, bool) {
+	room = strings.TrimSpace(room)
+	m, err := s.q.GetMeetingByRoom(ctx, room)
+	if err != nil || m.TenantID != mu.TenantID {
+		return db.Meeting{}, false
+	}
+	if !s.chatRoomMember(ctx, mu, room) || s.removedFromMeeting(ctx, m, mu.ID.String()) {
+		return db.Meeting{}, false
+	}
+	return m, true
 }
 
 // finishStart deactivates the room's previous presentations and creates the new (active) one, returning the JSON.
@@ -271,6 +282,10 @@ func (s *Server) handleGetPresentation(w http.ResponseWriter, r *http.Request) {
 	}
 	mu := mailUserFrom(r.Context())
 	room := r.URL.Query().Get("room")
+	if _, ok := s.roomAccess(r.Context(), mu, room); !ok {
+		writeErr(w, http.StatusForbidden, "meet.forbidden")
+		return
+	}
 	pres, err := s.q.GetActivePresentation(r.Context(), db.GetActivePresentationParams{Room: room, TenantID: mu.TenantID})
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"active": false})
@@ -295,8 +310,8 @@ func (s *Server) handleSetPresentationSlide(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusNotFound, "meet.presentation_not_found")
 		return
 	}
-	// Only the presenter controls the slides (not any tenant member) — audit.
-	if pres.CreatedBy != mu.ID {
+	// Only the presenter controls the slides, and only while they still have access to the room.
+	if _, ok := s.roomAccess(r.Context(), mu, pres.Room); !ok || pres.CreatedBy != mu.ID {
 		writeErr(w, http.StatusForbidden, "meet.not_presenter")
 		return
 	}
@@ -325,7 +340,7 @@ func (s *Server) handleStopPresentation(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "meet.presentation_not_found")
 		return
 	}
-	if pres.CreatedBy != mu.ID {
+	if _, ok := s.roomAccess(r.Context(), mu, pres.Room); !ok || pres.CreatedBy != mu.ID {
 		writeErr(w, http.StatusForbidden, "meet.not_presenter")
 		return
 	}

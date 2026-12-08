@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "必須 {{total}} 件中 {{ok}} 件公開済み",
     "dnsOptionalCount": "任意 {{n}} 件",
     "dnsShow": "{{n}} 件を表示",
-    "dnsHide": "非表示"
+    "dnsHide": "非表示",
+    "loadFailed": "ドメインを読み込めませんでした。",
+    "detailLoadFailed": "このドメインを読み込めませんでした。",
+    "dnsCheckFailed": "DNS の確認を完了できませんでした。"
   },
   "webmail": {
     "list": {
       "to": "宛先: {{who}}",
       "toMany": "宛先: {{who}} 他 +{{n}}",
-      "toNobody": "宛先: (宛先なし)"
+      "toNobody": "宛先: (宛先なし)",
+      "loadFailed": "メッセージを読み込めませんでした。",
+      "searchMinChars": "検索するには 2 文字以上入力してください。",
+      "resize": "メッセージ一覧のサイズを変更",
+      "folders": "フォルダー"
     },
     "searchPlaceholder": "メール、ユーザー、添付ファイルを検索",
     "searchResults": "検索結果",
@@ -319,7 +326,18 @@
         "overQuota": "メールボックスの空き容量がありません。容量を空けてからもう一度お試しください。",
         "forbiddenFrom": "選択した送信元アドレスではこのメッセージを送信できません。",
         "notFound": "下書きがサーバー上に存在しません。メッセージをもう一度保存してください。"
-      }
+      },
+      "fmt": {
+        "bold": "太字",
+        "italic": "斜体",
+        "underline": "下線",
+        "bulletList": "箇条書き",
+        "numberedList": "番号付きリスト",
+        "quote": "引用",
+        "clear": "書式をクリア"
+      },
+      "linkInvalid": "Web アドレス (https://) またはメールアドレスを入力してください。",
+      "templatesError": "テンプレートを読み込めませんでした。"
     },
     "reader": {
       "none": "メッセージを選択して表示します。",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "画像をブロックしました ({{n}})。このメッセージは迷惑メールに分類されています。",
       "showImages": "画像を表示",
       "spamTitle": "このメッセージが迷惑メールに分類された理由",
-      "spamWhy": "迷惑メールと判定されたメッセージに類似しています。安全のため、リンクと画像はブロックされています。"
+      "spamWhy": "迷惑メールと判定されたメッセージに類似しています。安全のため、リンクと画像はブロックされています。",
+      "loadFailed": "スレッドを読み込めませんでした。",
+      "notFound": "このメッセージは利用できなくなりました。削除または移動された可能性があります。",
+      "replyOptions": "その他の返信オプション",
+      "bodyFrame": "メッセージの内容",
+      "attachmentFailed": "添付ファイルを読み込めませんでした。"
     },
     "apps": {
       "today": "今日",
@@ -512,7 +535,23 @@
       "deleteBoardConfirmEmpty": "ボード {{name}} を、列とアーカイブ済みのタスクとともに削除しますか。この操作は元に戻せません。",
       "deleteColumnConfirm_other": "列 {{name}} を、含まれる {{count}} 件のタスクとアーカイブ済みのタスクとともに削除しますか。この操作は元に戻せません。",
       "deleteColumnConfirmEmpty": "列 {{name}} を削除しますか。この列のアーカイブ済みのタスクも削除されます。この操作は元に戻せません。",
-      "deleteCardConfirm": "タスク {{key}} を、コメント、チェックリスト、履歴とともに削除しますか。この操作は元に戻せません。"
+      "deleteCardConfirm": "タスク {{key}} を、コメント、チェックリスト、履歴とともに削除しますか。この操作は元に戻せません。",
+      "boardsLoadFailed": "ボードを読み込めませんでした。",
+      "boardLoadFailed": "ボードを読み込めませんでした。",
+      "cardNotFound": "このタスクはボード上にありません。アーカイブ、削除、または別のボードへの移動が行われた可能性があります。",
+      "viewerHint": "閲覧のみのアクセス権です。このボードを変更するには編集者のアクセス権が必要です。",
+      "archivedTitle": "アーカイブ済み",
+      "archivedCards": "このボードのアーカイブ済みタスク",
+      "archivedBoards": "アーカイブ済みのボード",
+      "noArchivedCards": "このボードにアーカイブ済みのタスクはありません。",
+      "noArchivedBoards": "アーカイブ済みのボードはありません。",
+      "archivedLoadFailed": "アーカイブ済みの項目を読み込めませんでした。",
+      "restore": "復元",
+      "cardRestored": "タスクを復元しました",
+      "boardRestored": "ボードを復元しました",
+      "automationsLoadFailed": "自動化を読み込めませんでした。",
+      "checklistLoadFailed": "チェックリストを読み込めませんでした。",
+      "attachmentsLoadFailed": "添付ファイルを読み込めませんでした。"
     },
     "calendar": {
       "newEvent": "新しい予定",
@@ -528,7 +567,13 @@
       "emails": "要対応",
       "noEvents": "今日の予定はありません。",
       "noTasks": "未完了のタスクはありません。",
-      "noAI": "AI アシスタントを利用できません。"
+      "noAI": "AI アシスタントを利用できません。",
+      "loading": "読み込み中…",
+      "loadError": "この情報を読み込めませんでした。",
+      "sourcesError": "今日の情報の一部を読み込めなかったため、要約は生成されませんでした。",
+      "aiError": "要約を生成できませんでした。",
+      "allDay": "終日",
+      "noEmails": "受信トレイにメッセージはありません。"
     },
     "files": {
       "title": "ファイル",
@@ -555,7 +600,8 @@
       "retrying": "送信に失敗しました。再試行が予定されています。",
       "openDraft": "下書きを開く",
       "dismiss": "削除",
-      "canceledForEdit": "このメッセージは編集のために開かれたため、予約送信は取り消されました。"
+      "canceledForEdit": "このメッセージは編集のために開かれたため、予約送信は取り消されました。",
+      "loadFailed": "送信予定のメッセージを読み込めませんでした。"
     },
     "templates": {
       "title": "返信テンプレート",
@@ -627,7 +673,8 @@
     "pwHintCommon": "パスワードで非常によく使われる単語が含まれています。",
     "pwHintRepeat": "繰り返しは避けてください (「abcabcabc」は「abc」とほとんど変わりません)。",
     "pwHintSequence": "キーボードやアルファベットの連続した並びは避けてください。",
-    "pwHintWeak": "単語をもう 1 つ追加するか、大文字、数字、記号を組み合わせてください。"
+    "pwHintWeak": "単語をもう 1 つ追加するか、大文字、数字、記号を組み合わせてください。",
+    "openSearch": "検索"
   },
   "settings": {
     "title": "設定",
@@ -765,7 +812,8 @@
   "errors": {
     "generic": "エラーが発生しました",
     "unauthorized": "認証情報が無効です",
-    "http": "通信エラー (HTTP {{status}})"
+    "http": "通信エラー (HTTP {{status}})",
+    "network": "ネットワークエラーです。接続を確認して、もう一度お試しください。"
   },
   "server": {
     "chat.cannot_delete_general": "既定のチャンネルは削除できません。",
@@ -837,6 +885,32 @@
         "archived": "{{channel}} はアーカイブされています。",
         "not_member": "作成者は {{channel}} のメンバーではなくなりました。",
         "failed": "{{channel}} への送信に失敗しました。"
+      },
+      "booking_new": {
+        "t": "新しい予約: {{name}}",
+        "b": "{{name}} ({{email}}) さんが {{when}} の会議を予約しました"
+      },
+      "meet_knock": {
+        "t": "{{name}} さんが参加を希望しています",
+        "b": "{{name}} さんが {{title}} への参加の承認を待っています"
+      },
+      "event_reminder": {
+        "t": "リマインダー: {{title}}",
+        "b": "開始: {{when}}"
+      },
+      "event_updated": {
+        "t": "予定が変更されました: {{title}}",
+        "b": "{{actor}} さんが時刻を変更しました · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "予定がキャンセルされました: {{title}}",
+        "b": "{{actor}} さんが {{when}} に予定されていた予定をキャンセルしました"
+      },
+      "task_due_soon": {
+        "t": "期限間近: {{card}}"
+      },
+      "task_overdue": {
+        "t": "期限超過: {{card}}"
       }
     },
     "rsvp": {
@@ -1255,8 +1329,6 @@
     "profile.failed": "プロフィールを保存できませんでした",
     "security.invalid_method": "MFA の方式が無効です",
     "mfa.org_required": "組織で 2 段階認証が必須になっているため、無効にできません",
-    "notif.booking_new.t": "新しい予約: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) さんが {{when}} の会議を予約しました",
     "booking.not_found": "予約ページが見つかりません",
     "booking.slot_taken": "この時間枠は既に予約されています",
     "booking.save_failed": "設定を保存できませんでした",
@@ -1264,14 +1336,10 @@
     "timeoff.invalid_date": "日付が無効です",
     "timeoff.create_failed": "休暇を登録できませんでした",
     "timeoff.invalid_body": "リクエストが無効です",
-    "notif.event_cancelled.t": "予定がキャンセルされました: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} さんが {{when}} の予定をキャンセルしました",
     "billing.no_subscription": "有効なサブスクリプションがありません",
     "billing.cancel_failed": "キャンセルできませんでした",
     "billing.resume_failed": "再開できませんでした",
     "billing.portal_failed": "請求ポータルを開けませんでした",
-    "notif.meet_knock.t": "{{name}} さんが参加を希望しています",
-    "notif.meet_knock.b": "{{name}} さんが {{title}} への参加の承認を待っています",
     "chat.cannot_archive_general": "既定のチャンネルはアーカイブできません。",
     "chat.channel_archived": "このチャンネルはアーカイブされているため、閲覧のみ可能です。",
     "rbac.cannot_grant": "保有していない権限を付与または取り消すことはできません。",
@@ -1348,7 +1416,11 @@
     "meet.removed": "主催者がこのアカウントを会議から削除しました。会議の終了後に再度参加できます。",
     "meet.cannot_kick_owner": "会議の所有者を会議から削除することはできません。",
     "meet.recording_active": "この会議ではすでに録画が進行中です。",
-    "notes.conflict": "メモは別のユーザーによって変更されました。"
+    "notes.conflict": "メモは別のユーザーによって変更されました。",
+    "events.end_before_start": "予定の終了は開始より後である必要があります。",
+    "contacts.import_error": "連絡先をインポートできませんでした。しばらくしてからもう一度お試しください。",
+    "storage.file_in_use": "このファイルはチャット、Wiki、またはタスクで使用中のため、完全に削除できません。先にそれらの場所から削除してください。",
+    "meet.invalid_time": "終了時刻は開始時刻より後である必要があります。"
   },
   "members": {
     "title": "メンバー",
@@ -1387,7 +1459,8 @@
     "phone": "電話番号",
     "sendCode": "コードを送信",
     "enabled": "有効",
-    "disabled": "2 要素認証を無効にしました"
+    "disabled": "2 要素認証を無効にしました",
+    "phonePh": "+81 90 1234 5678"
   },
   "billing": {
     "title": "プランと使用状況",
@@ -1509,7 +1582,10 @@
     "groups": "チーム",
     "apps": "アプリ",
     "appsHint": "組織のアプリを有効または無効にします。無効にしたアプリは全員のメニューから非表示になり、連携が切断され、AI アシスタントもそのアプリにアクセス (ツールとエージェント) できなくなります。",
-    "appsSaved": "アプリを更新しました"
+    "appsSaved": "アプリを更新しました",
+    "loadFailed": "管理コンソールを読み込めませんでした。",
+    "overviewLoadFailed": "一部の数値を読み込めませんでした。",
+    "appsLoadFailed": "アプリケーションの一覧を読み込めませんでした。"
   },
   "branding": {
     "subtitle": "組織の色とロゴをカスタマイズします。上部とログイン画面に表示されます。",
@@ -1544,7 +1620,8 @@
     "logoWhiteDark": "ダークモードで白いロゴを使用",
     "previewLight": "ライト",
     "previewDark": "ダーク",
-    "logoWhiteDarkHint": "暗い背景で見えにくくなる暗い色のロゴに適しています。ロゴは白いシルエットになります。"
+    "logoWhiteDarkHint": "暗い背景で見えにくくなる暗い色のロゴに適しています。ロゴは白いシルエットになります。",
+    "loadFailed": "保存された外観を読み込めませんでした。読み込みが完了するまで変更は利用できません。"
   },
   "pro": {
     "upsellTitle": "Pro エディションで利用可能",
@@ -1647,7 +1724,12 @@
     "notOwnerHint": "この連絡先のグループの 1 つが共有されているため表示されています。編集できるのはオーナーのみです。",
     "deleteConfirm": "{{name}} を削除しますか。この連絡先とそのすべてのメモが完全に削除されます。",
     "deleteGroupConfirm": "グループ {{name}} を削除しますか。グループ内の連絡先は保持され、グループとその共有設定が削除されます。",
-    "sharesLoadFailed": "このグループの現在の共有設定を読み込めませんでした。読み込みが完了するまで保存できません。"
+    "sharesLoadFailed": "このグループの現在の共有設定を読み込めませんでした。読み込みが完了するまで保存できません。",
+    "loadFailed": "連絡先を読み込めませんでした。",
+    "groupsLoadFailed": "連絡先グループを読み込めませんでした。",
+    "sharedMark": "共有",
+    "sharedBy": "{{name}} さんが共有",
+    "domainPh": "example.co.jp"
   },
   "files": {
     "title": "ファイル",
@@ -1807,7 +1889,8 @@
     "aiUnavailable": "この環境では AI を利用できません。",
     "ai_base_url": "URL",
     "ai_api_key": "キー",
-    "ai_model": "モデル"
+    "ai_model": "モデル",
+    "scriptFailed": "ドキュメントエディターを読み込めませんでした。"
   },
   "meet": {
     "prejoin": {
@@ -1993,12 +2076,25 @@
     "presNext": "次のスライド",
     "presBarHide": "バーを折りたたむ",
     "presBarShow": "バーを表示",
-    "permissions": "権限"
+    "permissions": "権限",
+    "windowTitle": "Beskos — 会議室",
+    "roomLockedTitle": "会議室はロックされています",
+    "guestRemoved": "主催者がこの参加者を会議から削除しました。",
+    "knockExpired": "参加リクエストは応答がないまま期限切れになりました。もう一度送信できます。",
+    "loadingList": "会議を読み込み中…",
+    "peopleLoading": "参加者を読み込み中…",
+    "peopleLoadFailed": "参加者の一覧を読み込めませんでした。",
+    "recDeleteConfirm": "録画は完全に削除されます。",
+    "cancelConfirm": "会議はすべての参加者に対してキャンセルされます。",
+    "cancelMeeting": "会議をキャンセル",
+    "endBeforeStart": "終了時刻は開始時刻より後である必要があります。"
   },
   "notif": {
     "title": "通知",
     "readAll": "すべて既読にする",
-    "empty": "通知はありません。"
+    "empty": "通知はありません。",
+    "loadError": "通知を読み込めませんでした。",
+    "actionError": "通知を更新できませんでした。"
   },
   "cal": {
     "view_month": "月",
@@ -2097,7 +2193,14 @@
     "editSeries": "シリーズを編集",
     "deleteSeries": "シリーズを削除",
     "seriesNote": "変更は、この繰り返し予定のすべての回に適用されます。",
-    "loadFailedNoSave": "予定の詳細を読み込めませんでした。ページを再読み込みするまで保存できません。"
+    "loadFailedNoSave": "予定の詳細を読み込めませんでした。ページを再読み込みするまで保存できません。",
+    "loadFailed": "カレンダーを読み込めませんでした。",
+    "prevPeriod": "前へ",
+    "nextPeriod": "次へ",
+    "showMore_other": "さらに {{count}} 件の予定を表示",
+    "endBeforeStart": "終了は開始より後である必要があります。",
+    "dateRequired": "予定の日付と時刻を入力してください。",
+    "deleteCategoryConfirm": "カテゴリ「{{name}}」を削除しますか。組織全体から削除されます。"
   },
   "chat": {
     "youSuffix": " (自分)",
@@ -2454,7 +2557,12 @@
     "multiHint": "ユーザーは複数のチームに所属できます。チームに参加すると、そのチャットチャンネルにも参加します。",
     "save": "保存",
     "saved": "チームを更新しました",
-    "noneYet": "チームはまだ作成されていません。"
+    "noneYet": "チームはまだ作成されていません。",
+    "loadFailed": "グループを読み込めませんでした。",
+    "membersLoadFailed": "このグループのメンバーを読み込めませんでした。",
+    "peopleLoadFailed": "ユーザーの一覧を読み込めませんでした。",
+    "deleteConfirm": "グループ {{name}} を削除しますか。チャットチャンネルとその履歴は保持されます。",
+    "removeMemberConfirm": "{{name}} をこのグループとそのチャンネルから削除しますか。"
   },
   "crm": {
     "transfer": "移管",
@@ -2527,7 +2635,12 @@
     "stOfTotal": "/ {{n}}",
     "searchContact": "連絡先を検索…",
     "linkContact": "関連付けられた連絡先",
-    "mergeConfirm": "{{dup}} を {{keep}} に統合しますか。{{dup}} は削除されます。メールアドレス、電話番号、タグ、グループ、メモ、タスクは {{keep}} に移動します。名前、役職、会社が両方にある場合は、{{keep}} の内容が保持されます。"
+    "mergeConfirm": "{{dup}} を {{keep}} に統合しますか。{{dup}} は削除されます。メールアドレス、電話番号、タグ、グループ、メモ、タスクは {{keep}} に移動します。名前、役職、会社が両方にある場合は、{{keep}} の内容が保持されます。",
+    "notesLoadFailed": "メモを読み込めませんでした。",
+    "tasksLoadFailed": "タスクを読み込めませんでした。",
+    "deleteNote": "メモを削除",
+    "deleteNoteConfirm": "このメモを削除しますか。完全に削除されます。",
+    "noteDeleted": "メモを削除しました"
   },
   "comments": {
     "title": "コメント",
@@ -2536,7 +2649,8 @@
     "send": "コメント",
     "reply": "返信",
     "replyingTo": "{{who}} さんに返信",
-    "hint": "⌘/Ctrl + Enter キーで送信します。メンションされたユーザーにはメールが送信されます。"
+    "hint": "⌘/Ctrl + Enter キーで送信します。メンションされたユーザーにはメールが送信されます。",
+    "loadFailed": "コメントを読み込めませんでした。"
   },
   "vacation": {
     "title": "不在時の自動応答",
@@ -2610,7 +2724,11 @@
     "replyHint": "自動返信は相手ごとに 1 日 1 回送信されます。これにより、自動応答同士が無限にやり取りすることを防ぎます。",
     "folderGone": "このルールのフォルダーは既に存在しません。このままではサーバーが新しいフォルダーを自動的に作成するため、別のフォルダーを選択してください。",
     "on": "オン",
-    "off": "オフ"
+    "off": "オフ",
+    "loadFailed": "ルールを読み込めませんでした。",
+    "saveFailed": "ルールを保存できませんでした。変更は適用されていません。",
+    "deleteConfirm": "ルール「{{name}}」を削除しますか。",
+    "forwardPh": "name@example.co.jp"
   },
   "announce": {
     "title": "組織のお知らせ",
@@ -2794,7 +2912,8 @@
       "trabalho": "仕事"
     },
     "auditTitle": "アシスタントの操作履歴",
-    "auditHint": "実行された各操作と、その対象です。"
+    "auditHint": "実行された各操作と、その対象です。",
+    "loadFailed": "メモリを読み込めませんでした。"
   },
   "public": {
     "guest": "ゲスト",
@@ -2981,7 +3100,10 @@
       "question": "このページには未保存の変更があります。ページを離れると変更は破棄されます。",
       "discard": "変更を破棄"
     },
-    "commentDeleteConfirm": "このコメントは完全に削除されます。"
+    "commentDeleteConfirm": "このコメントは完全に削除されます。",
+    "loading": "読み込み中…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "{{name}} のアクセス権を削除しますか。"
   },
   "drivePicker": {
     "title": "ドライブから選択",
@@ -3009,7 +3131,10 @@
     "methodDesc": "ポリシーの要件を満たす 2 要素認証の方式です。",
     "methodShort_any": "TOTP または SMS",
     "methodShort_totp": "TOTP のみ",
-    "methodShort_sms": "SMS のみ"
+    "methodShort_sms": "SMS のみ",
+    "loadFailed": "セキュリティポリシーを読み込めませんでした。変更は利用できません。",
+    "confirmOn": "このポリシーを保存すると、このセッションを除く組織内のすべてのアクティブなセッションが終了します。",
+    "confirmOnAction": "保存してセッションを終了"
   },
   "mfaGate": {
     "title": "組織で 2 段階認証が必須になっています",
@@ -3157,7 +3282,10 @@
     "deliversTo": "配信先: {{who}}",
     "remove": "エイリアスを削除",
     "created": "エイリアスを作成しました。",
-    "removed": "エイリアスを削除しました。"
+    "removed": "エイリアスを削除しました。",
+    "loadFailed": "エイリアスを読み込めませんでした。",
+    "peopleLoadFailed": "ユーザーの一覧を読み込めませんでした。新しいエイリアスは作成できません。",
+    "removeConfirm": "エイリアス {{address}} を削除しますか。このアドレス宛てのメールは配信されなくなります。"
   },
   "subscribe": {
     "title": "Beskos のお申し込み",
@@ -3313,7 +3441,8 @@
     "loadLatest": "最新版を読み込む",
     "keepMine": "この版を保持",
     "richInPanel": "このメモには、会議パネルでは編集できない書式が含まれています。「メモ」で編集できます。",
-    "openInNotes": "「メモ」で開く"
+    "openInNotes": "「メモ」で開く",
+    "draftConflict": "このデバイスには、以前のアクセス時に保存されなかったこのメモの変更が残っており、その後メモが変更されています。"
   },
   "accountBanner": {
     "domainUnpublished": "ドメイン {{domain}} はまだ DNS に公開されていません。公開されるまで、メールは受信されず、送信もブロックされます。",
@@ -3329,7 +3458,9 @@
     "new": "新規",
     "empty": "ドキュメントはまだありません。作成したドキュメントはここと、保存先のドライブに表示されます。",
     "noMatch": "その名前のドキュメントはありません。",
-    "sharedWithMe": "共有アイテム"
+    "sharedWithMe": "共有アイテム",
+    "loadFailed": "ドキュメントを読み込めませんでした。",
+    "openLocation": "ドライブで表示"
   },
   "migration": {
     "title": "メールのインポート",
@@ -3438,6 +3569,17 @@
     "emptyTrashConfirm_other": "ゴミ箱内の {{count}} 件のファイルを完全に削除しますか。この操作は元に戻せません。",
     "linkExpiryCurrent": "現在: {{date}} まで",
     "linkRemovePassword": "パスワードを削除",
-    "linkPasswordWillClear": "変更を適用するとパスワードが削除されます"
+    "linkPasswordWillClear": "変更を適用するとパスワードが削除されます",
+    "storageUsedUnlimited": "{{used}} 使用中 · 容量無制限",
+    "trashKept_other": "{{count}} 件のファイルはチャット、Wiki、またはタスクで使用中のため、ゴミ箱に残っています。",
+    "loadFailed": "ファイルを読み込めませんでした。",
+    "searchFailed": "検索を完了できませんでした。",
+    "sharedLoadFailed": "共有されたファイルを読み込めませんでした。",
+    "trashLoadFailed": "ゴミ箱を読み込めませんでした。",
+    "versionsLoadFailed": "バージョン履歴を読み込めませんでした。",
+    "sharesLoadFailed": "アクセス権を持つユーザーの一覧を読み込めませんでした。",
+    "shareExternalConfirm": "{{email}} は組織外のアドレスです。このファイルの公開リンクが作成され、このアドレスにメールで送信されます。リンクを知っている人は誰でもファイルを開くことができます。",
+    "shareExternalAction": "リンクで共有",
+    "externalRemovedLinkActive": "アクセス権を削除しました。メールで送信された公開リンクは、一般的なアクセスが「制限付き」に設定されるまで有効です。"
   }
 }

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -116,43 +117,6 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// expandRecurrence generates the occurrences of a recurring master that fall within [from, to].
-// Each occurrence is a copy with starts_at/ends_at shifted (same id as the master — editing or
-// deleting affects the whole series).
-func expandRecurrence(m db.Event, from, to time.Time) []db.Event {
-	dur := m.EndsAt.Sub(m.StartsAt)
-	limit := to
-	if m.RecurUntil.Valid && m.RecurUntil.Time.Before(limit) {
-		limit = m.RecurUntil.Time
-	}
-	next := func(t time.Time) time.Time {
-		switch m.Recur {
-		case "daily":
-			return t.AddDate(0, 0, 1)
-		case "weekly":
-			return t.AddDate(0, 0, 7)
-		case "monthly":
-			return t.AddDate(0, 1, 0)
-		case "yearly":
-			return t.AddDate(1, 0, 0)
-		}
-		return t.AddDate(100, 0, 0) // unknown: closes quickly
-	}
-	out := []db.Event{}
-	occ := m.StartsAt
-	for i := 0; i < 1000 && !occ.After(limit); i++ { // safety cap against an infinite loop
-		end := occ.Add(dur)
-		if end.After(from) { // overlaps the requested range
-			e := m
-			e.StartsAt = occ
-			e.EndsAt = end
-			out = append(out, e)
-		}
-		occ = next(occ)
-	}
-	return out
-}
-
 type createEventReq struct {
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
@@ -222,10 +186,12 @@ func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	starts, err1 := time.Parse(time.RFC3339, req.StartsAt)
-	ends, err2 := time.Parse(time.RFC3339, req.EndsAt)
-	if err1 != nil || err2 != nil || req.Title == "" {
-		writeErr(w, http.StatusBadRequest, "events.invalid")
+	starts, ends, code := eventTimes(req.StartsAt, req.EndsAt)
+	if code == "" && req.Title == "" {
+		code = "events.invalid"
+	}
+	if code != "" {
+		writeErr(w, http.StatusBadRequest, code)
 		return
 	}
 	if req.Color == "" {
@@ -233,13 +199,8 @@ func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	// Conflict warning: if there's already an event overlapping the time slot and the user hasn't
 	// confirmed (force), returns 409 with the conflicts for the frontend to ask about (modal).
-	if !req.Force {
-		if conflicts, err := s.q.EventsOverlapping(r.Context(), db.EventsOverlappingParams{
-			OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}, EndsAt: starts, StartsAt: ends,
-		}); err == nil && len(conflicts) > 0 {
-			writeJSON(w, http.StatusConflict, map[string]any{"error_code": "events.conflict", "conflicts": conflicts})
-			return
-		}
+	if !req.Force && s.writeConflicts(w, r.Context(), mu, starts, ends, uuid.Nil, req.AllDay) {
+		return
 	}
 	if req.Tags == nil {
 		req.Tags = []string{}
@@ -318,28 +279,25 @@ func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	starts, err1 := time.Parse(time.RFC3339, req.StartsAt)
-	ends, err2 := time.Parse(time.RFC3339, req.EndsAt)
-	if err1 != nil || err2 != nil || req.Title == "" {
-		writeErr(w, http.StatusBadRequest, "events.invalid")
+	starts, ends, code := eventTimes(req.StartsAt, req.EndsAt)
+	if code == "" && req.Title == "" {
+		code = "events.invalid"
+	}
+	if code != "" {
+		writeErr(w, http.StatusBadRequest, code)
 		return
 	}
 	if req.Tags == nil {
 		req.Tags = []string{}
 	}
-	// Conflict warning ALSO on edit (previously only on create): same semantics as create, but
-	// ignoring the event itself. Without force and if there's a clash → 409 with the conflicts.
-	if !req.Force {
-		if conflicts, cerr := s.q.EventsOverlappingExcept(r.Context(), db.EventsOverlappingExceptParams{
-			OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}, EndsAt: starts, StartsAt: ends, ID: id,
-		}); cerr == nil && len(conflicts) > 0 {
-			writeJSON(w, http.StatusConflict, map[string]any{"error_code": "events.conflict", "conflicts": conflicts})
-			return
-		}
-	}
 	cur, err := s.q.GetEventInTenant(r.Context(), db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID})
 	if err != nil || !ownsEvent(cur, mu.ID) {
 		writeErr(w, http.StatusNotFound, "events.not_found")
+		return
+	}
+	// Conflict warning on edit too, ignoring the event itself. Without force and if there's a
+	// clash → 409 with the conflicts.
+	if !req.Force && s.writeConflicts(w, r.Context(), mu, starts, ends, id, req.AllDay) {
 		return
 	}
 	calID := cur.CalendarID
@@ -361,8 +319,14 @@ func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "events.not_found")
 		return
 	}
-	s.syncInvites(r.Context(), event, mu, req.InviteeIDs)
-	s.syncExternals(r.Context(), event, mu, req.ExternalEmails)
+	addedInvites := s.syncInvites(r.Context(), event, mu, req.InviteeIDs)
+	addedExternals := s.syncExternals(r.Context(), event, mu, req.ExternalEmails)
+	if timesChanged(cur, event) {
+		s.syncEventMeeting(r.Context(), event)
+		s.notifyEventRescheduled(r.Context(), event, mu, addedInvites, addedExternals)
+	} else if cur.Title != event.Title {
+		s.syncEventMeeting(r.Context(), event)
+	}
 	writeJSON(w, http.StatusOK, event)
 }
 
@@ -373,10 +337,19 @@ func (s *Server) handleDeleteEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "events.invalid_id")
 		return
 	}
+	ev, err := s.q.GetEventInTenant(r.Context(), db.GetEventInTenantParams{ID: id, TenantID: mu.TenantID})
+	if err != nil || !ownsEvent(ev, mu.ID) {
+		writeErr(w, http.StatusNotFound, "events.not_found")
+		return
+	}
 	if err := s.q.DeleteEvent(r.Context(), db.DeleteEventParams{ID: id, TenantID: mu.TenantID, OwnerUserID: pgtype.UUID{Bytes: mu.ID, Valid: true}}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "events.delete_failed")
 		return
 	}
+	if err := s.q.CancelEventMeetings(r.Context(), db.CancelEventMeetingsParams{EventID: pgUUID(id), TenantID: mu.TenantID}); err != nil {
+		log.Printf("events: canceling the meeting of %s: %v", id, err)
+	}
+	s.notifyEventCancelled(r.Context(), ev, mu)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -444,6 +417,9 @@ func (s *Server) handleRestoreEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "events.not_found")
 		return
 	}
+	if err := s.q.ReopenEventMeetings(r.Context(), db.ReopenEventMeetingsParams{EventID: pgUUID(id), TenantID: mu.TenantID}); err != nil {
+		log.Printf("events: reopening the meeting of %s: %v", id, err)
+	}
 	writeJSON(w, http.StatusOK, ev)
 }
 
@@ -476,6 +452,7 @@ func (s *Server) handleDuplicateEvent(w http.ResponseWriter, r *http.Request) {
 		Title: title, Description: src.Description, Location: src.Location, Color: src.Color,
 		StartsAt: src.StartsAt, EndsAt: src.EndsAt, SourceEmailID: "", Tags: src.Tags,
 		RemindMinutes: src.RemindMinutes, AllDay: src.AllDay, Recur: src.Recur, RecurUntil: src.RecurUntil,
+		CalendarID: src.CalendarID,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "events.create_failed")

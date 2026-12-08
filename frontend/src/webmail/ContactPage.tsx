@@ -14,10 +14,12 @@ import "./contacts.css";
 import { toast } from "./toast";
 import { initials, hueFor, shortTime, faviconOf } from "./util";
 import { useWebmail } from "./auth";
-import { IcArrowLeft, IcPencil, IcGlobe, IcPlus, IcMail, IcChevron } from "../panel/icons";
+import { IcArrowLeft, IcPencil, IcGlobe, IcPlus, IcMail, IcChevron, IcPhone, IcTrash } from "../panel/icons";
 import type { EmailSummary, EmailAddress } from "../jmap/types";
 
-type Tab = "pessoas" | "notas" | "tarefas" | "emails";
+type Tab = "people" | "notes" | "tasks" | "emails";
+// Tab labels keep their existing translation keys.
+const TAB_LABEL: Record<Tab, string> = { people: "crm.tab_pessoas", notes: "crm.tab_notas", tasks: "crm.tab_tarefas", emails: "crm.tab_emails" };
 
 // Contact profile: dashboard + tabs. A company shows its people; a person does not have that tab.
 // Edit only shows up for the owner — and the API refuses everyone else anyway.
@@ -37,8 +39,23 @@ export function ContactPage({ id, onBack, onOpenContact }: {
   const tasks = useQuery({ queryKey: ["contact-tasks", id], queryFn: () => contactsApi.tasks(id), retry: false, enabled: kanbanOn });
   const actions = useContactActions(q.data?.contact ?? {});
 
-  if (q.isLoading) return <div className="crm-page"><div className="loading">…</div></div>;
-  if (q.isError || !q.data) return <div className="crm-page"><div className="empty">{(q.error as Error)?.message}</div></div>;
+  // While loading or after a failure the back button stays, so the page never turns into a bare
+  // placeholder.
+  if (q.isLoading || q.isError || !q.data) {
+    return (
+      <div className="crm-page">
+        <header className="crm-head">
+          <button className="ib" onClick={onBack} title={t("crm.back")}><IcArrowLeft size={16} /></button>
+        </header>
+        {q.isLoading ? <div className="loading"><Spinner size={16} /></div> : (
+          <div className="empty err" role="alert">
+            <p>{(q.error as Error)?.message}</p>
+            <button className="chipbtn" onClick={() => void q.refetch()}>{t("common.retry")}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
   // The record's group memberships come beside the contact; merged in so that editing (and the
   // people added from a company) keeps them instead of saving an empty list.
   const c: Contact = { ...q.data.contact, group_ids: q.data.group_ids ?? [] };
@@ -48,9 +65,9 @@ export function ContactPage({ id, onBack, onOpenContact }: {
   const last = notes.data?.[0];
   // The emails tab only makes sense when there is an address to cross-reference with the mailbox (from:/to:).
   const tabs: Tab[] = [
-    ...(isCompany ? (["pessoas"] as Tab[]) : []),
-    "notas",
-    ...(kanbanOn ? (["tarefas"] as Tab[]) : []),
+    ...(isCompany ? (["people"] as Tab[]) : []),
+    "notes",
+    ...(kanbanOn ? (["tasks"] as Tab[]) : []),
     ...(c.email ? (["emails"] as Tab[]) : []),
   ];
   // Opens on the first tab of its type: a company starts on people, a person starts on notes.
@@ -66,6 +83,7 @@ export function ContactPage({ id, onBack, onOpenContact }: {
           <span>
             {isCompany ? c.domain : [c.title, c.company_name ?? c.company].filter(Boolean).join(" · ")}
           </span>
+          <ContactFacts c={c} />
         </div>
         <div className="grow" />
         {is_owner && !isCompany && <button className="chipbtn" onClick={() => setMerging(true)}>{t("crm.merge")}</button>}
@@ -96,14 +114,14 @@ export function ContactPage({ id, onBack, onOpenContact }: {
 
       <nav className="crm-tabs">
         {tabs.map((x) => (
-          <button key={x} className={active === x ? "on" : ""} onClick={() => setTab(x)}>{t(`crm.tab_${x}`)}</button>
+          <button key={x} className={active === x ? "on" : ""} onClick={() => setTab(x)}>{t(TAB_LABEL[x])}</button>
         ))}
       </nav>
 
       <div className="crm-body">
-        {active === "pessoas" && isCompany && <People company={c} people={people} onOpen={onOpenContact} />}
-        {active === "notas" && <Notes id={id} locale={i18n.language} contact={c} />}
-        {active === "tarefas" && <Tasks id={id} contactName={c.name} />}
+        {active === "people" && isCompany && <People company={c} people={people} onOpen={onOpenContact} />}
+        {active === "notes" && <Notes id={id} locale={i18n.language} contact={c} />}
+        {active === "tasks" && <Tasks id={id} contactName={c.name} />}
         {active === "emails" && <EmailHistory email={c.email} locale={i18n.language} />}
       </div>
 
@@ -111,6 +129,30 @@ export function ContactPage({ id, onBack, onOpenContact }: {
       {merging && <MergeModal keep={c} onClose={() => setMerging(false)} onMerged={() => { setMerging(false); void q.refetch(); }} />}
       {transferring && <TransferModal contact={c} onClose={() => setTransferring(false)} onDone={onBack} />}
     </div>
+  );
+}
+
+// The contact's primary e-mail and phones, its tags and its groups, readable without opening Edit.
+function ContactFacts({ c }: { c: Contact }) {
+  const { t } = useTranslation();
+  const groups = useQuery({ queryKey: ["contact-groups"], queryFn: () => contactsApi.groups(), retry: false });
+  const mine = (groups.data ?? []).filter((g) => c.group_ids.includes(g.id));
+  const phones = [{ v: c.phone, label: t("contacts.phone") }, { v: c.mobile, label: t("crm.mobile") }].filter((p) => p.v);
+  return (
+    <>
+      {(c.email || phones.length > 0) && (
+        <div className="cd-facts">
+          {c.email && <a href={`mailto:${c.email}`}><IcMail size={13} /> {c.email}</a>}
+          {phones.map((p) => <a key={p.label} href={`tel:${p.v}`} title={p.label}><IcPhone size={13} /> {p.v}</a>)}
+        </div>
+      )}
+      {(c.tags.length > 0 || mine.length > 0) && (
+        <div className="cd-chips">
+          {c.tags.map((tg) => <span className="tag-pill" key={tg}>{tg}</span>)}
+          {mine.map((g) => <span className="grp-chip" key={g.id}><i style={{ background: g.color }} />{g.name}</span>)}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -299,9 +341,15 @@ function Notes({ id, locale, contact }: { id: string; locale: string; contact: C
     mutationFn: () => contactsApi.editNote(id, editId!, editBody),
     onSuccess: () => { setEditId(null); refreshNotes(); }, onError: (e) => toast((e as Error).message),
   });
+  const [delId, setDelId] = useState<string | null>(null);
+  const delNote = useMutation({
+    mutationFn: (noteId: string) => contactsApi.removeNote(noteId),
+    onSuccess: () => { setDelId(null); refreshNotes(); toast(t("crm.noteDeleted")); },
+    onError: (e) => toast((e as Error).message),
+  });
   const empty = (h: string) => !h.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim();
   return (
-    <div className="cd-notas">
+    <div>
       <div className="cd-newnote">
         <MdEditor value={body} onChange={setBody} placeholder={t("crm.notePh")} />
         <button className="chipbtn" disabled={empty(body) || add.isPending} onClick={() => add.mutate()}>
@@ -310,14 +358,22 @@ function Notes({ id, locale, contact }: { id: string; locale: string; contact: C
       </div>
       {contact.notes && <p className="cd-notes">{contact.notes}</p>}
       {notes.isLoading ? <div className="loading">…</div>
+        : notes.isError ? <p className="cd-empty err" role="alert">{t("crm.notesLoadFailed")}</p>
         : (notes.data ?? []).length === 0 ? <p className="cd-empty">{t("crm.noNotes")}</p>
         : (notes.data ?? []).map((n) => (
           <div className="cd-note" key={n.id}>
             <div className="cd-note-h"><b>{n.author_name || n.author_email}</b><span>{shortTime(n.created_at, locale)}</span>
               {n.author_email.toLowerCase() === myEmail && editId !== n.id && (
-                <button className="ib sm" title={t("chat.edit")} onClick={() => { setEditId(n.id); setEditBody(n.body); }}><IcPencil size={12} /></button>
+                <>
+                  <button className="ib sm" title={t("chat.edit")} onClick={() => { setEditId(n.id); setEditBody(n.body); }}><IcPencil size={12} /></button>
+                  <button className="ib sm" title={t("crm.deleteNote")} onClick={() => setDelId(n.id)}><IcTrash size={12} /></button>
+                </>
               )}
             </div>
+            {delId === n.id && (
+              <InlineConfirm question={t("crm.deleteNoteConfirm")} actionLabel={t("contacts.delete")}
+                busy={delNote.isPending} onConfirm={() => delNote.mutate(n.id)} onCancel={() => setDelId(null)} />
+            )}
             {editId === n.id ? (
               <div className="cd-note-edit">
                 <MdEditor value={editBody} onChange={setEditBody} placeholder={t("crm.notePh")} />
@@ -359,12 +415,13 @@ function Tasks({ id, contactName }: { id: string; contactName: string }) {
   const all = q.data ?? [];
   const list = all.slice((page - 1) * CRM_PER, page * CRM_PER);
   return (
-    <div className="cd-tasks">
+    <div>
       {/* Action at the top, right-aligned (the requested pattern). */}
       <div className="cd-tab-head">
         <button className="chipbtn" onClick={() => setCreating(true)}><IcPlus size={14} /> {t("crm.newTask")}</button>
       </div>
       {q.isLoading ? <div className="loading">…</div>
+        : q.isError ? <p className="cd-empty err" role="alert">{t("crm.tasksLoadFailed")}</p>
         : all.length === 0 ? <p className="cd-empty">{t("crm.noTasks")}</p>
         : list.map((k) => (
           <div className="cd-task cd-clickable" key={k.id} onClick={() => nav(`/mail/kanban/${k.board_id}/${k.id}`)} title={t("crm.openTask")}>

@@ -84,62 +84,19 @@ type videoGrant struct {
 	CanPublishSources []string `json:"canPublishSources,omitempty"`
 }
 
-// roomPolicy is what the organizer grants to participants (Meet-style controls).
-type roomPolicy struct{ Mic, Cam, Share, Chat bool }
-
-func fullPolicy() roomPolicy { return roomPolicy{true, true, true, true} }
-
-// meetingPolicy is the room's policy (what applies to participants and guests; the owner gets
-// fullPolicy).
-func meetingPolicy(m db.Meeting) roomPolicy {
-	return roomPolicy{Mic: m.AllowMic, Cam: m.AllowCam, Share: m.AllowShare, Chat: m.AllowChat}
-}
-
-// sources translates the policy into the token's publishable sources (lowercase names, grant format).
-func (p roomPolicy) sources() []string {
-	s := []string{}
-	if p.Mic {
-		s = append(s, "microphone")
-	}
-	if p.Cam {
-		s = append(s, "camera")
-	}
-	if p.Share {
-		s = append(s, "screen_share", "screen_share_audio")
-	}
-	return s
-}
-
-// grant builds the videoGrant from the policy. WARNING: in LiveKit, an empty/absent
-// canPublishSources means "all sources"; so if nothing is allowed, we deny canPublish entirely.
-func (p roomPolicy) grant(room string) videoGrant {
-	// CanPublishData is always true: the data channel is app-controlled (chat "typing" + presentation —
-	// slides/pen/laser). Without this, a non-organizer presenter couldn't broadcast the
-	// presentation to the others. The annotation permission is applied client-side by the presenter.
-	g := videoGrant{Room: room, RoomJoin: true, CanSubscribe: true, CanPublishData: true}
-	srcs := p.sources()
-	switch {
-	case len(srcs) == 0:
-		g.CanPublish = false
-	case p.Mic && p.Cam && p.Share:
-		g.CanPublish = true // everything allowed: omit the list
-	default:
-		g.CanPublish = true
-		g.CanPublishSources = srcs
-	}
-	return g
-}
-
-// token signs a LiveKit access token for (identity, room), with the policy's grants.
+// token signs a LiveKit access token for (identity, room), with the policy's grants. The
+// participant metadata carries the policy flags the client applies itself (chat); only the server
+// sets it, since tokens never grant canUpdateOwnMetadata.
 func (m *meet) token(identity, name, room string, ttl time.Duration, p roomPolicy) (string, error) {
 	now := time.Now()
 	claims := map[string]any{
-		"iss":   m.apiKey,
-		"sub":   identity,
-		"name":  name,
-		"nbf":   now.Unix(),
-		"exp":   now.Add(ttl).Unix(),
-		"video": p.grant(room),
+		"iss":      m.apiKey,
+		"sub":      identity,
+		"name":     name,
+		"nbf":      now.Unix(),
+		"exp":      now.Add(ttl).Unix(),
+		"video":    p.grant(room),
+		"metadata": p.metadata(),
 	}
 	enc := base64.RawURLEncoding
 	header := enc.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
@@ -190,21 +147,6 @@ func (m *meet) verifyWebhook(authz string, body []byte) bool {
 	return claims.Sha256 == base64.StdEncoding.EncodeToString(sum[:])
 }
 
-// protoSources translates the policy into the protobuf TrackSource enum (used in UpdateParticipant).
-func (p roomPolicy) protoSources() []string {
-	s := []string{}
-	if p.Mic {
-		s = append(s, "MICROPHONE")
-	}
-	if p.Cam {
-		s = append(s, "CAMERA")
-	}
-	if p.Share {
-		s = append(s, "SCREEN_SHARE", "SCREEN_SHARE_AUDIO")
-	}
-	return s
-}
-
 // roomAPI calls LiveKit's RoomService API with a room admin token.
 func (m *meet) roomAPI(ctx context.Context, method string, req any, room string) ([]byte, error) {
 	tok, err := m.signVideo("admin", map[string]any{"roomAdmin": true, "room": room}, 10*time.Minute)
@@ -228,44 +170,6 @@ func (m *meet) roomAPI(ctx context.Context, method string, req any, room string)
 		return nil, fmt.Errorf("roomservice %s: HTTP %d: %s", method, resp.StatusCode, out)
 	}
 	return out, nil
-}
-
-// applyPolicy applies the policy to those ALREADY connected (the token only applies to those who
-// join afterward). The organizer keeps the full grants.
-func (m *meet) applyPolicy(ctx context.Context, room, hostIdentity string, p roomPolicy) error {
-	out, err := m.roomAPI(ctx, "ListParticipants", map[string]any{"room": room}, room)
-	if err != nil {
-		return err
-	}
-	var lp struct {
-		Participants []struct {
-			Identity string `json:"identity"`
-		} `json:"participants"`
-	}
-	if err := json.Unmarshal(out, &lp); err != nil {
-		return err
-	}
-	// canPublishData is ALWAYS true (same as the token grant): the data channel is app-controlled
-	// (presentation/pen/laser/"typing"). Tying it to chat would break the presentation for anyone
-	// already connected when the host turned chat off. Chat on/off is applied client-side (allow_chat).
-	perm := map[string]any{"canSubscribe": true, "canPublishData": true}
-	if srcs := p.protoSources(); len(srcs) == 0 {
-		perm["canPublish"] = false
-	} else {
-		perm["canPublish"] = true
-		perm["canPublishSources"] = srcs
-	}
-	for _, pt := range lp.Participants {
-		if pt.Identity == hostIdentity {
-			continue
-		}
-		if _, err := m.roomAPI(ctx, "UpdateParticipant", map[string]any{
-			"room": room, "identity": pt.Identity, "permission": perm,
-		}, room); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 const meetTokenTTL = 6 * time.Hour
@@ -299,6 +203,11 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 	// Every room has a record (owner = whoever creates/joins first). This is what gives an
 	// organizer, controls, and access control to ad-hoc rooms too (e.g. a call started in chat).
 	m, err := s.q.GetMeetingByRoom(r.Context(), room)
+	if err != nil && !mayCreateRoom(req.Room) {
+		// A typed code that matches no meeting is a typo, not a new room.
+		writeErr(w, http.StatusNotFound, "meet.not_found")
+		return
+	}
 	if err != nil {
 		m, err = s.q.CreateMeeting(r.Context(), db.CreateMeetingParams{
 			TenantID: mu.TenantID, OwnerUserID: mu.ID, Title: "Instant meeting",
@@ -340,27 +249,25 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 
 	// "Organizer joins first": without them in the room, nobody joins. Refuse BEFORE signing the
 	// token — an already-issued token would grant access even if the UI showed a waiting room.
+	// room_locked tells a room locked to new entries apart from one waiting for its host.
 	if s.lockedOut(r.Context(), m, isHost) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"locked": true, "room": room, "title": m.Title, "meeting_id": m.ID,
+			"locked": true, "room_locked": m.Locked, "room": room, "title": m.Title, "meeting_id": m.ID,
 		})
 		return
 	}
 
 	// Participant limit per tenant plan. Hosts/co-hosts always join (so they can open the room and
-	// moderate); it only counts for everyone else. A LiveKit error (-1) doesn't block (the room matters more).
-	if !isHost && s.meet != nil {
-		if t, terr := s.q.GetTenant(r.Context(), mu.TenantID); terr == nil {
-			plan := s.planByKey(r.Context(), t.Plan)
-			if n := s.meet.participantCount(r.Context(), room); n >= 0 && plan.MeetParticipantsExceeded(n) {
-				writeJSON(w, http.StatusOK, map[string]any{
-					"full": true, "room": room, "title": m.Title, "meeting_id": m.ID, "limit": plan.MaxMeetParticipants,
-				})
-				return
-			}
+	// moderate); it only counts for everyone else.
+	if !isHost {
+		if full, limit := s.roomFull(r.Context(), m); full {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"full": true, "room": room, "title": m.Title, "meeting_id": m.ID, "limit": limit,
+			})
+			return
 		}
 	}
-	policy := roomPolicy{Mic: m.AllowMic, Cam: m.AllowCam, Share: m.AllowShare, Chat: m.AllowChat}
+	policy := meetingPolicy(m)
 	if isHost {
 		policy = fullPolicy()
 	}
@@ -384,6 +291,29 @@ func (s *Server) handleJoinMeet(w http.ResponseWriter, r *http.Request) {
 		"access":     m.Access,
 		"controls":   controlsDTO(m),
 	})
+}
+
+// mayCreateRoom reports whether joining the named room may create its meeting record: an instant
+// meeting (no name) or a chat call, whose room is named after its channel. Every other room is
+// created with its meeting, so an unknown name is a mistyped code.
+func mayCreateRoom(room string) bool {
+	room = strings.TrimSpace(room)
+	return room == "" || strings.HasPrefix(room, chatRoomPrefix)
+}
+
+// roomFull reports whether the room reached the tenant plan's participant limit, and the limit.
+// A LiveKit error doesn't block: the room existing matters more than the count.
+func (s *Server) roomFull(ctx context.Context, m db.Meeting) (bool, int32) {
+	if s.meet == nil {
+		return false, 0
+	}
+	t, err := s.q.GetTenant(ctx, m.TenantID)
+	if err != nil {
+		return false, 0
+	}
+	plan := s.planByKey(ctx, t.Plan)
+	n := s.meet.participantCount(ctx, m.RoomName)
+	return n >= 0 && plan.MeetParticipantsExceeded(n), int32(plan.MaxMeetParticipants)
 }
 
 // controlsDTO exposes the organizer's controls to the frontend.
@@ -425,8 +355,7 @@ func (s *Server) handleUpdateMeetControls(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.meet != nil {
-		policy := roomPolicy{Mic: m.AllowMic, Cam: m.AllowCam, Share: m.AllowShare, Chat: m.AllowChat}
-		if perr := s.meet.applyPolicy(r.Context(), m.RoomName, m.OwnerUserID.String(), policy); perr != nil {
+		if perr := s.meet.applyPolicy(r.Context(), m.RoomName, s.hostIdentities(r.Context(), m), meetingPolicy(m)); perr != nil {
 			log.Printf("meet: apply policy in room %s: %v", m.RoomName, perr)
 		}
 	}

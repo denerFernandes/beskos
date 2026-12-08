@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { EmailSummary } from "../jmap/types";
 import type { MailOp } from "./mailActions";
 import { IcRefresh, IcX, IcMail, IcStar, IcTrash, IcFolder, IcChevron } from "../panel/icons";
+import { useMenuDismiss } from "./useMenuDismiss";
 
 // Mail list toolbar: select-all, refresh, sort, bulk actions, empty folder and pager -- Gmail-style.
 // Only shows what makes sense in context. Extracted from MailView.tsx (law 1.4 -- 600 lines).
@@ -45,6 +46,7 @@ export function MailListToolbar(props: MailListToolbarProps) {
     emails, sortBy, sortDir, setSortBy, setSortDir, onBulk, deleteForever, canTrash, activeRole, bulkMove, setBulkMove,
     moveTargets, title, total, onRequestEmpty, page, position, goPage, t,
   } = props;
+  const moveRef = useMenuDismiss<HTMLDivElement>(bulkMove, () => setBulkMove(false));
 
   return (
     // Toolbar: select-all, bulk actions, empty (Trash/Spam) and pagination -- Gmail-style.
@@ -76,7 +78,7 @@ export function MailListToolbar(props: MailListToolbarProps) {
           {deleteForever
             ? <button className="ib" title={t("webmail.deleteForever")} onClick={() => onBulk({ kind: "trash" })}><IcTrash size={15} /></button>
             : canTrash && <button className="ib" title={t("webmail.moveTrash")} onClick={() => onBulk({ kind: "trash" })}><IcTrash size={15} /></button>}
-          <div className="movewrap">
+          <div className="movewrap" ref={moveRef}>
             <button className={"ib" + (bulkMove ? " on" : "")} title={t("webmail.moveTo")} onClick={() => setBulkMove((v) => !v)}><IcFolder size={15} /></button>
             {bulkMove && (
               <div className="movemenu" onMouseLeave={() => setBulkMove(false)}>
@@ -100,7 +102,7 @@ export function MailListToolbar(props: MailListToolbarProps) {
       )}
 
       <div className="grow" />
-      {sel.size === 0 && !starred && total > 50 && (
+      {sel.size === 0 && total > 50 && (
         <div className="pager">
           <span className="rng">{t("webmail.pageRange", { from: position + 1, to: Math.min(position + emails.length, total), total })}</span>
           <button className="ib" title={t("webmail.prevPage")} disabled={page <= 1} onClick={() => goPage(page - 1)}><IcChevron size={16} className="left" /></button>

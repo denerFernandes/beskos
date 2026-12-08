@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend } from "./backend";
 import type { OutboxItem } from "./accountApi";
 import { Spinner } from "./Spinner";
+import { QueryError } from "./QueryError";
 import { toast } from "./toast";
 import { IcClock, IcPencil, IcTrash, IcX } from "../panel/icons";
 
@@ -32,6 +33,7 @@ export function ScheduledModal({ onClose, onOpenDraft }: { onClose: () => void; 
         <header><span><IcClock size={16} /> {t("webmail.scheduled.title")}</span><button className="ib" title={t("common.close")} onClick={onClose}><IcX size={16} /></button></header>
         <div className="body">
           {q.isLoading ? <Spinner />
+            : q.isError && !q.data ? <QueryError message={t("webmail.scheduled.loadFailed")} onRetry={() => void q.refetch()} />
             : items.length === 0 ? <div className="empty" style={{ padding: 24 }}>{t("webmail.scheduled.empty")}</div>
             : (
               <div className="sched-list">

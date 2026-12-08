@@ -108,7 +108,7 @@ func (q *Queries) AssignBreakout(ctx context.Context, arg AssignBreakoutParams) 
 	return err
 }
 
-const cancelMeeting = `-- name: CancelMeeting :exec
+const cancelMeeting = `-- name: CancelMeeting :execrows
 UPDATE meetings SET status = 'canceled' WHERE id = $1 AND tenant_id = $2 AND owner_user_id = $3
 `
 
@@ -118,9 +118,12 @@ type CancelMeetingParams struct {
 	OwnerUserID uuid.UUID `json:"owner_user_id"`
 }
 
-func (q *Queries) CancelMeeting(ctx context.Context, arg CancelMeetingParams) error {
-	_, err := q.db.Exec(ctx, cancelMeeting, arg.ID, arg.TenantID, arg.OwnerUserID)
-	return err
+func (q *Queries) CancelMeeting(ctx context.Context, arg CancelMeetingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelMeeting, arg.ID, arg.TenantID, arg.OwnerUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const clearRemovedParticipantsForRoom = `-- name: ClearRemovedParticipantsForRoom :exec
@@ -669,9 +672,17 @@ SELECT m.id, m.tenant_id, m.owner_user_id, m.title, m.room_name, m.scheduled_sta
 FROM meetings m
 LEFT JOIN meeting_participants p ON p.meeting_id = m.id AND p.email = $2
 WHERE m.tenant_id = $3 AND (m.owner_user_id = $1 OR p.id IS NOT NULL)
+  -- Past: a scheduled meeting once its time is over; an instant one once it ended, or a day
+  -- after it was created if nobody ever joined. A live meeting is never past.
   AND CASE WHEN $4::text = 'upcoming'
-    THEN m.status <> 'canceled' AND NOT (m.status = 'ended' OR (m.scheduled_end IS NOT NULL AND m.scheduled_end < now() AND m.status <> 'live'))
-    ELSE (m.status = 'ended' OR (m.scheduled_end IS NOT NULL AND m.scheduled_end < now() AND m.status <> 'live'))
+    THEN m.status <> 'canceled' AND NOT (m.status <> 'live' AND (
+           (m.scheduled_end IS NOT NULL AND m.scheduled_end < now())
+        OR (m.scheduled_end IS NULL AND m.status = 'ended')
+        OR (m.scheduled_end IS NULL AND m.status = 'scheduled' AND m.created_at < now() - interval '1 day')))
+    ELSE (m.status <> 'live' AND (
+           (m.scheduled_end IS NOT NULL AND m.scheduled_end < now())
+        OR (m.scheduled_end IS NULL AND m.status = 'ended')
+        OR (m.scheduled_end IS NULL AND m.status = 'scheduled' AND m.created_at < now() - interval '1 day')))
   END
 ORDER BY CASE WHEN $4::text = 'upcoming' THEN COALESCE(m.scheduled_start, m.created_at) END ASC,
          COALESCE(m.scheduled_start, m.created_at) DESC
@@ -789,6 +800,47 @@ func (q *Queries) ListParticipants(ctx context.Context, meetingID uuid.UUID) ([]
 			&i.NotifiedAt,
 			&i.JoinedAt,
 			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingKnocks = `-- name: ListPendingKnocks :many
+SELECT id, meeting_id, tenant_id, room_name, name, identity, status, created_at FROM meeting_lobby
+WHERE meeting_id = $1 AND status = 'pending' AND created_at > $2::timestamptz
+ORDER BY created_at
+`
+
+type ListPendingKnocksParams struct {
+	MeetingID uuid.UUID `json:"meeting_id"`
+	Since     time.Time `json:"since"`
+}
+
+// Requests still waiting for a host; older ones have expired (the guest page reports it).
+func (q *Queries) ListPendingKnocks(ctx context.Context, arg ListPendingKnocksParams) ([]MeetingLobby, error) {
+	rows, err := q.db.Query(ctx, listPendingKnocks, arg.MeetingID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MeetingLobby
+	for rows.Next() {
+		var i MeetingLobby
+		if err := rows.Scan(
+			&i.ID,
+			&i.MeetingID,
+			&i.TenantID,
+			&i.RoomName,
+			&i.Name,
+			&i.Identity,
+			&i.Status,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

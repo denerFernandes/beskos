@@ -111,7 +111,8 @@ func (s *Server) handleAddCohost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "meet.invalid_id")
 		return
 	}
-	if _, err := s.q.GetMeetingOwned(r.Context(), db.GetMeetingOwnedParams{ID: id, OwnerUserID: mu.ID}); err != nil {
+	m, err := s.q.GetMeetingOwned(r.Context(), db.GetMeetingOwnedParams{ID: id, OwnerUserID: mu.ID})
+	if err != nil {
 		writeErr(w, http.StatusForbidden, "meet.not_host")
 		return
 	}
@@ -135,6 +136,7 @@ func (s *Server) handleAddCohost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "meet.failed")
 		return
 	}
+	s.syncHostGrants(r.Context(), m, uid.String(), true)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "added"})
 }
 
@@ -145,7 +147,8 @@ func (s *Server) handleRemoveCohost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "meet.invalid_id")
 		return
 	}
-	if _, err := s.q.GetMeetingOwned(r.Context(), db.GetMeetingOwnedParams{ID: id, OwnerUserID: mu.ID}); err != nil {
+	m, err := s.q.GetMeetingOwned(r.Context(), db.GetMeetingOwnedParams{ID: id, OwnerUserID: mu.ID})
+	if err != nil {
 		writeErr(w, http.StatusForbidden, "meet.not_host")
 		return
 	}
@@ -158,5 +161,6 @@ func (s *Server) handleRemoveCohost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "meet.failed")
 		return
 	}
+	s.syncHostGrants(r.Context(), m, uid.String(), false)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }

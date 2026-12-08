@@ -67,7 +67,7 @@ func (s *Server) handleCreateCardComment(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Who gets notified: mentions > reply > assignee/creator > who already commented before.
-	targets := taskWatchers(card)
+	targets := s.cardWatchers(r.Context(), card)
 	for _, m := range mentions {
 		targets = append(targets, notifyTarget{userID: m, kind: kindTaskMention})
 	}

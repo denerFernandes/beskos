@@ -16,7 +16,7 @@ import (
 // Wiki real-time collaboration (Block 2 B10, user decision: relay in GO, no new container). The
 // server does NOT understand Yjs: it relays the binary y-websocket protocol messages to the peers
 // in the same room (page) — the clients themselves answer each other's sync requests. The
-// persisted source of truth remains wiki_pages.body_json (autosave via UpdatePage), with
+// persisted source of truth remains wiki_pages.body_json (written by Save via UpdatePage), with
 // RAG/versions/render untouched; this is only the "live" layer.
 //
 // Seed rule (anti-duplication): the 1st frame the server sends is {"type":"hello","peers":N}.

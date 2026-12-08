@@ -25,6 +25,7 @@ export interface FileLinkInfo {
 
 export interface StorageFile {
   id: string; name: string; hash: string; size: number; version: number; created_at: string;
+  updated_at?: string; // last change (content, name, folder)
   deleted_at?: string | null; // set = in the trash
   starred?: boolean;
 }
@@ -117,7 +118,8 @@ export const filesApi = {
   versionDownloadUrl: (id: string, versionId: string) => mediaUrl(`/api/files/${id}/versions/${versionId}/download`),
   restoreFile: (id: string) => req<StorageFile>(`/api/files/${id}/restore`, { method: "POST" }),
   purgeFile: (id: string) => req<{ status: string }>(`/api/files/${id}/permanent`, { method: "DELETE" }),
-  emptyTrash: () => req<{ status: string; count: number }>("/api/files/trash", { method: "DELETE" }),
+  // count = files purged; kept = files left in the trash because chat, wiki or tasks still use them.
+  emptyTrash: () => req<{ status: string; count: number; kept?: number }>("/api/files/trash", { method: "DELETE" }),
   renameFile: (id: string, name: string) => req<unknown>(`/api/files/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   moveFile: (id: string, folderId: string | null) => req<unknown>(`/api/files/${id}`, { method: "PATCH", body: JSON.stringify({ folder_id: folderId ?? "" }) }),
   copyFile: (id: string, name?: string) => req<StorageFile>(`/api/files/${id}/copy`, { method: "POST", body: JSON.stringify({ name: name ?? "" }) }),

@@ -4,6 +4,8 @@ import { backend, type StorageFile } from "./backend";
 import { toast } from "./toast";
 import { triggerDownload } from "../apiBase";
 import { IcDownload, IcRefresh } from "../panel/icons";
+import { QueryError } from "./QueryError";
+import { formatBytes } from "./filesFormat";
 
 // Version history of a file (accumulated on every save in the editor). List, download an older
 // version to inspect, and restore (which creates a new version — reversible).
@@ -16,7 +18,7 @@ export function VersionsModal({ file, onClose }: { file: StorageFile; onClose: (
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["versions", file.id] }); qc.invalidateQueries({ queryKey: ["files"] }); toast(t("files.versionRestored")); },
     onError: (e) => toast((e as Error).message),
   });
-  const fmtSize = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const fmtSize = (n: number) => formatBytes(n, i18n.language);
   const fmtWhen = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 
   const versions = q.data?.versions ?? [];
@@ -27,7 +29,8 @@ export function VersionsModal({ file, onClose }: { file: StorageFile; onClose: (
       <div className="tk" onMouseDown={(e) => e.stopPropagation()} style={{ width: 480 }}>
         <header><span>{t("files.versionsTitle", { name: file.name })}</span><button className="ib" title={t("common.close")} onClick={onClose}>✕</button></header>
         <div className="body">
-          {q.isLoading ? <div className="loading">…</div> : (
+          {q.isLoading ? <div className="loading">{t("dashboard.loading")}</div>
+            : q.isError ? <QueryError message={t("drive.versionsLoadFailed")} onRetry={() => void q.refetch()} /> : (
             <div className="dv-list">
               <div className="share-row" style={{ borderTop: "none" }}>
                 <div className="grow"><div className="who">{t("files.versionCurrent", { n: cur ?? file.version })}</div></div>
@@ -41,7 +44,7 @@ export function VersionsModal({ file, onClose }: { file: StorageFile; onClose: (
                     <div className="who">{t("files.versionN", { n: v.version })}</div>
                     <div className="tx" style={{ fontSize: 12, color: "var(--faint)" }}>{fmtWhen(v.created_at)}{v.author ? ` · ${v.author}` : ""} · {fmtSize(v.size)}</div>
                   </div>
-                  <button className="ib" title={t("files.download")} onClick={() => triggerDownload(backend.versionDownloadUrl(file.id, v.id), `v-`)}><IcDownload size={15} /></button>
+                  <button className="ib" title={t("files.download")} onClick={() => triggerDownload(backend.versionDownloadUrl(file.id, v.id), `v${v.version}-${file.name}`)}><IcDownload size={15} /></button>
                   <button className="ib" title={t("files.restore")} disabled={restore.isPending} onClick={() => restore.mutate(v.id)}><IcRefresh size={15} /></button>
                 </div>
               ))}

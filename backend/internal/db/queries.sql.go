@@ -2341,162 +2341,6 @@ func (q *Queries) EnableTOTP(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const eventsOverlapping = `-- name: EventsOverlapping :many
-SELECT id, tenant_id, owner_user_id, title, description, location, color, starts_at, ends_at, source_email_id, created_at, tags, meeting_room, remind_minutes, reminded, all_day, recur, recur_until, deleted_at, calendar_id, booking_id, kind FROM events WHERE owner_user_id = $1 AND starts_at < $3 AND ends_at > $2 ORDER BY starts_at
-`
-
-type EventsOverlappingParams struct {
-	OwnerUserID pgtype.UUID `json:"owner_user_id"`
-	EndsAt      time.Time   `json:"ends_at"`
-	StartsAt    time.Time   `json:"starts_at"`
-}
-
-func (q *Queries) EventsOverlapping(ctx context.Context, arg EventsOverlappingParams) ([]Event, error) {
-	rows, err := q.db.Query(ctx, eventsOverlapping, arg.OwnerUserID, arg.EndsAt, arg.StartsAt)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Event
-	for rows.Next() {
-		var i Event
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.OwnerUserID,
-			&i.Title,
-			&i.Description,
-			&i.Location,
-			&i.Color,
-			&i.StartsAt,
-			&i.EndsAt,
-			&i.SourceEmailID,
-			&i.CreatedAt,
-			&i.Tags,
-			&i.MeetingRoom,
-			&i.RemindMinutes,
-			&i.Reminded,
-			&i.AllDay,
-			&i.Recur,
-			&i.RecurUntil,
-			&i.DeletedAt,
-			&i.CalendarID,
-			&i.BookingID,
-			&i.Kind,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const eventsOverlappingExcept = `-- name: EventsOverlappingExcept :many
-SELECT id, tenant_id, owner_user_id, title, description, location, color, starts_at, ends_at, source_email_id, created_at, tags, meeting_room, remind_minutes, reminded, all_day, recur, recur_until, deleted_at, calendar_id, booking_id, kind FROM events WHERE owner_user_id = $1 AND starts_at < $3 AND ends_at > $2 AND id <> $4 ORDER BY starts_at
-`
-
-type EventsOverlappingExceptParams struct {
-	OwnerUserID pgtype.UUID `json:"owner_user_id"`
-	EndsAt      time.Time   `json:"ends_at"`
-	StartsAt    time.Time   `json:"starts_at"`
-	ID          uuid.UUID   `json:"id"`
-}
-
-// Like EventsOverlapping, but ignores one event (the one being edited) so it doesn't conflict with itself.
-func (q *Queries) EventsOverlappingExcept(ctx context.Context, arg EventsOverlappingExceptParams) ([]Event, error) {
-	rows, err := q.db.Query(ctx, eventsOverlappingExcept,
-		arg.OwnerUserID,
-		arg.EndsAt,
-		arg.StartsAt,
-		arg.ID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Event
-	for rows.Next() {
-		var i Event
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.OwnerUserID,
-			&i.Title,
-			&i.Description,
-			&i.Location,
-			&i.Color,
-			&i.StartsAt,
-			&i.EndsAt,
-			&i.SourceEmailID,
-			&i.CreatedAt,
-			&i.Tags,
-			&i.MeetingRoom,
-			&i.RemindMinutes,
-			&i.Reminded,
-			&i.AllDay,
-			&i.Recur,
-			&i.RecurUntil,
-			&i.DeletedAt,
-			&i.CalendarID,
-			&i.BookingID,
-			&i.Kind,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const eventsToRemind = `-- name: EventsToRemind :many
-SELECT id, owner_user_id, tenant_id, title, starts_at FROM events
-WHERE remind_minutes > 0 AND NOT reminded AND owner_user_id IS NOT NULL AND deleted_at IS NULL
-  AND starts_at > now() AND starts_at - make_interval(mins => remind_minutes) <= now()
-ORDER BY starts_at LIMIT 200
-`
-
-type EventsToRemindRow struct {
-	ID          uuid.UUID   `json:"id"`
-	OwnerUserID pgtype.UUID `json:"owner_user_id"`
-	TenantID    uuid.UUID   `json:"tenant_id"`
-	Title       string      `json:"title"`
-	StartsAt    time.Time   `json:"starts_at"`
-}
-
-// Events whose reminder should fire now: start within the lead time (remind_minutes), still in
-// the future, with the reminder on and not yet notified. Brings along the owner, to notify them.
-func (q *Queries) EventsToRemind(ctx context.Context) ([]EventsToRemindRow, error) {
-	rows, err := q.db.Query(ctx, eventsToRemind)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []EventsToRemindRow
-	for rows.Next() {
-		var i EventsToRemindRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerUserID,
-			&i.TenantID,
-			&i.Title,
-			&i.StartsAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const findCompanyByDomain = `-- name: FindCompanyByDomain :one
 SELECT id, tenant_id, owner_user_id, name, email, phone, company, notes, tags, created_at, title, mobile, is_whatsapp, kind, company_id, domain, allow_phone, allow_email, extra_emails, extra_phones, custom_fields, avatar_file_id FROM contacts
 WHERE tenant_id = $1 AND owner_user_id = $2
@@ -2608,51 +2452,6 @@ func (q *Queries) FinishAssistantTask(ctx context.Context, arg FinishAssistantTa
 		arg.ID,
 	)
 	return err
-}
-
-const freeBusy = `-- name: FreeBusy :many
-SELECT starts_at, ends_at FROM events
-WHERE owner_user_id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND all_day = false
-  AND starts_at < $4 AND ends_at > $3 ORDER BY starts_at
-`
-
-type FreeBusyParams struct {
-	OwnerUserID pgtype.UUID `json:"owner_user_id"`
-	TenantID    uuid.UUID   `json:"tenant_id"`
-	EndsAt      time.Time   `json:"ends_at"`
-	StartsAt    time.Time   `json:"starts_at"`
-}
-
-type FreeBusyRow struct {
-	StartsAt time.Time `json:"starts_at"`
-	EndsAt   time.Time `json:"ends_at"`
-}
-
-// A colleague's busy blocks (start/end only, no details) within a range. The handler validates
-// that the target is in the same tenant. Ignores trashed events.
-func (q *Queries) FreeBusy(ctx context.Context, arg FreeBusyParams) ([]FreeBusyRow, error) {
-	rows, err := q.db.Query(ctx, freeBusy,
-		arg.OwnerUserID,
-		arg.TenantID,
-		arg.EndsAt,
-		arg.StartsAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FreeBusyRow
-	for rows.Next() {
-		var i FreeBusyRow
-		if err := rows.Scan(&i.StartsAt, &i.EndsAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const getActiveRecordingForRoom = `-- name: GetActiveRecordingForRoom :one
@@ -4938,37 +4737,6 @@ func (q *Queries) ListContactGroupEmails(ctx context.Context, arg ListContactGro
 	return items, nil
 }
 
-const listContactGroups = `-- name: ListContactGroups :many
-SELECT id, tenant_id, owner_user_id, name, color, created_at FROM contact_groups WHERE owner_user_id = $1 ORDER BY name
-`
-
-func (q *Queries) ListContactGroups(ctx context.Context, ownerUserID uuid.UUID) ([]ContactGroup, error) {
-	rows, err := q.db.Query(ctx, listContactGroups, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ContactGroup
-	for rows.Next() {
-		var i ContactGroup
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.OwnerUserID,
-			&i.Name,
-			&i.Color,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listContactGroupsOf = `-- name: ListContactGroupsOf :many
 SELECT group_id FROM contact_group_members WHERE contact_id = $1
 `
@@ -4986,32 +4754,6 @@ func (q *Queries) ListContactGroupsOf(ctx context.Context, contactID uuid.UUID) 
 			return nil, err
 		}
 		items = append(items, group_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listContactMemberships = `-- name: ListContactMemberships :many
-SELECT m.contact_id, m.group_id FROM contact_group_members m
-JOIN contacts c ON c.id = m.contact_id
-WHERE c.owner_user_id = $1
-`
-
-func (q *Queries) ListContactMemberships(ctx context.Context, ownerUserID uuid.UUID) ([]ContactGroupMember, error) {
-	rows, err := q.db.Query(ctx, listContactMemberships, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ContactGroupMember
-	for rows.Next() {
-		var i ContactGroupMember
-		if err := rows.Scan(&i.ContactID, &i.GroupID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -5787,21 +5529,21 @@ func (q *Queries) ListFilesInFolder(ctx context.Context, arg ListFilesInFolderPa
 }
 
 const listFilesSharedWithMe = `-- name: ListFilesSharedWithMe :many
-SELECT DISTINCT f.id, f.tenant_id, f.owner_user_id, f.name, f.blob_key, f.hash, f.size, f.version, f.created_at, f.folder_id, f.deleted_at, f.starred, f.updated_at FROM storage_shares sh
-JOIN storage_files f ON f.id = sh.file_id
-WHERE sh.tenant_id = $1 AND sh.principal = $2 AND f.deleted_at IS NULL
+SELECT DISTINCT f.id, f.tenant_id, f.owner_user_id, f.name, f.blob_key, f.hash, f.size, f.version, f.created_at, f.folder_id, f.deleted_at, f.starred, f.updated_at FROM storage_shares sh JOIN storage_files f ON f.id = sh.file_id
+WHERE sh.tenant_id = $1 AND f.tenant_id = $1 AND (lower(sh.principal) = lower($2::text) OR sh.principal = '@org')
+  AND f.owner_user_id IS DISTINCT FROM $3 AND f.deleted_at IS NULL
 ORDER BY f.created_at DESC
 `
 
 type ListFilesSharedWithMeParams struct {
-	TenantID  uuid.UUID `json:"tenant_id"`
-	Principal string    `json:"principal"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Email    string      `json:"email"`
+	UserID   pgtype.UUID `json:"user_id"`
 }
 
-// Files another person in the tenant shared with me (principal = my email). DISTINCT because
-// the same person may have shared the file more than once.
+// Files others shared with me directly (my email) or with the whole organization ('@org').
 func (q *Queries) ListFilesSharedWithMe(ctx context.Context, arg ListFilesSharedWithMeParams) ([]StorageFile, error) {
-	rows, err := q.db.Query(ctx, listFilesSharedWithMe, arg.TenantID, arg.Principal)
+	rows, err := q.db.Query(ctx, listFilesSharedWithMe, arg.TenantID, arg.Email, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -5913,44 +5655,6 @@ func (q *Queries) ListGifs(ctx context.Context, ownerUserID uuid.UUID) ([]ListGi
 	return items, nil
 }
 
-const listGroupMembers = `-- name: ListGroupMembers :many
-SELECT u.id, u.email, u.name, u.role
-FROM user_group_members m JOIN mail_users u ON u.id = m.user_id
-WHERE m.group_id = $1 ORDER BY u.name, u.email
-`
-
-type ListGroupMembersRow struct {
-	ID    uuid.UUID `json:"id"`
-	Email string    `json:"email"`
-	Name  string    `json:"name"`
-	Role  string    `json:"role"`
-}
-
-func (q *Queries) ListGroupMembers(ctx context.Context, groupID uuid.UUID) ([]ListGroupMembersRow, error) {
-	rows, err := q.db.Query(ctx, listGroupMembers, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGroupMembersRow
-	for rows.Next() {
-		var i ListGroupMembersRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Email,
-			&i.Name,
-			&i.Role,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listGroupShares = `-- name: ListGroupShares :many
 
 SELECT s.user_group_id, u.name FROM contact_group_shares s
@@ -6004,36 +5708,6 @@ func (q *Queries) ListGroupUserShares(ctx context.Context, groupID uuid.UUID) ([
 	for rows.Next() {
 		var i ListGroupUserSharesRow
 		if err := rows.Scan(&i.UserID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGroupsForUser = `-- name: ListGroupsForUser :many
-SELECT g.id, g.name FROM user_group_members m JOIN user_groups g ON g.id = m.group_id
-WHERE m.user_id = $1 ORDER BY g.name
-`
-
-type ListGroupsForUserRow struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-}
-
-func (q *Queries) ListGroupsForUser(ctx context.Context, userID uuid.UUID) ([]ListGroupsForUserRow, error) {
-	rows, err := q.db.Query(ctx, listGroupsForUser, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGroupsForUserRow
-	for rows.Next() {
-		var i ListGroupsForUserRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -6348,39 +6022,6 @@ func (q *Queries) ListPendingInvites(ctx context.Context, tenantID uuid.UUID) ([
 			&i.InvitedBy,
 			&i.ExpiresAt,
 			&i.AcceptedAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPendingKnocks = `-- name: ListPendingKnocks :many
-SELECT id, meeting_id, tenant_id, room_name, name, identity, status, created_at FROM meeting_lobby WHERE meeting_id = $1 AND status = 'pending' ORDER BY created_at
-`
-
-func (q *Queries) ListPendingKnocks(ctx context.Context, meetingID uuid.UUID) ([]MeetingLobby, error) {
-	rows, err := q.db.Query(ctx, listPendingKnocks, meetingID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MeetingLobby
-	for rows.Next() {
-		var i MeetingLobby
-		if err := rows.Scan(
-			&i.ID,
-			&i.MeetingID,
-			&i.TenantID,
-			&i.RoomName,
-			&i.Name,
-			&i.Identity,
-			&i.Status,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -6926,15 +6567,6 @@ func (q *Queries) MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID
 	return err
 }
 
-const markEventReminded = `-- name: MarkEventReminded :exec
-UPDATE events SET reminded = true WHERE id = $1
-`
-
-func (q *Queries) MarkEventReminded(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markEventReminded, id)
-	return err
-}
-
 const markNotificationRead = `-- name: MarkNotificationRead :exec
 UPDATE notifications SET read_at = now() WHERE id = $1 AND user_id = $2
 `
@@ -6972,22 +6604,6 @@ func (q *Queries) MarkWebhookProcessed(ctx context.Context, eventID string) (str
 	var event_id string
 	err := row.Scan(&event_id)
 	return event_id, err
-}
-
-const maxVersionByName = `-- name: MaxVersionByName :one
-SELECT COALESCE(max(version), 0)::int FROM storage_files WHERE tenant_id = $1 AND name = $2
-`
-
-type MaxVersionByNameParams struct {
-	TenantID uuid.UUID `json:"tenant_id"`
-	Name     string    `json:"name"`
-}
-
-func (q *Queries) MaxVersionByName(ctx context.Context, arg MaxVersionByNameParams) (int32, error) {
-	row := q.db.QueryRow(ctx, maxVersionByName, arg.TenantID, arg.Name)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const moveFolder = `-- name: MoveFolder :one
@@ -8063,8 +7679,8 @@ func (q *Queries) SumAssistantUsageWindow(ctx context.Context, arg SumAssistantU
 }
 
 const sumStorageBytes = `-- name: SumStorageBytes :one
-SELECT COALESCE(sum(size), 0)::bigint
-FROM (SELECT DISTINCT ON (blob_key) size FROM storage_files WHERE tenant_id = $1) t
+SELECT COALESCE(sum(size), 0)::bigint FROM (SELECT DISTINCT ON (blob_key) size FROM (SELECT blob_key, size FROM storage_files WHERE storage_files.tenant_id = $1
+  UNION ALL SELECT blob_key, size FROM file_versions WHERE file_versions.tenant_id = $1) b) t
 `
 
 func (q *Queries) SumStorageBytes(ctx context.Context, tenantID uuid.UUID) (int64, error) {
@@ -8868,6 +8484,7 @@ func (q *Queries) UpdateTenantBranding(ctx context.Context, arg UpdateTenantBran
 }
 
 const updateTenantPlan = `-- name: UpdateTenantPlan :exec
+
 UPDATE tenants SET plan = $2 WHERE id = $1
 `
 
@@ -8876,6 +8493,7 @@ type UpdateTenantPlanParams struct {
 	Plan string    `json:"plan"`
 }
 
+// distinct blobs of files and versions
 func (q *Queries) UpdateTenantPlan(ctx context.Context, arg UpdateTenantPlanParams) error {
 	_, err := q.db.Exec(ctx, updateTenantPlan, arg.ID, arg.Plan)
 	return err

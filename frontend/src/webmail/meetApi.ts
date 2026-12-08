@@ -10,17 +10,22 @@ export interface Recording {
 export type RecordLayout = "grid" | "speaker" | "single-speaker";
 
 export interface MeetControls { allow_mic: boolean; allow_cam: boolean; allow_share: boolean; allow_chat: boolean; lock_until_host: boolean; locked: boolean }
-export interface MeetParticipant { identity: string; name: string; is_host: boolean; is_cohost?: boolean; can_manage?: boolean }
+// Someone connected to the room right now (LiveKit's list, not the invitees).
+export interface RoomParticipant { identity: string; name: string; is_host: boolean; is_cohost?: boolean; can_manage?: boolean }
 export interface BreakoutRoom { id: string; idx: number; name: string; room_name: string; members: string[] }
 export interface BreakoutSession { url: string; token: string; room: string; name: string; breakout_id: string }
-// locked=true: "host joins first" and they haven't arrived yet -- no token comes back at all.
-export interface MeetSession { url?: string; token?: string; room: string; identity?: string; name?: string; meeting_id?: string; title?: string; is_host?: boolean; is_owner?: boolean; access?: string; controls?: MeetControls; locked?: boolean; full?: boolean; canceled?: boolean; limit?: number; recording?: boolean }
+// locked=true: no token comes back at all. room_locked tells a room locked to new entries apart
+// from "host joins first" with no host yet.
+export interface MeetSession { url?: string; token?: string; room: string; identity?: string; name?: string; meeting_id?: string; title?: string; is_host?: boolean; is_owner?: boolean; access?: string; controls?: MeetControls; locked?: boolean; room_locked?: boolean; full?: boolean; canceled?: boolean; limit?: number; recording?: boolean }
 export interface Presentation { id: string; name: string; current_slide: number; token: string; by: string }
 export interface LobbyEntry { id: string; name: string; at: string }
-// "canceled", "locked" and "waiting_host" mean the guest is kept out; only "waiting_host" is
-// expected to clear on its own (the host joins), so the page retries for that one alone.
-export type GuestBlock = "canceled" | "locked" | "waiting_host";
-export interface GuestJoin { mode: "joined" | "lobby" | GuestBlock; url?: string; token?: string; room?: string; identity?: string; name?: string; lobby_id?: string }
+// Reasons the guest is kept out. "waiting_host" and "full" are expected to clear on their own (the
+// host joins, a seat frees up), so the page retries for those; "removed" means a host removed this
+// page's guest identity from the meeting.
+export type GuestBlock = "canceled" | "locked" | "waiting_host" | "full" | "removed";
+export interface GuestJoin { mode: "joined" | "lobby" | GuestBlock; url?: string; token?: string; room?: string; identity?: string; name?: string; lobby_id?: string; limit?: number; controls?: MeetControls }
+// Lobby poll status: the knock's state, a reason the admitted guest is still kept out, or "expired".
+export type LobbyStatus = "pending" | "admitted" | "denied" | "expired" | GuestBlock;
 export type RsvpStatus = "accepted" | "declined" | "tentative" | "pending";
 export interface MeetParticipant { email: string; role: string; rsvp: RsvpStatus; notified: boolean; joined: boolean }
 export interface Meeting {
@@ -37,10 +42,12 @@ export const meetApi = {
   meetAdmit: (id: string) => req<{ status: string }>(`/api/meet/lobby/${id}/admit`, { method: "POST" }),
   meetDeny: (id: string) => req<{ status: string }>(`/api/meet/lobby/${id}/deny`, { method: "POST" }),
   publicMeetInfo: (room: string) => req<{ title: string; access: string; status: string; org?: string; brand?: { color?: string; logo?: string; logo_white_dark?: boolean } }>(`/api/public/meet/${room}`),
-  publicMeetJoin: (room: string, name: string) => req<GuestJoin>(`/api/public/meet/${room}/join`, { method: "POST", body: JSON.stringify({ name }) }),
+  // identity: the guest identity this page held before, so a removal by a host still applies.
+  publicMeetJoin: (room: string, name: string, identity?: string) => req<GuestJoin>(`/api/public/meet/${encodeURIComponent(room)}/join`, { method: "POST", body: JSON.stringify({ name, identity: identity ?? "" }) }),
   // Meeting sheet link (/mail/meet/m/<id>) opened without a session: resolves it to the guest room.
   publicMeetByID: (id: string) => req<{ room: string }>(`/api/public/meet/m/${encodeURIComponent(id)}`),
-  publicLobbyPoll: (id: string) => req<GuestJoin & { status: string }>(`/api/public/meet/lobby/${id}`),
+  // wait: seconds the server may hold the request while the knock is still pending (long poll).
+  publicLobbyPoll: (id: string, wait = 20) => req<GuestJoin & { status: LobbyStatus }>(`/api/public/meet/lobby/${id}?wait=${wait}`),
   meetList: () => req<{ meetings: Meeting[] }>("/api/meet/meetings"),
   meetListPage: (bucket: "upcoming" | "past", page: number, per = 6) =>
     req<{ meetings: Meeting[]; total: number }>(`/api/meet/meetings?bucket=${bucket}&page=${page}&per=${per}`),
@@ -50,7 +57,7 @@ export const meetApi = {
   meetUpdate: (id: string, body: { title: string; scheduled_start: string; scheduled_end: string }) => req<Meeting>(`/api/meet/meetings/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   // Room controls/access -- the backend only accepts these from the meeting's owner.
   meetControls: (id: string, c: MeetControls) => req<MeetControls>(`/api/meet/meetings/${id}/controls`, { method: "PATCH", body: JSON.stringify(c) }),
-  meetParticipants: (id: string) => req<MeetParticipant[]>(`/api/meet/meetings/${id}/participants`),
+  meetParticipants: (id: string) => req<RoomParticipant[]>(`/api/meet/meetings/${id}/participants`),
   meetKick: (id: string, identity: string) => req<{ status: string }>(`/api/meet/meetings/${id}/kick`, { method: "POST", body: JSON.stringify({ identity }) }),
   meetMute: (id: string, identity: string) => req<{ status: string }>(`/api/meet/meetings/${id}/mute`, { method: "POST", body: JSON.stringify({ identity }) }),
   meetCohosts: (id: string) => req<{ cohosts: string[] }>(`/api/meet/meetings/${id}/cohosts`),

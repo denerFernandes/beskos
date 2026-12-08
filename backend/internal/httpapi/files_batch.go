@@ -35,10 +35,9 @@ func (s *Server) handleCopyFile(w http.ResponseWriter, r *http.Request) {
 	if n := strings.TrimSpace(req.Name); n != "" {
 		name = n
 	}
-	prevMax, _ := s.q.MaxVersionByName(r.Context(), db.MaxVersionByNameParams{TenantID: mu.TenantID, Name: name})
 	rec, err := s.q.CreateStorageFile(r.Context(), db.CreateStorageFileParams{
 		TenantID: mu.TenantID, OwnerUserID: ownerPg(mu),
-		Name: name, BlobKey: f.BlobKey, Hash: f.Hash, Size: f.Size, Version: prevMax + 1, FolderID: f.FolderID,
+		Name: name, BlobKey: f.BlobKey, Hash: f.Hash, Size: f.Size, Version: 1, FolderID: f.FolderID,
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.record_failed")

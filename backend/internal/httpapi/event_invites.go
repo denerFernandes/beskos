@@ -35,14 +35,16 @@ type eventAttendee struct {
 // syncInvites makes the event's internal invitees match inviteeIDs (only valid colleagues from the
 // tenant). A nil list leaves the invitees untouched, so a partial update (for example a drag that
 // only moves the time) keeps them. Invitees who stay keep their RSVP; only new ones are notified.
-func (s *Server) syncInvites(ctx context.Context, ev db.Event, actor db.MailUser, inviteeIDs []string) {
+// Returns the invitees that were added.
+func (s *Server) syncInvites(ctx context.Context, ev db.Event, actor db.MailUser, inviteeIDs []string) map[uuid.UUID]bool {
+	added := map[uuid.UUID]bool{}
 	if inviteeIDs == nil {
-		return
+		return added
 	}
 	cur, err := s.q.ListEventInvites(ctx, ev.ID)
 	if err != nil {
 		log.Printf("events: listing invitees of %s: %v", ev.ID, err)
-		return
+		return added
 	}
 	prev := make([]uuid.UUID, 0, len(cur))
 	for _, i := range cur {
@@ -62,10 +64,12 @@ func (s *Server) syncInvites(ctx context.Context, ev db.Event, actor db.MailUser
 			log.Printf("events: adding invitee %s to %s: %v", uid, ev.ID, err)
 			continue
 		}
+		added[uid] = true
 		s.notifyUser(ctx, actor.TenantID, uid, "event_invite",
 			"Invitation: "+ev.Title, actor.Name+" invited you — "+ev.StartsAt.UTC().Format(time.RFC3339), eventLink(ev.ID, ev.StartsAt), uuid.Nil,
 			map[string]string{"actor": actor.Name, "title": ev.Title, "when": ev.StartsAt.UTC().Format(time.RFC3339)})
 	}
+	return added
 }
 
 // parseInviteeIDs turns the requested ids into unique UUIDs, dropping invalid ones and the actor.
@@ -203,21 +207,26 @@ func invitedOccurrences(iv db.ListInvitedEventsRow, from, to time.Time) []eventO
 
 // syncExternals rewrites the EXTERNAL invitees (emails from outside the organization) and sends
 // the invite by email to the NEW ones (best-effort: without SMTP configured, it just records them).
-// Minimal email validation; duplicates and empty entries are ignored.
-func (s *Server) syncExternals(ctx context.Context, ev db.Event, actor db.MailUser, emails []string) {
+// Minimal email validation; duplicates and empty entries are ignored. A nil list leaves them
+// untouched. Returns the addresses that were added.
+func (s *Server) syncExternals(ctx context.Context, ev db.Event, actor db.MailUser, emails []string) map[string]bool {
+	added := map[string]bool{}
 	if emails == nil {
-		return // request without the field: leave it alone (compatibility with old callers)
+		return added
 	}
 	cur, err := s.q.ListEventExternals(ctx, ev.ID)
 	if err != nil {
 		log.Printf("events: listing external guests of %s: %v", ev.ID, err)
-		return
+		return added
 	}
 	prev := map[string]bool{}
 	for _, e := range cur {
 		prev[e] = true
 	}
-	_ = s.q.DeleteEventExternals(ctx, ev.ID)
+	if err := s.q.DeleteEventExternals(ctx, ev.ID); err != nil {
+		log.Printf("events: clearing external guests of %s: %v", ev.ID, err)
+		return added
+	}
 	seen := map[string]bool{}
 	for _, raw := range emails {
 		email := strings.ToLower(strings.TrimSpace(raw))
@@ -228,24 +237,19 @@ func (s *Server) syncExternals(ctx context.Context, ev db.Event, actor db.MailUs
 		if err := s.q.AddEventExternal(ctx, db.AddEventExternalParams{
 			EventID: ev.ID, TenantID: ev.TenantID, Email: email,
 		}); err != nil {
+			log.Printf("events: adding external guest to %s: %v", ev.ID, err)
 			continue
 		}
 		if !prev[email] {
 			// People from OUTSIDE the organization have no app to receive the notification in: for
 			// them, we send an email. Whoever is internal is invited by `syncInvites` and gets an
 			// in-app notification.
-			who := actor.Name
-			if who == "" {
-				who = actor.Email
-			}
-			meetURL := ""
-			if ev.MeetingRoom != "" && s.publicURL != "" {
-				meetURL = s.publicURL + "/j/" + ev.MeetingRoom
-			}
-			s.sendMsg(email, notify.EventInvite(actor.Language, who, ev.Title,
-				ev.StartsAt.UTC().Format("02/01/2006 15:04")+" UTC", ev.Location, meetURL))
+			added[email] = true
+			s.sendMsg(email, notify.EventInvite(actor.Language, actorName(actor), ev.Title,
+				externalWhen(ev.StartsAt), ev.Location, s.meetURL(ev)))
 		}
 	}
+	return added
 }
 
 // handleEventExternals returns the event's external invitees (for the edit modal).

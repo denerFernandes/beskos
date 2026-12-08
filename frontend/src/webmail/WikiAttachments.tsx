@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { wikiApi } from "./backend";
 import { toast } from "./toast";
+import { formatBytes } from "./filesFormat";
 import { triggerDownload } from "../apiBase";
 import { DrivePickerDrawer } from "./DrivePickerDrawer";
 import { IcPaperclip, IcDownload, IcX, IcPlus } from "../panel/icons";
@@ -12,10 +13,9 @@ import "./wiki.css";
 // Attachments of a page: reuses Files. Search by name in the user's own files and link by
 // file_id (never a new upload). Download available to anyone who can view; attach/remove only to whoever can edit.
 
-const fmtSize = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export function WikiAttachments({ pageId, canEdit }: { pageId: string; canEdit: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [pickOpen, setPickOpen] = useState(false);
 
@@ -35,7 +35,7 @@ export function WikiAttachments({ pageId, canEdit }: { pageId: string; canEdit: 
         <div className="wiki-att-item" key={a.id}>
           <IcPaperclip size={14} />
           <span className="grow nm">{a.name}</span>
-          <span className="sz">{fmtSize(a.size)}</span>
+          <span className="sz">{formatBytes(a.size, i18n.language)}</span>
           <button className="ib" title={t("files.download")} onClick={() => triggerDownload(wikiApi.attachmentDownloadUrl(pageId, a.id), a.name)}><IcDownload size={14} /></button>
           {canEdit && <button className="ib danger" title={t("wiki.remove")} onClick={() => detach.mutate(a.id)}><IcX size={13} /></button>}
         </div>

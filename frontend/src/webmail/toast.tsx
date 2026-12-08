@@ -12,15 +12,30 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((s) => s());
 
+// A plain message that arrived while a toast with an action was showing; it is shown once that
+// toast closes, so the action (e.g. "Undo") stays reachable for its whole window.
+let queued: string | null = null;
+const PLAIN_MS = 2600;
+
 function show(next: ToastState, ms: number) {
   state = next;
   emit();
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => { state = { message: "" }; emit(); }, ms);
+  timer = setTimeout(close, ms);
+}
+
+function close() {
+  timer = null;
+  const next = queued;
+  queued = null;
+  if (next) { show({ message: next }, PLAIN_MS); return; }
+  state = { message: "" };
+  emit();
 }
 
 export function toast(message: string) {
-  show({ message }, 2600);
+  if (state.action && state.message) { queued = message; return; }
+  show({ message }, PLAIN_MS);
 }
 
 // Toast with an action button. Stays visible for `ms` (default 5s) to give time to react.
@@ -31,8 +46,7 @@ export function toastAction(message: string, label: string, onClick: () => void,
 // Closes the toast immediately (e.g. after the action is used).
 export function dismissToast() {
   if (timer) clearTimeout(timer);
-  state = { message: "" };
-  emit();
+  close();
 }
 
 export function ToastHost() {

@@ -7,7 +7,9 @@ import { api } from "../api";
 export function GroupPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
   const { t } = useTranslation();
   const groups = useQuery({ queryKey: ["groups"], queryFn: api.groups, retry: false });
-  const list = groups.data ?? [];
+  if (groups.isPending) return <p className="desc">…</p>;
+  if (groups.isError) return <p className="pnl-err">{t("groups.loadFailed")}</p>;
+  const list = groups.data;
   if (list.length === 0) return <p className="desc">{t("groups.noneYet")}</p>;
 
   const toggle = (id: string) =>

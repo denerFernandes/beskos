@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StorageFile } from "./backend";
 import { InlineConfirm } from "./InlineConfirm";
+import { QueryError } from "./QueryError";
 import { FileTypeIcon } from "./filetypes";
 import { IcTrash, IcRefresh } from "../panel/icons";
 
@@ -9,6 +10,9 @@ import { IcTrash, IcRefresh } from "../panel/icons";
 interface FilesTrashPanelProps {
   items: StorageFile[];
   isLoading: boolean;
+  /** Non-empty when the trash could not be loaded. */
+  error: string;
+  onRetry: () => void;
   onBack: () => void;
   onEmptyTrash: () => void;
   onRestore: (id: string) => void;
@@ -18,7 +22,7 @@ interface FilesTrashPanelProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
-export function FilesTrashPanel({ items, isLoading, onBack, onEmptyTrash, onRestore, onPurge, fmtSize, fmtDate, t }: FilesTrashPanelProps) {
+export function FilesTrashPanel({ items, isLoading, error, onRetry, onBack, onEmptyTrash, onRestore, onPurge, fmtSize, fmtDate, t }: FilesTrashPanelProps) {
   // Permanent deletion asks first: "all" = empty the trash, a file = purge that file.
   const [confirm, setConfirm] = useState<"all" | StorageFile | null>(null);
   const confirmQuestion = confirm === "all"
@@ -50,7 +54,7 @@ export function FilesTrashPanel({ items, isLoading, onBack, onEmptyTrash, onRest
               onConfirm={doConfirm} onCancel={() => setConfirm(null)} />
           </div>
         )}
-        {isLoading ? <div className="loading">…</div> : items.length === 0 ? (
+        {isLoading ? <div className="loading">{t("dashboard.loading")}</div> : error ? <QueryError message={error} onRetry={onRetry} /> : items.length === 0 ? (
           <div className="empty">{t("files.trashEmpty")}</div>
         ) : (
           <div className="dv-list">

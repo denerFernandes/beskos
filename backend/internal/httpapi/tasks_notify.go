@@ -105,6 +105,30 @@ func taskWatchers(card db.Card) []notifyTarget {
 	return out
 }
 
+// cardWatchers is taskWatchers plus the card's additional assignees.
+func (s *Server) cardWatchers(ctx context.Context, card db.Card) []notifyTarget {
+	out := taskWatchers(card)
+	extra, err := s.q.ListCardAssignees(ctx, card.ID)
+	if err != nil {
+		slog.Error("task watchers: additional assignees query failed", "card", card.ID, "err", err)
+		return out
+	}
+	for _, id := range extra {
+		out = append(out, notifyTarget{userID: id, kind: kindTaskAssigned})
+	}
+	return out
+}
+
+// notifyAssigned tells a person that a task was assigned to them. Unassigning, or assigning the
+// person who already had it, notifies no one.
+func (s *Server) notifyAssigned(ctx context.Context, actor db.MailUser, card db.Card, before, after pgtype.UUID) {
+	if !after.Valid || (before.Valid && before.Bytes == after.Bytes) {
+		return
+	}
+	s.notifyTask(ctx, actor, card, []notifyTarget{{userID: uuid.UUID(after.Bytes), kind: kindTaskAssigned}},
+		"Task assigned", card.Title)
+}
+
 // notifyTask records the bell notification and sends e-mail to whoever hasn't turned it off.
 // Best-effort on purpose: an e-mail failing can't take down the comment the person just wrote.
 func (s *Server) notifyTask(ctx context.Context, actor db.MailUser, card db.Card, targets []notifyTarget, title, body string) {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend, colleaguesApi, type Card, type Column } from "./backend";
 import { toast } from "./toast";
+import { cardPersonKey } from "./kanbanEdits";
 import { initials, hueFor } from "./util";
 import { IcTrash, IcX, IcPlus } from "../panel/icons";
 
@@ -87,24 +88,26 @@ export function BoardTimelineView({ cols, onCard, locale }: { cols: Col[]; onCar
   );
 }
 
-// ---- Swimlanes: lanes by assignee, each showing the columns with that assignee's cards. ----
+// ---- Swimlanes: lanes by primary assignee (keyed by user id), each showing the columns with that
+// assignee's cards. The unassigned lane goes last. ----
 export function SwimlaneBoard({ cols, onCard }: { cols: Col[]; onCard: (c: Card) => void }) {
   const { t } = useTranslation();
   const lanes = useMemo(() => {
-    const names = new Set<string>();
-    cols.forEach((c) => c.cards.forEach((k) => names.add(k.assignee_name || k.assignee || "")));
-    return [...names].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+    const byKey = new Map<string, string>();
+    cols.forEach((c) => c.cards.forEach((k) => byKey.set(cardPersonKey(k), k.assignee_name || k.assignee || "")));
+    return [...byKey].map(([key, name]) => ({ key, name }))
+      .sort((a, b) => (a.key === "" ? 1 : b.key === "" ? -1 : a.name.localeCompare(b.name)));
   }, [cols]);
   return (
     <div className="kb-swim">
-      {lanes.map((lane) => (
+      {lanes.map(({ key: lane, name }) => (
         <div className="swim-lane" key={lane || "none"}>
-          <div className="swim-h">{lane ? <><span className="av xs" style={{ background: hueFor(lane) }}>{initials(lane)}</span>{lane}</> : t("webmail.kanban.unassigned")}</div>
+          <div className="swim-h">{lane ? <><span className="av xs" style={{ background: hueFor(name) }}>{initials(name)}</span>{name}</> : t("webmail.kanban.unassigned")}</div>
           <div className="swim-cols">
             {cols.map(({ column, cards }) => (
               <div className="swim-col" key={column.id}>
                 <div className="swim-col-h"><span className="cdot" style={{ background: column.color }} />{column.name}</div>
-                {cards.filter((c) => (c.assignee_name || c.assignee || "") === lane).map((c) => (
+                {cards.filter((c) => cardPersonKey(c) === lane).map((c) => (
                   <button className="swim-card" key={c.id} onClick={() => onCard(c)}>{c.card_key && <b className="kkey">{c.card_key}</b>}{c.title}</button>
                 ))}
               </div>
@@ -116,8 +119,9 @@ export function SwimlaneBoard({ cols, onCard }: { cols: Col[]; onCard: (c: Card)
   );
 }
 
-// ---- Automation manager: when a card enters a column → action. ----
-export function AutomationsModal({ boardId, cols, onClose }: { boardId: string; cols: Col[]; onClose: () => void }) {
+// ---- Automation manager: when a card enters a column → action. Everyone with access reads the
+// rules; only a board manager adds or removes them. ----
+export function AutomationsModal({ boardId, cols, canManage, onClose }: { boardId: string; cols: Col[]; canManage: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const rules = useQuery({ queryKey: ["automations", boardId], queryFn: () => backend.automations(boardId), retry: false });
@@ -142,7 +146,7 @@ export function AutomationsModal({ boardId, cols, onClose }: { boardId: string; 
       <div className="tk modal-sm" onMouseDown={(e) => e.stopPropagation()}>
         <header><span>{t("webmail.kanban.automations")}</span><button className="ib" title={t("common.close")} onClick={onClose}><IcX size={15} /></button></header>
         <div className="tk-body">
-          <div className="auto-add">
+          {canManage && <div className="auto-add">
             <span>{t("webmail.kanban.autoWhenEnter")}</span>
             <select value={col} onChange={(e) => setCol(e.target.value)}><option value="">—</option>{cols.map((c) => <option key={c.column.id} value={c.column.id}>{c.column.name}</option>)}</select>
             <select value={action} onChange={(e) => setAction(e.target.value)}>
@@ -153,11 +157,13 @@ export function AutomationsModal({ boardId, cols, onClose }: { boardId: string; 
             {action === "assign" && <select value={value} onChange={(e) => setValue(e.target.value)}><option value="">—</option>{(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name || p.email}</option>)}</select>}
             {action === "label" && <input placeholder={t("webmail.kanban.label")} value={value} onChange={(e) => setValue(e.target.value)} />}
             <button className="add" title={t("common.create")} disabled={!col || (action !== "archive" && !value) || add.isPending} onClick={() => add.mutate()}><IcPlus size={13} /></button>
-          </div>
+          </div>}
           <div className="auto-list">
-            {(rules.data ?? []).length === 0 ? <p className="desc">{t("webmail.kanban.noAutomations")}</p>
+            {rules.isError ? <p className="err" role="alert">{t("webmail.kanban.automationsLoadFailed")}</p>
+              : rules.isLoading ? <div className="loading">…</div>
+              : (rules.data ?? []).length === 0 ? <p className="desc">{t("webmail.kanban.noAutomations")}</p>
               : (rules.data ?? []).map((a) => (
-                <div className="auto-row" key={a.id}><span className="grow">{describe(a)}</span><button className="ib" title={t("common.delete")} onClick={() => del.mutate(a.id)}><IcTrash size={14} /></button></div>
+                <div className="auto-row" key={a.id}><span className="grow">{describe(a)}</span>{canManage && <button className="ib" title={t("common.delete")} onClick={() => del.mutate(a.id)}><IcTrash size={14} /></button>}</div>
               ))}
           </div>
         </div>

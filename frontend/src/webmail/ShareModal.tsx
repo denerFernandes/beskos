@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { backend, colleaguesApi, contactsApi, type StorageFile, type Share } from "./backend";
+import { backend, colleaguesApi, contactsApi, isOfficeFile, type StorageFile, type Share } from "./backend";
 import { useUserSettings } from "./useSettings";
 import { toast } from "./toast";
 import { hueFor } from "./util";
@@ -9,6 +9,8 @@ import { Avatar } from "./Avatar";
 import { IcTrash, IcLink, IcSearch } from "../panel/icons";
 import { publicUrl } from "../apiBase";
 import { linkOptions } from "./filesApi";
+import { InlineConfirm } from "./InlineConfirm";
+import { QueryError } from "./QueryError";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -60,7 +62,7 @@ function PeopleSearch({ onAdd, disabled }: { onAdd: (email: string) => void; dis
             </button>
           ))}
           {isEmail && !hits.some((h) => h.email.toLowerCase() === q.trim().toLowerCase()) && (
-            <button type="button" className="invp-ext" onMouseDown={(e) => { e.preventDefault(); pick(q.trim()); }}>
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); pick(q.trim()); }}>
               <span className="av" style={{ background: hueFor(q.trim()) }}>@</span>
               <span className="cinfo"><b>{t("invp.inviteExternal")}</b><i>{q.trim()}</i></span>
             </button>
@@ -122,7 +124,18 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
     },
     onError: (e) => toast((e as Error).message),
   });
-  const remove = useMutation({ mutationFn: (s: Share) => backend.removeShare(file.id, s.id), onSuccess: refresh, onError: (e) => toast((e as Error).message) });
+  // An address that is not a member of the organization receives the file through the public link.
+  // The owner confirms that first; removing such a person later does not revoke the link.
+  const colleaguesQ = useQuery({ queryKey: ["colleagues"], queryFn: () => colleaguesApi.list(), retry: false });
+  const isMember = (email: string) =>
+    (colleaguesQ.data ?? []).some((c) => c.email.toLowerCase() === email.trim().toLowerCase());
+  const [pendingExternal, setPendingExternal] = useState<string | null>(null);
+  const requestAdd = (email: string) => { if (isMember(email)) add.mutate(email); else setPendingExternal(email); };
+  const remove = useMutation({
+    mutationFn: (s: Share) => backend.removeShare(file.id, s.id),
+    onSuccess: (_r, s) => { refresh(); if (pubToken && !isMember(s.principal)) toast(t("drive.externalRemovedLinkActive")); },
+    onError: (e) => toast((e as Error).message),
+  });
 
   // PUBLIC link state (no login): opens in OnlyOffice, with permission + password + expiry + download.
   const pubLinkQ = useQuery({ queryKey: ["file-link", file.id], queryFn: () => backend.getFileLink(file.id), retry: false });
@@ -154,6 +167,8 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
   // "General access" scope: one at a time (Google style). Picking one clears the others.
   const scope: Scope = pubToken ? "public" : orgShare ? "org" : "restricted";
   const orgPerm: "view" | "edit" = orgShare?.level === "editor" ? "edit" : "view";
+  // Office files open in the editor; any other file opens from Drive (viewer or download).
+  const orgLink = publicUrl(isOfficeFile(file.name) ? `/mail/files/edit/${file.id}` : `/mail/files/file/${file.id}`);
   const setScope = useMutation({
     mutationFn: async (next: Scope) => {
       if (next !== "public" && pubToken) await backend.revokeFileLink(file.id);
@@ -180,12 +195,16 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
         <header><span>{t("files.shareTitle", { name: file.name })}</span><button className="ib" title={t("common.close")} onClick={onClose}>✕</button></header>
         <div className="body">
           <div className="share-add">
-            <PeopleSearch disabled={add.isPending} onAdd={(email) => add.mutate(email)} />
+            <PeopleSearch disabled={add.isPending} onAdd={requestAdd} />
             <select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="leitor">{t("files.roleViewer")}</option>
               <option value="editor">{t("files.roleEditor")}</option>
             </select>
           </div>
+          {pendingExternal && (
+            <InlineConfirm question={t("drive.shareExternalConfirm", { email: pendingExternal })} actionLabel={t("drive.shareExternalAction")}
+              busy={add.isPending} onConfirm={() => { add.mutate(pendingExternal); setPendingExternal(null); }} onCancel={() => setPendingExternal(null)} />
+          )}
           <p className="share-hint">{t("files.addPeopleHint")}</p>
 
           {myGroups.length > 0 && (
@@ -204,6 +223,7 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
             <div className="grow"><div className="who">{t("files.you")}</div></div>
             <span className="tx" style={{ color: "var(--faint)", fontSize: 12 }}>{t("files.owner")}</span>
           </div>
+          {sharesQ.isError && <QueryError message={t("drive.sharesLoadFailed")} onRetry={() => void sharesQ.refetch()} />}
           {people.map((s) => (
             <div className="share-row" key={s.id}>
               <Avatar email={s.principal} name={s.principal} size={30} />
@@ -246,8 +266,8 @@ export function ShareModal({ file, onClose }: { file: StorageFile; onClose: () =
 
           {scope === "org" && (
             <div className="link-box">
-              <input readOnly value={publicUrl(`/mail/files/edit/${file.id}`)} onFocus={(e) => e.target.select()} />
-              <button className="chipbtn" onClick={() => { navigator.clipboard?.writeText(publicUrl(`/mail/files/edit/${file.id}`)); toast(t("files.linkCopied")); }}>{t("files.copyLink")}</button>
+              <input readOnly value={orgLink} onFocus={(e) => e.target.select()} />
+              <button className="chipbtn" onClick={() => { navigator.clipboard?.writeText(orgLink); toast(t("files.linkCopied")); }}>{t("files.copyLink")}</button>
             </div>
           )}
 

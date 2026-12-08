@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} de {{total}} obrigatórios publicados",
     "dnsOptionalCount": "{{n}} opcionais",
     "dnsShow": "Mostrar {{n}}",
-    "dnsHide": "Ocultar"
+    "dnsHide": "Ocultar",
+    "loadFailed": "Não foi possível carregar os domínios.",
+    "detailLoadFailed": "Não foi possível carregar este domínio.",
+    "dnsCheckFailed": "Não foi possível concluir a verificação de DNS."
   },
   "webmail": {
     "list": {
       "to": "Para: {{who}}",
       "toMany": "Para: {{who}} e +{{n}}",
-      "toNobody": "Para: (sem destinatário)"
+      "toNobody": "Para: (sem destinatário)",
+      "loadFailed": "Não foi possível carregar as mensagens.",
+      "searchMinChars": "Informe pelo menos dois caracteres para pesquisar.",
+      "resize": "Redimensionar a lista de mensagens",
+      "folders": "Pastas"
     },
     "searchPlaceholder": "Buscar em e-mails, pessoas e anexos",
     "searchResults": "Resultados da busca",
@@ -319,7 +326,18 @@
         "overQuota": "A caixa de e-mail não tem mais espaço. Libere espaço e tente novamente.",
         "forbiddenFrom": "O endereço remetente selecionado não tem permissão para enviar esta mensagem.",
         "notFound": "O rascunho não existe mais no servidor. Salve a mensagem novamente."
-      }
+      },
+      "fmt": {
+        "bold": "Negrito",
+        "italic": "Itálico",
+        "underline": "Sublinhado",
+        "bulletList": "Lista com marcadores",
+        "numberedList": "Lista numerada",
+        "quote": "Citação",
+        "clear": "Limpar formatação"
+      },
+      "linkInvalid": "Informe um endereço web (https://) ou um endereço de e-mail.",
+      "templatesError": "Não foi possível carregar os modelos."
     },
     "reader": {
       "none": "Selecione uma mensagem para ler.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Imagens bloqueadas ({{n}}) — mensagem em Spam.",
       "showImages": "Mostrar imagens",
       "spamTitle": "Por que esta mensagem está no Spam?",
-      "spamWhy": "É semelhante a outras identificadas como spam. Links e imagens estão bloqueados por segurança."
+      "spamWhy": "É semelhante a outras identificadas como spam. Links e imagens estão bloqueados por segurança.",
+      "loadFailed": "Não foi possível carregar a conversa.",
+      "notFound": "Esta mensagem não está mais disponível. Ela pode ter sido excluída ou movida.",
+      "replyOptions": "Mais opções de resposta",
+      "bodyFrame": "Conteúdo da mensagem",
+      "attachmentFailed": "Não foi possível carregar o anexo."
     },
     "apps": {
       "today": "Hoje",
@@ -516,7 +539,23 @@
       "deleteColumnConfirmEmpty": "Excluir a coluna {{name}}? As tarefas arquivadas nesta coluna também são excluídas. Esta ação não pode ser desfeita.",
       "deleteCardConfirm": "Excluir a tarefa {{key}}, com seus comentários, checklist e histórico? Esta ação não pode ser desfeita.",
       "deleteBoardConfirm_many": "Excluir o quadro {{name}}, com suas colunas, {{count}} tarefas e eventuais tarefas arquivadas? Esta ação não pode ser desfeita.",
-      "deleteColumnConfirm_many": "Excluir a coluna {{name}}, com {{count}} tarefas e eventuais tarefas arquivadas nela? Esta ação não pode ser desfeita."
+      "deleteColumnConfirm_many": "Excluir a coluna {{name}}, com {{count}} tarefas e eventuais tarefas arquivadas nela? Esta ação não pode ser desfeita.",
+      "boardsLoadFailed": "Não foi possível carregar os quadros.",
+      "boardLoadFailed": "Não foi possível carregar o quadro.",
+      "cardNotFound": "Esta tarefa não está no quadro. Ela pode ter sido arquivada, excluída ou movida para outro quadro.",
+      "viewerHint": "Acesso somente leitura. Alterações neste quadro exigem acesso de editor.",
+      "archivedTitle": "Arquivados",
+      "archivedCards": "Tarefas arquivadas deste quadro",
+      "archivedBoards": "Quadros arquivados",
+      "noArchivedCards": "Não há tarefas arquivadas neste quadro.",
+      "noArchivedBoards": "Não há quadros arquivados.",
+      "archivedLoadFailed": "Não foi possível carregar os itens arquivados.",
+      "restore": "Restaurar",
+      "cardRestored": "Tarefa restaurada",
+      "boardRestored": "Quadro restaurado",
+      "automationsLoadFailed": "Não foi possível carregar as automações.",
+      "checklistLoadFailed": "Não foi possível carregar a checklist.",
+      "attachmentsLoadFailed": "Não foi possível carregar os anexos."
     },
     "calendar": {
       "newEvent": "Novo evento",
@@ -532,7 +571,13 @@
       "emails": "Precisam de atenção",
       "noEvents": "Nada na agenda hoje.",
       "noTasks": "Nenhuma tarefa pendente.",
-      "noAI": "Assistente de IA indisponível."
+      "noAI": "Assistente de IA indisponível.",
+      "loading": "Carregando…",
+      "loadError": "Não foi possível carregar estas informações.",
+      "sourcesError": "Parte das informações de hoje não pôde ser carregada, por isso o resumo não foi gerado.",
+      "aiError": "Não foi possível gerar o resumo.",
+      "allDay": "Dia inteiro",
+      "noEmails": "Nenhuma mensagem na caixa de entrada."
     },
     "files": {
       "title": "Arquivos",
@@ -559,7 +604,8 @@
       "retrying": "O envio falhou. Uma nova tentativa está agendada.",
       "openDraft": "Abrir rascunho",
       "dismiss": "Remover",
-      "canceledForEdit": "O envio agendado desta mensagem foi cancelado porque ela foi aberta para edição."
+      "canceledForEdit": "O envio agendado desta mensagem foi cancelado porque ela foi aberta para edição.",
+      "loadFailed": "Não foi possível carregar os envios agendados."
     },
     "templates": {
       "title": "Modelos de resposta",
@@ -633,7 +679,8 @@
     "pwHintCommon": "Contém uma palavra muito usada em senhas.",
     "pwHintRepeat": "Evite repetições (\"abcabcabc\" é pouco mais difícil que \"abc\").",
     "pwHintSequence": "Evite sequências do teclado ou do alfabeto.",
-    "pwHintWeak": "Adicione outra palavra, ou combine maiúsculas, números e símbolos."
+    "pwHintWeak": "Adicione outra palavra, ou combine maiúsculas, números e símbolos.",
+    "openSearch": "Pesquisar"
   },
   "settings": {
     "title": "Configurações",
@@ -771,7 +818,8 @@
   "errors": {
     "generic": "Algo deu errado",
     "unauthorized": "Credenciais inválidas",
-    "http": "Erro de comunicação (HTTP {{status}})"
+    "http": "Erro de comunicação (HTTP {{status}})",
+    "network": "Erro de rede. Verifique a conexão e tente novamente."
   },
   "server": {
     "chat.cannot_delete_general": "O canal padrão não pode ser excluído.",
@@ -843,6 +891,32 @@
         "archived": "{{channel}} está arquivado.",
         "not_member": "O autor não participa mais de {{channel}}.",
         "failed": "O envio para {{channel}} falhou."
+      },
+      "booking_new": {
+        "t": "Nova reserva: {{name}}",
+        "b": "{{name}} ({{email}}) agendou uma reunião para {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} quer entrar",
+        "b": "{{name}} está aguardando aprovação para entrar em {{title}}"
+      },
+      "event_reminder": {
+        "t": "Lembrete: {{title}}",
+        "b": "Início: {{when}}"
+      },
+      "event_updated": {
+        "t": "Evento remarcado: {{title}}",
+        "b": "{{actor}} alterou o horário · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Evento cancelado: {{title}}",
+        "b": "{{actor}} cancelou o evento marcado para {{when}}"
+      },
+      "task_due_soon": {
+        "t": "Prazo próximo: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Em atraso: {{card}}"
       }
     },
     "rsvp": {
@@ -1261,8 +1335,6 @@
     "profile.failed": "Não foi possível salvar o perfil",
     "security.invalid_method": "Método de MFA inválido",
     "mfa.org_required": "Sua organização exige verificação em duas etapas — ela não pode ser desativada",
-    "notif.booking_new.t": "Nova reserva: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) agendou uma reunião para {{when}}",
     "booking.not_found": "Página de agendamento não encontrada",
     "booking.slot_taken": "Horário já ocupado",
     "booking.save_failed": "Falha ao salvar as configurações",
@@ -1270,14 +1342,10 @@
     "timeoff.invalid_date": "Data inválida",
     "timeoff.create_failed": "Falha ao marcar a ausência",
     "timeoff.invalid_body": "Requisição inválida",
-    "notif.event_cancelled.t": "Evento cancelado: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} cancelou o evento de {{when}}",
     "billing.no_subscription": "Sem assinatura ativa",
     "billing.cancel_failed": "Falha ao cancelar",
     "billing.resume_failed": "Falha ao retomar",
     "billing.portal_failed": "Falha ao abrir o portal de pagamento",
-    "notif.meet_knock.t": "{{name}} quer entrar",
-    "notif.meet_knock.b": "{{name}} está aguardando aprovação para entrar em {{title}}",
     "chat.cannot_archive_general": "O canal padrão não pode ser arquivado.",
     "chat.channel_archived": "Este canal está arquivado — é somente leitura.",
     "rbac.cannot_grant": "Você não pode conceder nem revogar uma permissão que não possui.",
@@ -1354,7 +1422,11 @@
     "meet.removed": "Um organizador removeu esta conta da reunião. A entrada volta a ser possível após o término da reunião.",
     "meet.cannot_kick_owner": "O proprietário da reunião não pode ser removido da reunião.",
     "meet.recording_active": "Já existe uma gravação em andamento nesta reunião.",
-    "notes.conflict": "A nota foi alterada por outra pessoa."
+    "notes.conflict": "A nota foi alterada por outra pessoa.",
+    "events.end_before_start": "O término do evento deve ser posterior ao início.",
+    "contacts.import_error": "Não foi possível importar os contatos. Tente novamente em instantes.",
+    "storage.file_in_use": "Este arquivo ainda é usado no chat, na wiki ou nas tarefas e não pode ser excluído definitivamente. Remova-o primeiro nesses locais.",
+    "meet.invalid_time": "O horário de término deve ser posterior ao horário de início."
   },
   "members": {
     "title": "Membros",
@@ -1393,7 +1465,8 @@
     "phone": "Telefone",
     "sendCode": "Enviar código",
     "enabled": "Ativado",
-    "disabled": "Verificação em duas etapas desativada"
+    "disabled": "Verificação em duas etapas desativada",
+    "phonePh": "+55 11 99999-9999"
   },
   "billing": {
     "title": "Plano e uso",
@@ -1515,7 +1588,10 @@
     "groups": "Equipes",
     "apps": "Apps",
     "appsHint": "Ative ou desative apps da organização. Os desativados desaparecem do menu para todos, suas integrações são interrompidas e o assistente de IA perde o acesso (ferramentas e agente) a eles.",
-    "appsSaved": "Apps atualizados"
+    "appsSaved": "Apps atualizados",
+    "loadFailed": "Não foi possível carregar o console de administração.",
+    "overviewLoadFailed": "Alguns números não puderam ser carregados.",
+    "appsLoadFailed": "Não foi possível carregar a lista de aplicativos."
   },
   "branding": {
     "subtitle": "Personalize a cor e o logotipo da sua organização. Eles aparecem no topo e na tela de login.",
@@ -1550,7 +1626,8 @@
     "logoWhiteDark": "Forçar logotipo branco no modo escuro",
     "previewLight": "claro",
     "previewDark": "escuro",
-    "logoWhiteDarkHint": "Útil para logotipos escuros que desaparecem no fundo escuro — o logotipo vira uma silhueta branca."
+    "logoWhiteDarkHint": "Útil para logotipos escuros que desaparecem no fundo escuro — o logotipo vira uma silhueta branca.",
+    "loadFailed": "Não foi possível carregar a aparência salva. Alterações indisponíveis até o carregamento."
   },
   "pro": {
     "upsellTitle": "Disponível na edição Pro",
@@ -1655,7 +1732,12 @@
     "notOwnerHint": "Você vê este contato porque um dos grupos dele foi compartilhado com você. Somente o proprietário pode editá-lo.",
     "deleteConfirm": "Excluir {{name}}? O contato e todas as suas notas são removidos permanentemente.",
     "deleteGroupConfirm": "Excluir o grupo {{name}}? Os contatos do grupo são mantidos; o grupo e o seu compartilhamento são removidos.",
-    "sharesLoadFailed": "Não foi possível carregar o compartilhamento atual deste grupo. Não é possível salvar até que ele seja carregado."
+    "sharesLoadFailed": "Não foi possível carregar o compartilhamento atual deste grupo. Não é possível salvar até que ele seja carregado.",
+    "loadFailed": "Não foi possível carregar os contatos.",
+    "groupsLoadFailed": "Não foi possível carregar os grupos de contatos.",
+    "sharedMark": "Compartilhado",
+    "sharedBy": "Compartilhado por {{name}}",
+    "domainPh": "empresa.com.br"
   },
   "files": {
     "title": "Arquivos",
@@ -1815,7 +1897,8 @@
     "aiUnavailable": "IA indisponível nesta instalação.",
     "ai_base_url": "URL",
     "ai_api_key": "Chave",
-    "ai_model": "Modelo"
+    "ai_model": "Modelo",
+    "scriptFailed": "Não foi possível carregar o editor de documentos."
   },
   "meet": {
     "prejoin": {
@@ -2001,12 +2084,25 @@
     "presNext": "Próximo slide",
     "presBarHide": "Recolher barra",
     "presBarShow": "Mostrar barra",
-    "permissions": "Permissões"
+    "permissions": "Permissões",
+    "windowTitle": "Beskos — Sala de reunião",
+    "roomLockedTitle": "A sala está bloqueada",
+    "guestRemoved": "Um anfitrião removeu este participante da reunião.",
+    "knockExpired": "O pedido de entrada expirou sem resposta. É possível enviá-lo novamente.",
+    "loadingList": "Carregando reuniões…",
+    "peopleLoading": "Carregando participantes…",
+    "peopleLoadFailed": "Não foi possível carregar a lista de participantes.",
+    "recDeleteConfirm": "A gravação será excluída permanentemente.",
+    "cancelConfirm": "A reunião será cancelada para todos os participantes.",
+    "cancelMeeting": "Cancelar reunião",
+    "endBeforeStart": "O horário de término deve ser posterior ao horário de início."
   },
   "notif": {
     "title": "Notificações",
     "readAll": "Marcar todas como lidas",
-    "empty": "Nenhuma notificação."
+    "empty": "Nenhuma notificação.",
+    "loadError": "Não foi possível carregar as notificações.",
+    "actionError": "Não foi possível atualizar a notificação."
   },
   "cal": {
     "view_month": "Mês",
@@ -2105,7 +2201,16 @@
     "editSeries": "Editar série",
     "deleteSeries": "Excluir série",
     "seriesNote": "As alterações se aplicam a todas as ocorrências deste evento recorrente.",
-    "loadFailedNoSave": "Não foi possível carregar os detalhes do evento. O salvamento fica desativado até que a página seja recarregada."
+    "loadFailedNoSave": "Não foi possível carregar os detalhes do evento. O salvamento fica desativado até que a página seja recarregada.",
+    "loadFailed": "Não foi possível carregar a agenda.",
+    "prevPeriod": "Anterior",
+    "nextPeriod": "Próximo",
+    "showMore_one": "Mostrar mais {{count}} evento",
+    "showMore_other": "Mostrar mais {{count}} eventos",
+    "endBeforeStart": "O término deve ser posterior ao início.",
+    "dateRequired": "Informe a data e os horários do evento.",
+    "deleteCategoryConfirm": "Excluir a categoria \"{{name}}\"? Ela é removida para toda a organização.",
+    "showMore_many": "Mostrar mais {{count}} eventos"
   },
   "chat": {
     "youSuffix": " (você)",
@@ -2474,7 +2579,12 @@
     "multiHint": "Um usuário pode estar em várias equipes. Entrar em uma equipe também inclui o usuário no canal dela no chat.",
     "save": "Salvar",
     "saved": "Equipes atualizadas",
-    "noneYet": "Nenhuma equipe criada ainda."
+    "noneYet": "Nenhuma equipe criada ainda.",
+    "loadFailed": "Não foi possível carregar os grupos.",
+    "membersLoadFailed": "Não foi possível carregar os membros deste grupo.",
+    "peopleLoadFailed": "Não foi possível carregar a lista de pessoas.",
+    "deleteConfirm": "Excluir o grupo {{name}}? O canal de chat e o seu histórico são mantidos.",
+    "removeMemberConfirm": "Remover {{name}} deste grupo e do seu canal?"
   },
   "crm": {
     "transfer": "Transferir",
@@ -2547,7 +2657,12 @@
     "stOfTotal": "de {{n}}",
     "searchContact": "Buscar contato…",
     "linkContact": "Contato vinculado",
-    "mergeConfirm": "Mesclar {{dup}} em {{keep}}? {{dup}} é excluído. Os endereços de e-mail, telefones, tags, grupos, notas e tarefas passam para {{keep}}; quando ambos têm nome, cargo ou empresa, prevalecem os de {{keep}}."
+    "mergeConfirm": "Mesclar {{dup}} em {{keep}}? {{dup}} é excluído. Os endereços de e-mail, telefones, tags, grupos, notas e tarefas passam para {{keep}}; quando ambos têm nome, cargo ou empresa, prevalecem os de {{keep}}.",
+    "notesLoadFailed": "Não foi possível carregar as notas.",
+    "tasksLoadFailed": "Não foi possível carregar as tarefas.",
+    "deleteNote": "Excluir nota",
+    "deleteNoteConfirm": "Excluir esta nota? Ela é removida permanentemente.",
+    "noteDeleted": "Nota excluída"
   },
   "comments": {
     "title": "Comentários",
@@ -2556,7 +2671,8 @@
     "send": "Comentar",
     "reply": "Responder",
     "replyingTo": "Respondendo a {{who}}",
-    "hint": "⌘/Ctrl + Enter envia. As pessoas mencionadas recebem um e-mail."
+    "hint": "⌘/Ctrl + Enter envia. As pessoas mencionadas recebem um e-mail.",
+    "loadFailed": "Não foi possível carregar os comentários."
   },
   "vacation": {
     "title": "Resposta de férias",
@@ -2630,7 +2746,11 @@
     "replyHint": "A resposta automática é enviada uma vez por dia para a mesma pessoa — caso contrário, duas respostas automáticas conversariam indefinidamente.",
     "folderGone": "A pasta desta regra não existe mais. O servidor criaria uma nova sem aviso — escolha outra.",
     "on": "Ativada",
-    "off": "Desativada"
+    "off": "Desativada",
+    "loadFailed": "Não foi possível carregar as regras.",
+    "saveFailed": "Não foi possível salvar as regras. Nenhuma alteração foi aplicada.",
+    "deleteConfirm": "Excluir a regra \"{{name}}\"?",
+    "forwardPh": "nome@empresa.com"
   },
   "announce": {
     "title": "Avisos da organização",
@@ -2816,7 +2936,8 @@
       "trabalho": "Trabalho"
     },
     "auditTitle": "O que o assistente fez",
-    "auditHint": "Cada ação executada, com o que foi feito e sobre o quê."
+    "auditHint": "Cada ação executada, com o que foi feito e sobre o quê.",
+    "loadFailed": "Não foi possível carregar a memória."
   },
   "public": {
     "guest": "Convidado",
@@ -3003,7 +3124,10 @@
       "question": "Esta página tem alterações não salvas. Ao sair, elas serão descartadas.",
       "discard": "Descartar alterações"
     },
-    "commentDeleteConfirm": "Este comentário será excluído permanentemente."
+    "commentDeleteConfirm": "Este comentário será excluído permanentemente.",
+    "loading": "Carregando…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Remover o acesso de {{name}}?"
   },
   "drivePicker": {
     "title": "Escolher do Drive",
@@ -3031,7 +3155,10 @@
     "methodDesc": "Qual segundo fator satisfaz a política.",
     "methodShort_any": "TOTP ou SMS",
     "methodShort_totp": "Somente TOTP",
-    "methodShort_sms": "Somente SMS"
+    "methodShort_sms": "Somente SMS",
+    "loadFailed": "Não foi possível carregar a política de segurança. Alterações indisponíveis.",
+    "confirmOn": "Salvar esta política encerra todas as sessões ativas da organização, exceto esta.",
+    "confirmOnAction": "Salvar e encerrar sessões"
   },
   "mfaGate": {
     "title": "A sua organização exige verificação em duas etapas",
@@ -3179,7 +3306,10 @@
     "deliversTo": "entrega em {{who}}",
     "remove": "Remover alias",
     "created": "Alias criado.",
-    "removed": "Alias removido."
+    "removed": "Alias removido.",
+    "loadFailed": "Não foi possível carregar os aliases.",
+    "peopleLoadFailed": "Não foi possível carregar a lista de pessoas. Não é possível criar aliases.",
+    "removeConfirm": "Remover o alias {{address}}? As mensagens enviadas a ele deixarão de ser entregues."
   },
   "subscribe": {
     "title": "Assinar o Beskos",
@@ -3335,7 +3465,8 @@
     "loadLatest": "Carregar a versão mais recente",
     "keepMine": "Manter esta versão",
     "richInPanel": "Esta nota contém formatação que o painel da reunião não consegue editar. A edição pode ser feita em Notas.",
-    "openInNotes": "Abrir em Notas"
+    "openInNotes": "Abrir em Notas",
+    "draftConflict": "Este dispositivo guarda alterações não salvas desta nota de um acesso anterior, e a nota foi alterada desde então."
   },
   "accountBanner": {
     "domainUnpublished": "O domínio {{domain}} ainda não está publicado no DNS. Até que esteja, nenhum e-mail chega e o envio fica bloqueado.",
@@ -3355,7 +3486,9 @@
     "new": "Novo",
     "empty": "Ainda não há documentos. Crie um e ele aparecerá aqui — e no Drive, onde fica armazenado.",
     "noMatch": "Nenhum documento com esse nome.",
-    "sharedWithMe": "compartilhado com você"
+    "sharedWithMe": "compartilhado com você",
+    "loadFailed": "Não foi possível carregar os documentos.",
+    "openLocation": "Mostrar no Drive"
   },
   "migration": {
     "title": "Importar e-mails",
@@ -3468,6 +3601,19 @@
     "linkRemovePassword": "Remover senha",
     "linkPasswordWillClear": "A senha será removida quando as alterações forem aplicadas",
     "folderDeleted_many": "Pasta excluída. {{count}} arquivos foram movidos para a lixeira.",
-    "emptyTrashConfirm_many": "Excluir permanentemente {{count}} arquivos da lixeira? Esta ação não pode ser desfeita."
+    "emptyTrashConfirm_many": "Excluir permanentemente {{count}} arquivos da lixeira? Esta ação não pode ser desfeita.",
+    "storageUsedUnlimited": "{{used}} em uso · armazenamento sem limite",
+    "trashKept_one": "{{count}} arquivo ainda é usado no chat, na wiki ou nas tarefas e permanece na lixeira.",
+    "trashKept_other": "{{count}} arquivos ainda são usados no chat, na wiki ou nas tarefas e permanecem na lixeira.",
+    "loadFailed": "Não foi possível carregar os arquivos.",
+    "searchFailed": "Não foi possível concluir a pesquisa.",
+    "sharedLoadFailed": "Não foi possível carregar os arquivos compartilhados com o usuário.",
+    "trashLoadFailed": "Não foi possível carregar a lixeira.",
+    "versionsLoadFailed": "Não foi possível carregar o histórico de versões.",
+    "sharesLoadFailed": "Não foi possível carregar a lista de pessoas com acesso.",
+    "shareExternalConfirm": "{{email}} não pertence à organização. Um link público para este arquivo é criado e enviado a este endereço por e-mail. Qualquer pessoa com o link pode abrir o arquivo.",
+    "shareExternalAction": "Compartilhar por link",
+    "externalRemovedLinkActive": "Acesso removido. O link público enviado por e-mail continua ativo até que o Acesso geral seja definido como Restrito.",
+    "trashKept_many": "{{count}} arquivos ainda são usados no chat, na wiki ou nas tarefas e permanecem na lixeira."
   }
 }

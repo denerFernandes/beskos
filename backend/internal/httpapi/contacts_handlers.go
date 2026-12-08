@@ -21,9 +21,12 @@ import (
 // EDITING/DELETING is owner-only — viewing ≠ touching. Leaving a NOTE belongs to whoever can view:
 // commenting is not editing.
 
+// contactOut is a list entry: the contact, the visible groups it belongs to, and whether the caller
+// owns it (a contact seen through a shared group is read-only).
 type contactOut struct {
 	db.ListContactsRow
 	GroupIDs []uuid.UUID `json:"group_ids"`
+	IsOwner  bool        `json:"is_owner"`
 }
 
 func (s *Server) handleListContacts(w http.ResponseWriter, r *http.Request) {
@@ -33,15 +36,18 @@ func (s *Server) handleListContacts(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "contacts.failed")
 		return
 	}
+	mems, err := s.q.ListVisibleContactMemberships(r.Context(), db.ListVisibleContactMembershipsParams{UserID: mu.ID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "contacts.failed")
+		return
+	}
 	byContact := map[uuid.UUID][]uuid.UUID{}
-	if mems, err := s.q.ListContactMemberships(r.Context(), mu.ID); err == nil {
-		for _, m := range mems {
-			byContact[m.ContactID] = append(byContact[m.ContactID], m.GroupID)
-		}
+	for _, m := range mems {
+		byContact[m.ContactID] = append(byContact[m.ContactID], m.GroupID)
 	}
 	out := make([]contactOut, len(rows))
 	for i, c := range rows {
-		out[i] = contactOut{ListContactsRow: c, GroupIDs: orEmpty(byContact[c.ID])}
+		out[i] = contactOut{ListContactsRow: c, GroupIDs: orEmpty(byContact[c.ID]), IsOwner: c.OwnerUserID == mu.ID}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -209,6 +215,10 @@ func (s *Server) handleUpdateContact(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if strings.TrimSpace(req.Name) == "" {
+		writeErr(w, http.StatusBadRequest, "contacts.name_required")
+		return
+	}
 	// UpdateContact filters by owner_user_id: whoever can view but isn't the owner gets a 404 —
 	// never an edit.
 	c, err := s.q.UpdateContact(r.Context(), db.UpdateContactParams{
@@ -266,15 +276,25 @@ func (s *Server) handleGetContact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groups, _ := s.q.ListContactGroupsOf(r.Context(), c.ID)
+	groups, err := s.q.ListVisibleContactGroupsOf(r.Context(), db.ListVisibleContactGroupsOfParams{
+		ContactID: c.ID, UserID: mu.ID, TenantID: mu.TenantID,
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "contacts.failed")
+		return
+	}
 	out := map[string]any{
 		"contact": c, "group_ids": orEmpty(groups),
 		"people": []db.Contact{}, "is_owner": c.OwnerUserID == mu.ID,
 	}
 	if c.Kind == "company" {
-		people, _ := s.q.ListCompanyPeople(r.Context(), db.ListCompanyPeopleParams{
+		people, err := s.q.ListCompanyPeople(r.Context(), db.ListCompanyPeopleParams{
 			CompanyID: pgtype.UUID{Bytes: c.ID, Valid: true}, TenantID: mu.TenantID,
 		})
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "contacts.failed")
+			return
+		}
 		out["people"] = orEmpty(people)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -288,7 +308,11 @@ func (s *Server) handleListCrmNotes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	notes, _ := s.q.ListContactNotes(r.Context(), db.ListContactNotesParams{ContactID: c.ID, TenantID: mu.TenantID})
+	notes, err := s.q.ListContactNotes(r.Context(), db.ListContactNotesParams{ContactID: c.ID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "crm.note_failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(notes))
 }
 
@@ -341,9 +365,13 @@ func (s *Server) handleListContactTasks(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	cards, _ := s.q.ListContactCards(r.Context(), db.ListContactCardsParams{
+	cards, err := s.q.ListContactCards(r.Context(), db.ListContactCardsParams{
 		ContactID: pgtype.UUID{Bytes: c.ID, Valid: true}, TenantID: mu.TenantID,
 	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "contacts.failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(cards))
 }
 

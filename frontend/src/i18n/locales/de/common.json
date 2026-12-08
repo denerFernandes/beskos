@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} von {{total}} erforderlichen veröffentlicht",
     "dnsOptionalCount": "{{n}} optional",
     "dnsShow": "{{n}} anzeigen",
-    "dnsHide": "Ausblenden"
+    "dnsHide": "Ausblenden",
+    "loadFailed": "Die Domains konnten nicht geladen werden.",
+    "detailLoadFailed": "Diese Domain konnte nicht geladen werden.",
+    "dnsCheckFailed": "Die DNS-Prüfung konnte nicht abgeschlossen werden."
   },
   "webmail": {
     "list": {
       "to": "An: {{who}}",
       "toMany": "An: {{who}} und +{{n}}",
-      "toNobody": "An: (kein Empfänger)"
+      "toNobody": "An: (kein Empfänger)",
+      "loadFailed": "Die Nachrichten konnten nicht geladen werden.",
+      "searchMinChars": "Geben Sie für die Suche mindestens zwei Zeichen ein.",
+      "resize": "Größe der Nachrichtenliste ändern",
+      "folders": "Ordner"
     },
     "searchPlaceholder": "E-Mails, Personen und Anhänge durchsuchen",
     "searchResults": "Suchergebnisse",
@@ -319,7 +326,18 @@
         "overQuota": "Das Postfach hat keinen freien Speicherplatz mehr. Schaffen Sie Platz und versuchen Sie es erneut.",
         "forbiddenFrom": "Die gewählte Absenderadresse darf diese Nachricht nicht senden.",
         "notFound": "Der Entwurf existiert auf dem Server nicht mehr. Bitte speichern Sie die Nachricht erneut."
-      }
+      },
+      "fmt": {
+        "bold": "Fett",
+        "italic": "Kursiv",
+        "underline": "Unterstrichen",
+        "bulletList": "Aufzählung",
+        "numberedList": "Nummerierte Liste",
+        "quote": "Zitat",
+        "clear": "Formatierung entfernen"
+      },
+      "linkInvalid": "Geben Sie eine Webadresse (https://) oder eine E-Mail-Adresse ein.",
+      "templatesError": "Die Vorlagen konnten nicht geladen werden."
     },
     "reader": {
       "none": "Wählen Sie eine Nachricht aus, um sie zu lesen.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Bilder blockiert ({{n}}). Die Nachricht befindet sich im Spam-Ordner.",
       "showImages": "Bilder anzeigen",
       "spamTitle": "Warum befindet sich diese Nachricht im Spam-Ordner?",
-      "spamWhy": "Sie ähnelt Nachrichten, die als Spam erkannt wurden. Links und Bilder sind zu Ihrer Sicherheit blockiert."
+      "spamWhy": "Sie ähnelt Nachrichten, die als Spam erkannt wurden. Links und Bilder sind zu Ihrer Sicherheit blockiert.",
+      "loadFailed": "Die Konversation konnte nicht geladen werden.",
+      "notFound": "Diese Nachricht ist nicht mehr verfügbar. Sie wurde möglicherweise gelöscht oder verschoben.",
+      "replyOptions": "Weitere Antwortoptionen",
+      "bodyFrame": "Nachrichteninhalt",
+      "attachmentFailed": "Der Anhang konnte nicht geladen werden."
     },
     "apps": {
       "today": "Heute",
@@ -514,7 +537,23 @@
       "deleteColumnConfirm_one": "Die Spalte {{name}} mit {{count}} Aufgabe und allen darin archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
       "deleteColumnConfirm_other": "Die Spalte {{name}} mit {{count}} Aufgaben und allen darin archivierten Aufgaben löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
       "deleteColumnConfirmEmpty": "Die Spalte {{name}} löschen? Archivierte Aufgaben in dieser Spalte werden ebenfalls gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
-      "deleteCardConfirm": "Die Aufgabe {{key}} mit ihren Kommentaren, ihrer Checkliste und ihrem Verlauf löschen? Dieser Vorgang kann nicht rückgängig gemacht werden."
+      "deleteCardConfirm": "Die Aufgabe {{key}} mit ihren Kommentaren, ihrer Checkliste und ihrem Verlauf löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "boardsLoadFailed": "Die Boards konnten nicht geladen werden.",
+      "boardLoadFailed": "Das Board konnte nicht geladen werden.",
+      "cardNotFound": "Diese Aufgabe befindet sich nicht auf dem Board. Sie wurde möglicherweise archiviert, gelöscht oder auf ein anderes Board verschoben.",
+      "viewerHint": "Nur Lesezugriff. Änderungen an diesem Board erfordern Bearbeitungszugriff.",
+      "archivedTitle": "Archiviert",
+      "archivedCards": "Archivierte Aufgaben dieses Boards",
+      "archivedBoards": "Archivierte Boards",
+      "noArchivedCards": "Auf diesem Board gibt es keine archivierten Aufgaben.",
+      "noArchivedBoards": "Es gibt keine archivierten Boards.",
+      "archivedLoadFailed": "Die archivierten Elemente konnten nicht geladen werden.",
+      "restore": "Wiederherstellen",
+      "cardRestored": "Aufgabe wiederhergestellt",
+      "boardRestored": "Board wiederhergestellt",
+      "automationsLoadFailed": "Die Automatisierungen konnten nicht geladen werden.",
+      "checklistLoadFailed": "Die Checkliste konnte nicht geladen werden.",
+      "attachmentsLoadFailed": "Die Anhänge konnten nicht geladen werden."
     },
     "calendar": {
       "newEvent": "Neuer Termin",
@@ -530,7 +569,13 @@
       "emails": "Erfordert Aufmerksamkeit",
       "noEvents": "Für heute ist nichts geplant.",
       "noTasks": "Keine offenen Aufgaben.",
-      "noAI": "KI-Assistent nicht verfügbar."
+      "noAI": "KI-Assistent nicht verfügbar.",
+      "loading": "Wird geladen…",
+      "loadError": "Diese Informationen konnten nicht geladen werden.",
+      "sourcesError": "Ein Teil der heutigen Informationen konnte nicht geladen werden, daher wurde die Zusammenfassung nicht erstellt.",
+      "aiError": "Die Zusammenfassung konnte nicht erstellt werden.",
+      "allDay": "Ganztägig",
+      "noEmails": "Keine Nachrichten im Posteingang."
     },
     "files": {
       "title": "Dateien",
@@ -557,7 +602,8 @@
       "retrying": "Der Versand ist fehlgeschlagen. Ein weiterer Versuch ist geplant.",
       "openDraft": "Entwurf öffnen",
       "dismiss": "Entfernen",
-      "canceledForEdit": "Der geplante Versand dieser Nachricht wurde abgebrochen, da sie zur Bearbeitung geöffnet wurde."
+      "canceledForEdit": "Der geplante Versand dieser Nachricht wurde abgebrochen, da sie zur Bearbeitung geöffnet wurde.",
+      "loadFailed": "Die geplanten Nachrichten konnten nicht geladen werden."
     },
     "templates": {
       "title": "Antwortvorlagen",
@@ -630,7 +676,8 @@
     "pwHintCommon": "Enthält ein Wort, das in Passwörtern sehr häufig vorkommt.",
     "pwHintRepeat": "Vermeiden Sie Wiederholungen („abcabcabc“ ist kaum sicherer als „abc“).",
     "pwHintSequence": "Vermeiden Sie Tastatur- oder Buchstabenfolgen.",
-    "pwHintWeak": "Fügen Sie ein weiteres Wort hinzu oder kombinieren Sie Großbuchstaben, Ziffern und Sonderzeichen."
+    "pwHintWeak": "Fügen Sie ein weiteres Wort hinzu oder kombinieren Sie Großbuchstaben, Ziffern und Sonderzeichen.",
+    "openSearch": "Suchen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -768,7 +815,8 @@
   "errors": {
     "generic": "Ein Fehler ist aufgetreten",
     "unauthorized": "Ungültige Anmeldedaten",
-    "http": "Kommunikationsfehler (HTTP {{status}})"
+    "http": "Kommunikationsfehler (HTTP {{status}})",
+    "network": "Netzwerkfehler. Prüfen Sie die Verbindung und versuchen Sie es erneut."
   },
   "server": {
     "chat.cannot_delete_general": "Der Standardkanal kann nicht gelöscht werden.",
@@ -840,6 +888,32 @@
         "archived": "{{channel}} ist archiviert.",
         "not_member": "Der Autor ist nicht mehr Mitglied von {{channel}}.",
         "failed": "Das Senden an {{channel}} ist fehlgeschlagen."
+      },
+      "booking_new": {
+        "t": "Neue Buchung: {{name}}",
+        "b": "{{name}} ({{email}}) hat eine Besprechung für {{when}} gebucht"
+      },
+      "meet_knock": {
+        "t": "{{name}} möchte beitreten",
+        "b": "{{name}} wartet auf die Freigabe zum Beitritt zu {{title}}"
+      },
+      "event_reminder": {
+        "t": "Erinnerung: {{title}}",
+        "b": "Beginn: {{when}}"
+      },
+      "event_updated": {
+        "t": "Termin verschoben: {{title}}",
+        "b": "{{actor}} hat die Uhrzeit geändert · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Termin abgesagt: {{title}}",
+        "b": "{{actor}} hat den für {{when}} geplanten Termin abgesagt"
+      },
+      "task_due_soon": {
+        "t": "Bald fällig: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Überfällig: {{card}}"
       }
     },
     "rsvp": {
@@ -1258,8 +1332,6 @@
     "profile.failed": "Das Profil konnte nicht gespeichert werden",
     "security.invalid_method": "Ungültige MFA-Methode",
     "mfa.org_required": "Ihre Organisation verlangt die Bestätigung in zwei Schritten. Sie kann nicht deaktiviert werden",
-    "notif.booking_new.t": "Neue Buchung: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) hat eine Besprechung für {{when}} gebucht",
     "booking.not_found": "Buchungsseite nicht gefunden",
     "booking.slot_taken": "Zeitfenster bereits vergeben",
     "booking.save_failed": "Die Einstellungen konnten nicht gespeichert werden",
@@ -1267,14 +1339,10 @@
     "timeoff.invalid_date": "Ungültiges Datum",
     "timeoff.create_failed": "Die Abwesenheit konnte nicht eingetragen werden",
     "timeoff.invalid_body": "Ungültige Anfrage",
-    "notif.event_cancelled.t": "Termin abgesagt: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} hat den Termin am {{when}} abgesagt",
     "billing.no_subscription": "Kein aktives Abonnement",
     "billing.cancel_failed": "Kündigung fehlgeschlagen",
     "billing.resume_failed": "Fortsetzung fehlgeschlagen",
     "billing.portal_failed": "Das Abrechnungsportal konnte nicht geöffnet werden",
-    "notif.meet_knock.t": "{{name}} möchte beitreten",
-    "notif.meet_knock.b": "{{name}} wartet auf die Freigabe zum Beitritt zu {{title}}",
     "chat.cannot_archive_general": "Der Standardkanal kann nicht archiviert werden.",
     "chat.channel_archived": "Dieser Kanal ist archiviert und schreibgeschützt.",
     "rbac.cannot_grant": "Sie können keine Berechtigung erteilen oder entziehen, die Sie selbst nicht besitzen.",
@@ -1351,7 +1419,11 @@
     "meet.removed": "Ein Gastgeber hat dieses Konto aus der Besprechung entfernt. Ein erneuter Beitritt ist nach dem Ende der Besprechung möglich.",
     "meet.cannot_kick_owner": "Der Inhaber der Besprechung kann nicht aus der Besprechung entfernt werden.",
     "meet.recording_active": "In dieser Besprechung läuft bereits eine Aufzeichnung.",
-    "notes.conflict": "Die Notiz wurde von einer anderen Person geändert."
+    "notes.conflict": "Die Notiz wurde von einer anderen Person geändert.",
+    "events.end_before_start": "Das Ende des Termins muss nach seinem Beginn liegen.",
+    "contacts.import_error": "Die Kontakte konnten nicht importiert werden. Versuchen Sie es in Kürze erneut.",
+    "storage.file_in_use": "Diese Datei wird noch im Chat, im Wiki oder in Aufgaben verwendet und kann nicht endgültig gelöscht werden. Entfernen Sie sie zuerst dort.",
+    "meet.invalid_time": "Die Endzeit muss nach der Startzeit liegen."
   },
   "members": {
     "title": "Mitglieder",
@@ -1390,7 +1462,8 @@
     "phone": "Telefon",
     "sendCode": "Code senden",
     "enabled": "Aktiviert",
-    "disabled": "Zwei-Faktor-Authentifizierung deaktiviert"
+    "disabled": "Zwei-Faktor-Authentifizierung deaktiviert",
+    "phonePh": "+49 151 23456789"
   },
   "billing": {
     "title": "Tarif und Nutzung",
@@ -1512,7 +1585,10 @@
     "groups": "Teams",
     "apps": "Apps",
     "appsHint": "Aktivieren oder deaktivieren Sie die Apps der Organisation. Deaktivierte Apps werden für alle aus dem Menü entfernt, ihre Integrationen werden getrennt, und der KI-Assistent verliert den Zugriff darauf (Werkzeuge und Agent).",
-    "appsSaved": "Apps aktualisiert"
+    "appsSaved": "Apps aktualisiert",
+    "loadFailed": "Die Verwaltungskonsole konnte nicht geladen werden.",
+    "overviewLoadFailed": "Einige Kennzahlen konnten nicht geladen werden.",
+    "appsLoadFailed": "Die Liste der Anwendungen konnte nicht geladen werden."
   },
   "branding": {
     "subtitle": "Passen Sie Farbe und Logo Ihrer Organisation an. Sie erscheinen oben und auf dem Anmeldebildschirm.",
@@ -1547,7 +1623,8 @@
     "logoWhiteDark": "Im dunklen Modus weißes Logo erzwingen",
     "previewLight": "hell",
     "previewDark": "dunkel",
-    "logoWhiteDarkHint": "Für dunkle Logos, die auf dunklem Hintergrund nicht sichtbar sind. Das Logo wird als weiße Silhouette dargestellt."
+    "logoWhiteDarkHint": "Für dunkle Logos, die auf dunklem Hintergrund nicht sichtbar sind. Das Logo wird als weiße Silhouette dargestellt.",
+    "loadFailed": "Das gespeicherte Erscheinungsbild konnte nicht geladen werden. Änderungen sind erst nach dem Laden verfügbar."
   },
   "pro": {
     "upsellTitle": "In der Pro-Edition verfügbar",
@@ -1651,7 +1728,12 @@
     "notOwnerHint": "Sie sehen diesen Kontakt, weil eine seiner Gruppen mit Ihnen geteilt wurde. Nur der Inhaber kann ihn bearbeiten.",
     "deleteConfirm": "{{name}} löschen? Der Kontakt und alle zugehörigen Notizen werden endgültig entfernt.",
     "deleteGroupConfirm": "Die Gruppe {{name}} löschen? Die enthaltenen Kontakte bleiben erhalten; die Gruppe und ihre Freigaben werden entfernt.",
-    "sharesLoadFailed": "Die aktuellen Freigaben dieser Gruppe konnten nicht geladen werden. Speichern ist erst nach dem Laden möglich."
+    "sharesLoadFailed": "Die aktuellen Freigaben dieser Gruppe konnten nicht geladen werden. Speichern ist erst nach dem Laden möglich.",
+    "loadFailed": "Die Kontakte konnten nicht geladen werden.",
+    "groupsLoadFailed": "Die Kontaktgruppen konnten nicht geladen werden.",
+    "sharedMark": "Geteilt",
+    "sharedBy": "Geteilt von {{name}}",
+    "domainPh": "firma.de"
   },
   "files": {
     "title": "Dateien",
@@ -1811,7 +1893,8 @@
     "aiUnavailable": "KI in dieser Installation nicht verfügbar.",
     "ai_base_url": "URL",
     "ai_api_key": "Schlüssel",
-    "ai_model": "Modell"
+    "ai_model": "Modell",
+    "scriptFailed": "Der Dokumenteditor konnte nicht geladen werden."
   },
   "meet": {
     "prejoin": {
@@ -1997,12 +2080,25 @@
     "presNext": "Nächste Folie",
     "presBarHide": "Leiste einklappen",
     "presBarShow": "Leiste anzeigen",
-    "permissions": "Berechtigungen"
+    "permissions": "Berechtigungen",
+    "windowTitle": "Beskos — Besprechungsraum",
+    "roomLockedTitle": "Der Raum ist gesperrt",
+    "guestRemoved": "Ein Gastgeber hat diese teilnehmende Person aus der Besprechung entfernt.",
+    "knockExpired": "Die Beitrittsanfrage ist ohne Antwort abgelaufen. Sie kann erneut gesendet werden.",
+    "loadingList": "Besprechungen werden geladen…",
+    "peopleLoading": "Teilnehmende werden geladen…",
+    "peopleLoadFailed": "Die Teilnehmerliste konnte nicht geladen werden.",
+    "recDeleteConfirm": "Die Aufzeichnung wird endgültig gelöscht.",
+    "cancelConfirm": "Die Besprechung wird für alle Teilnehmenden abgesagt.",
+    "cancelMeeting": "Besprechung absagen",
+    "endBeforeStart": "Die Endzeit muss nach der Startzeit liegen."
   },
   "notif": {
     "title": "Benachrichtigungen",
     "readAll": "Alle als gelesen markieren",
-    "empty": "Keine Benachrichtigungen."
+    "empty": "Keine Benachrichtigungen.",
+    "loadError": "Die Benachrichtigungen konnten nicht geladen werden.",
+    "actionError": "Die Benachrichtigung konnte nicht aktualisiert werden."
   },
   "cal": {
     "view_month": "Monat",
@@ -2101,7 +2197,15 @@
     "editSeries": "Serie bearbeiten",
     "deleteSeries": "Serie löschen",
     "seriesNote": "Änderungen gelten für alle Vorkommen dieses Serientermins.",
-    "loadFailedNoSave": "Die Termindetails konnten nicht geladen werden. Das Speichern ist deaktiviert, bis die Seite neu geladen wird."
+    "loadFailedNoSave": "Die Termindetails konnten nicht geladen werden. Das Speichern ist deaktiviert, bis die Seite neu geladen wird.",
+    "loadFailed": "Der Kalender konnte nicht geladen werden.",
+    "prevPeriod": "Zurück",
+    "nextPeriod": "Weiter",
+    "showMore_one": "{{count}} weiteren Termin anzeigen",
+    "showMore_other": "{{count}} weitere Termine anzeigen",
+    "endBeforeStart": "Das Ende muss nach dem Beginn liegen.",
+    "dateRequired": "Geben Sie das Datum und die Uhrzeiten des Termins ein.",
+    "deleteCategoryConfirm": "Die Kategorie „{{name}}“ löschen? Sie wird für die gesamte Organisation entfernt."
   },
   "chat": {
     "youSuffix": " (Sie)",
@@ -2464,7 +2568,12 @@
     "multiHint": "Ein Benutzer kann mehreren Teams angehören. Beim Beitritt zu einem Team erfolgt auch der Beitritt zu dessen Chatkanal.",
     "save": "Speichern",
     "saved": "Teams aktualisiert",
-    "noneYet": "Noch keine Teams erstellt."
+    "noneYet": "Noch keine Teams erstellt.",
+    "loadFailed": "Die Gruppen konnten nicht geladen werden.",
+    "membersLoadFailed": "Die Mitglieder dieser Gruppe konnten nicht geladen werden.",
+    "peopleLoadFailed": "Die Personenliste konnte nicht geladen werden.",
+    "deleteConfirm": "Die Gruppe {{name}} löschen? Der Chat-Kanal und sein Verlauf bleiben erhalten.",
+    "removeMemberConfirm": "{{name}} aus dieser Gruppe und ihrem Kanal entfernen?"
   },
   "crm": {
     "transfer": "Übertragen",
@@ -2537,7 +2646,12 @@
     "stOfTotal": "von {{n}}",
     "searchContact": "Kontakt suchen…",
     "linkContact": "Verknüpfter Kontakt",
-    "mergeConfirm": "{{dup}} mit {{keep}} zusammenführen? {{dup}} wird gelöscht. Die E-Mail-Adressen, Telefonnummern, Tags, Gruppen, Notizen und Aufgaben von {{dup}} werden zu {{keep}} übertragen; wenn beide einen Namen, eine Position oder ein Unternehmen haben, bleiben die Angaben von {{keep}} erhalten."
+    "mergeConfirm": "{{dup}} mit {{keep}} zusammenführen? {{dup}} wird gelöscht. Die E-Mail-Adressen, Telefonnummern, Tags, Gruppen, Notizen und Aufgaben von {{dup}} werden zu {{keep}} übertragen; wenn beide einen Namen, eine Position oder ein Unternehmen haben, bleiben die Angaben von {{keep}} erhalten.",
+    "notesLoadFailed": "Die Notizen konnten nicht geladen werden.",
+    "tasksLoadFailed": "Die Aufgaben konnten nicht geladen werden.",
+    "deleteNote": "Notiz löschen",
+    "deleteNoteConfirm": "Diese Notiz löschen? Sie wird endgültig entfernt.",
+    "noteDeleted": "Notiz gelöscht"
   },
   "comments": {
     "title": "Kommentare",
@@ -2546,7 +2660,8 @@
     "send": "Kommentieren",
     "reply": "Antworten",
     "replyingTo": "Antwort an {{who}}",
-    "hint": "⌘/Strg + Eingabe sendet. Erwähnte Personen erhalten eine E-Mail."
+    "hint": "⌘/Strg + Eingabe sendet. Erwähnte Personen erhalten eine E-Mail.",
+    "loadFailed": "Die Kommentare konnten nicht geladen werden."
   },
   "vacation": {
     "title": "Abwesenheitsnotiz",
@@ -2620,7 +2735,11 @@
     "replyHint": "Die automatische Antwort wird einmal pro Tag und Person gesendet. Dadurch wird verhindert, dass sich zwei automatische Antworten endlos gegenseitig beantworten.",
     "folderGone": "Der Ordner dieser Regel existiert nicht mehr. Der Server würde ohne Hinweis einen neuen Ordner anlegen. Wählen Sie einen anderen Ordner aus.",
     "on": "Ein",
-    "off": "Aus"
+    "off": "Aus",
+    "loadFailed": "Die Regeln konnten nicht geladen werden.",
+    "saveFailed": "Die Regeln konnten nicht gespeichert werden. Es wurde keine Änderung übernommen.",
+    "deleteConfirm": "Die Regel „{{name}}“ löschen?",
+    "forwardPh": "name@firma.de"
   },
   "announce": {
     "title": "Ankündigungen der Organisation",
@@ -2805,7 +2924,8 @@
       "trabalho": "Arbeit"
     },
     "auditTitle": "Aktionen des Assistenten",
-    "auditHint": "Jede ausgeführte Aktion, mit Art und Gegenstand."
+    "auditHint": "Jede ausgeführte Aktion, mit Art und Gegenstand.",
+    "loadFailed": "Das Gedächtnis konnte nicht geladen werden."
   },
   "public": {
     "guest": "Gast",
@@ -2992,7 +3112,10 @@
       "question": "Diese Seite enthält nicht gespeicherte Änderungen. Beim Verlassen werden sie verworfen.",
       "discard": "Änderungen verwerfen"
     },
-    "commentDeleteConfirm": "Dieser Kommentar wird endgültig gelöscht."
+    "commentDeleteConfirm": "Dieser Kommentar wird endgültig gelöscht.",
+    "loading": "Wird geladen…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Den Zugriff von {{name}} entfernen?"
   },
   "drivePicker": {
     "title": "Aus Drive auswählen",
@@ -3020,7 +3143,10 @@
     "methodDesc": "Zweiter Faktor, der die Richtlinie erfüllt.",
     "methodShort_any": "TOTP oder SMS",
     "methodShort_totp": "Nur TOTP",
-    "methodShort_sms": "Nur SMS"
+    "methodShort_sms": "Nur SMS",
+    "loadFailed": "Die Sicherheitsrichtlinie konnte nicht geladen werden. Änderungen sind nicht verfügbar.",
+    "confirmOn": "Das Speichern dieser Richtlinie beendet alle aktiven Sitzungen der Organisation mit Ausnahme dieser.",
+    "confirmOnAction": "Speichern und Sitzungen beenden"
   },
   "mfaGate": {
     "title": "Ihre Organisation verlangt die Bestätigung in zwei Schritten",
@@ -3168,7 +3294,10 @@
     "deliversTo": "stellt zu an {{who}}",
     "remove": "Alias entfernen",
     "created": "Alias erstellt.",
-    "removed": "Alias entfernt."
+    "removed": "Alias entfernt.",
+    "loadFailed": "Die Aliasse konnten nicht geladen werden.",
+    "peopleLoadFailed": "Die Personenliste konnte nicht geladen werden. Neue Aliasse können nicht angelegt werden.",
+    "removeConfirm": "Den Alias {{address}} entfernen? An diese Adresse gesendete E-Mails werden nicht mehr zugestellt."
   },
   "subscribe": {
     "title": "Beskos abonnieren",
@@ -3324,7 +3453,8 @@
     "loadLatest": "Neueste Version laden",
     "keepMine": "Diese Version behalten",
     "richInPanel": "Diese Notiz enthält Formatierungen, die im Besprechungsbereich nicht bearbeitet werden können. Die Bearbeitung ist in Notizen möglich.",
-    "openInNotes": "In Notizen öffnen"
+    "openInNotes": "In Notizen öffnen",
+    "draftConflict": "Auf diesem Gerät sind nicht gespeicherte Änderungen an dieser Notiz aus einem früheren Besuch vorhanden, und die Notiz wurde seitdem geändert."
   },
   "accountBanner": {
     "domainUnpublished": "Die Domain {{domain}} ist noch nicht im DNS veröffentlicht. Bis dahin werden keine E-Mails empfangen, und der Versand ist gesperrt.",
@@ -3342,7 +3472,9 @@
     "new": "Neu",
     "empty": "Noch keine Dokumente. Neu erstellte Dokumente erscheinen hier und in Drive, wo sie gespeichert werden.",
     "noMatch": "Kein Dokument mit diesem Namen.",
-    "sharedWithMe": "mit Ihnen geteilt"
+    "sharedWithMe": "mit Ihnen geteilt",
+    "loadFailed": "Die Dokumente konnten nicht geladen werden.",
+    "openLocation": "In Drive anzeigen"
   },
   "migration": {
     "title": "E-Mails importieren",
@@ -3453,6 +3585,18 @@
     "emptyTrashConfirm_other": "{{count}} Dateien im Papierkorb endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
     "linkExpiryCurrent": "Aktuell: bis {{date}}",
     "linkRemovePassword": "Passwort entfernen",
-    "linkPasswordWillClear": "Das Passwort wird beim Übernehmen der Änderungen entfernt"
+    "linkPasswordWillClear": "Das Passwort wird beim Übernehmen der Änderungen entfernt",
+    "storageUsedUnlimited": "{{used}} belegt · Speicher ohne Begrenzung",
+    "trashKept_one": "{{count}} Datei wird noch im Chat, im Wiki oder in Aufgaben verwendet und verbleibt im Papierkorb.",
+    "trashKept_other": "{{count}} Dateien werden noch im Chat, im Wiki oder in Aufgaben verwendet und verbleiben im Papierkorb.",
+    "loadFailed": "Die Dateien konnten nicht geladen werden.",
+    "searchFailed": "Die Suche konnte nicht abgeschlossen werden.",
+    "sharedLoadFailed": "Die für Sie freigegebenen Dateien konnten nicht geladen werden.",
+    "trashLoadFailed": "Der Papierkorb konnte nicht geladen werden.",
+    "versionsLoadFailed": "Der Versionsverlauf konnte nicht geladen werden.",
+    "sharesLoadFailed": "Die Liste der Personen mit Zugriff konnte nicht geladen werden.",
+    "shareExternalConfirm": "{{email}} gehört nicht zur Organisation. Für diese Datei wird ein öffentlicher Link erstellt und per E-Mail an diese Adresse gesendet. Jede Person mit dem Link kann die Datei öffnen.",
+    "shareExternalAction": "Per Link teilen",
+    "externalRemovedLinkActive": "Zugriff entfernt. Der per E-Mail gesendete öffentliche Link bleibt aktiv, bis „Allgemeiner Zugriff“ auf „Eingeschränkt“ gesetzt wird."
   }
 }

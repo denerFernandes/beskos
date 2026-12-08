@@ -22,7 +22,8 @@ WHERE f.tenant_id = $2
   AND (
         f.owner_user_id = $1
         OR EXISTS (SELECT 1 FROM storage_shares sh
-                   WHERE sh.file_id = f.id AND sh.tenant_id = $2 AND sh.principal = $3)
+                   WHERE sh.file_id = f.id AND sh.tenant_id = $2
+                     AND (lower(sh.principal) = lower($3::text) OR sh.principal = '@org'))
       )
   -- Only what the editor can actually open: a list that offers to edit a PDF is a list that lies.
   AND lower(substring(f.name from '\.[^.]+$')) = ANY (ARRAY[
@@ -65,9 +66,8 @@ type ListRecentDocumentsRow struct {
 // If this ever grows folders of its own, it stopped being a view and became a second file manager.
 // The office documents this person can open, newest first.
 //
-// The visibility rule is copied VERBATIM from the file sync query (queries.sql, ListFilesForSync):
-// mine, or shared with me by e-mail. A second rule written here is how a listing ends up showing
-// somebody a document they were never given -- and the bug would live in a SELECT nobody re-reads.
+// Visibility: mine, shared with me by e-mail, or shared with the whole organization ('@org'), the
+// same rule as ListFilesSharedWithMe and the Drive access check (shareAccess).
 //
 // ONE predicate, no top-level OR. The first draft of this query ended in `... AND ext IN (...) OR
 // (tenant = ... )`, which SQL reads as `(everything) OR (the second half)` -- and the second half

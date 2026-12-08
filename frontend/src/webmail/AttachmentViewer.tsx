@@ -50,7 +50,7 @@ export function AttachmentViewer({ service, attachment, onClose }: {
   service: MailService; attachment: EmailAttachment; onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const name = attachment.name ?? "anexo";
+  const name = attachment.name || t("webmail.reader.attachment");
   const kind = kindOf(attachment.type, name);
 
   const blob = useQuery({
@@ -80,7 +80,7 @@ export function AttachmentViewer({ service, attachment, onClose }: {
       </ViewerBar>
       <div className="viewer-stage">
         {blob.isLoading && <div className="editor-msg">{t("editor.loading")}</div>}
-        {blob.isError && <div className="editor-msg">{(blob.error as Error).message}</div>}
+        {blob.isError && <div className="editor-msg" role="alert">{t("webmail.reader.attachmentFailed")}</div>}
         {url && kind === "image" && <img className="viewer-img" src={url} alt={name} />}
         {pdfUrl && kind === "pdf" && <iframe className="viewer-frame" title={name} src={pdfUrl} />}
         {url && kind === "video" && <video className="viewer-media" src={url} controls autoPlay />}
@@ -88,7 +88,7 @@ export function AttachmentViewer({ service, attachment, onClose }: {
         {kind === "text" && (
           <div className="viewer-text">
             {text.isLoading ? <div className="editor-msg">{t("editor.loading")}</div>
-              : text.isError ? <div className="editor-msg">{(text.error as Error).message}</div>
+              : text.isError ? <div className="editor-msg" role="alert">{t("webmail.reader.attachmentFailed")}</div>
               : <pre>{text.data}</pre>}
           </div>
         )}

@@ -29,6 +29,16 @@ export class WikiCollabProvider {
     if (cb && this.helloPeers !== null) cb(this.helloPeers);
   }
 
+  // Set once a peer has answered with its document state (sync step 2) or sent an update: from then
+  // on the local doc holds the room's content, and seeding it from body_json would duplicate it.
+  remoteSynced = false;
+  private remoteSyncCb?: () => void;
+  /** Registers the callback fired when the first remote state arrives (immediately if it already has). */
+  set onRemoteSync(cb: (() => void) | undefined) {
+    this.remoteSyncCb = cb;
+    if (cb && this.remoteSynced) cb();
+  }
+
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 1000;
@@ -120,8 +130,12 @@ export class WikiCollabProvider {
       if (kind === MSG_SYNC) {
         const reply = encoding.createEncoder();
         encoding.writeVarUint(reply, MSG_SYNC);
-        syncProtocol.readSyncMessage(dec, reply, this.doc, this);
+        const msgType = syncProtocol.readSyncMessage(dec, reply, this.doc, this);
         if (encoding.length(reply) > 1) sock.send(encoding.toUint8Array(reply));
+        if (!this.remoteSynced && (msgType === syncProtocol.messageYjsSyncStep2 || msgType === syncProtocol.messageYjsUpdate)) {
+          this.remoteSynced = true;
+          this.remoteSyncCb?.();
+        }
       } else if (kind === MSG_AWARENESS) {
         awarenessProtocol.applyAwarenessUpdate(this.awareness, decoding.readVarUint8Array(dec), this);
       }

@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} av {{total}} obligatoriska publicerade",
     "dnsOptionalCount": "{{n}} valfria",
     "dnsShow": "Visa {{n}}",
-    "dnsHide": "Dölj"
+    "dnsHide": "Dölj",
+    "loadFailed": "Domänerna kunde inte läsas in.",
+    "detailLoadFailed": "Domänen kunde inte läsas in.",
+    "dnsCheckFailed": "DNS-kontrollen kunde inte slutföras."
   },
   "webmail": {
     "list": {
       "to": "Till: {{who}}",
       "toMany": "Till: {{who}} och +{{n}}",
-      "toNobody": "Till: (ingen mottagare)"
+      "toNobody": "Till: (ingen mottagare)",
+      "loadFailed": "Meddelandena kunde inte läsas in.",
+      "searchMinChars": "Ange minst två tecken för att söka.",
+      "resize": "Ändra storlek på meddelandelistan",
+      "folders": "Mappar"
     },
     "searchPlaceholder": "Sök i e-post, personer och bilagor",
     "searchResults": "Sökresultat",
@@ -319,7 +326,18 @@
         "overQuota": "Postlådan har inget utrymme kvar. Frigör utrymme och försök igen.",
         "forbiddenFrom": "Den valda avsändaradressen har inte behörighet att skicka det här meddelandet.",
         "notFound": "Utkastet finns inte längre på servern. Spara meddelandet igen."
-      }
+      },
+      "fmt": {
+        "bold": "Fetstil",
+        "italic": "Kursiv",
+        "underline": "Understruken",
+        "bulletList": "Punktlista",
+        "numberedList": "Numrerad lista",
+        "quote": "Citat",
+        "clear": "Rensa formatering"
+      },
+      "linkInvalid": "Ange en webbadress (https://) eller en e-postadress.",
+      "templatesError": "Mallarna kunde inte läsas in."
     },
     "reader": {
       "none": "Välj ett meddelande att läsa.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Bilder blockerade ({{n}}) — meddelandet finns i Skräppost.",
       "showImages": "Visa bilder",
       "spamTitle": "Varför finns meddelandet i Skräppost?",
-      "spamWhy": "Det liknar meddelanden som har identifierats som skräppost. Länkar och bilder blockeras av säkerhetsskäl."
+      "spamWhy": "Det liknar meddelanden som har identifierats som skräppost. Länkar och bilder blockeras av säkerhetsskäl.",
+      "loadFailed": "Konversationen kunde inte läsas in.",
+      "notFound": "Meddelandet är inte längre tillgängligt. Det kan ha tagits bort eller flyttats.",
+      "replyOptions": "Fler svarsalternativ",
+      "bodyFrame": "Meddelandets innehåll",
+      "attachmentFailed": "Bilagan kunde inte läsas in."
     },
     "apps": {
       "today": "I dag",
@@ -514,7 +537,23 @@
       "deleteColumnConfirm_one": "Ta bort kolumnen {{name}}, {{count}} uppgift i den och eventuella arkiverade uppgifter i den? Åtgärden kan inte ångras.",
       "deleteColumnConfirm_other": "Ta bort kolumnen {{name}}, {{count}} uppgifter i den och eventuella arkiverade uppgifter i den? Åtgärden kan inte ångras.",
       "deleteColumnConfirmEmpty": "Ta bort kolumnen {{name}}? Arkiverade uppgifter i kolumnen tas också bort. Åtgärden kan inte ångras.",
-      "deleteCardConfirm": "Ta bort uppgiften {{key}} med dess kommentarer, checklista och historik? Åtgärden kan inte ångras."
+      "deleteCardConfirm": "Ta bort uppgiften {{key}} med dess kommentarer, checklista och historik? Åtgärden kan inte ångras.",
+      "boardsLoadFailed": "Tavlorna kunde inte läsas in.",
+      "boardLoadFailed": "Tavlan kunde inte läsas in.",
+      "cardNotFound": "Uppgiften finns inte på tavlan. Den kan ha arkiverats, tagits bort eller flyttats till en annan tavla.",
+      "viewerHint": "Endast läsåtkomst. Ändringar på tavlan kräver redigeringsåtkomst.",
+      "archivedTitle": "Arkiverade",
+      "archivedCards": "Arkiverade uppgifter på tavlan",
+      "archivedBoards": "Arkiverade tavlor",
+      "noArchivedCards": "Det finns inga arkiverade uppgifter på tavlan.",
+      "noArchivedBoards": "Det finns inga arkiverade tavlor.",
+      "archivedLoadFailed": "De arkiverade objekten kunde inte läsas in.",
+      "restore": "Återställ",
+      "cardRestored": "Uppgiften har återställts",
+      "boardRestored": "Tavlan har återställts",
+      "automationsLoadFailed": "Automatiseringarna kunde inte läsas in.",
+      "checklistLoadFailed": "Checklistan kunde inte läsas in.",
+      "attachmentsLoadFailed": "Bilagorna kunde inte läsas in."
     },
     "calendar": {
       "newEvent": "Ny händelse",
@@ -530,7 +569,13 @@
       "emails": "Kräver åtgärd",
       "noEvents": "Inget inplanerat i dag.",
       "noTasks": "Inga väntande uppgifter.",
-      "noAI": "AI-assistenten är inte tillgänglig."
+      "noAI": "AI-assistenten är inte tillgänglig.",
+      "loading": "Läser in…",
+      "loadError": "Informationen kunde inte läsas in.",
+      "sourcesError": "En del av dagens information kunde inte läsas in, så sammanfattningen skapades inte.",
+      "aiError": "Sammanfattningen kunde inte skapas.",
+      "allDay": "Heldag",
+      "noEmails": "Inga meddelanden i inkorgen."
     },
     "files": {
       "title": "Filer",
@@ -557,7 +602,8 @@
       "retrying": "Sändningen misslyckades. Ett nytt försök är schemalagt.",
       "openDraft": "Öppna utkast",
       "dismiss": "Ta bort",
-      "canceledForEdit": "Den schemalagda sändningen av meddelandet avbröts eftersom meddelandet öppnades för redigering."
+      "canceledForEdit": "Den schemalagda sändningen av meddelandet avbröts eftersom meddelandet öppnades för redigering.",
+      "loadFailed": "De schemalagda meddelandena kunde inte läsas in."
     },
     "templates": {
       "title": "Svarsmallar",
@@ -630,7 +676,8 @@
     "pwHintCommon": "Innehåller ett ord som är mycket vanligt i lösenord.",
     "pwHintRepeat": "Undvik upprepningar (\"abcabcabc\" är knappast svårare att gissa än \"abc\").",
     "pwHintSequence": "Undvik tangentbords- eller alfabetssekvenser.",
-    "pwHintWeak": "Lägg till ytterligare ett ord, eller blanda in versaler, siffror och symboler."
+    "pwHintWeak": "Lägg till ytterligare ett ord, eller blanda in versaler, siffror och symboler.",
+    "openSearch": "Sök"
   },
   "settings": {
     "title": "Inställningar",
@@ -768,7 +815,8 @@
   "errors": {
     "generic": "Ett fel uppstod",
     "unauthorized": "Ogiltiga inloggningsuppgifter",
-    "http": "Kommunikationsfel (HTTP {{status}})"
+    "http": "Kommunikationsfel (HTTP {{status}})",
+    "network": "Nätverksfel. Kontrollera anslutningen och försök igen."
   },
   "server": {
     "chat.cannot_delete_general": "Standardkanalen kan inte tas bort.",
@@ -840,6 +888,32 @@
         "archived": "{{channel}} är arkiverad.",
         "not_member": "Författaren är inte längre medlem i {{channel}}.",
         "failed": "Sändningen till {{channel}} misslyckades."
+      },
+      "booking_new": {
+        "t": "Ny bokning: {{name}}",
+        "b": "{{name}} ({{email}}) har bokat ett möte {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} vill ansluta",
+        "b": "{{name}} väntar på godkännande för att ansluta till {{title}}"
+      },
+      "event_reminder": {
+        "t": "Påminnelse: {{title}}",
+        "b": "Start: {{when}}"
+      },
+      "event_updated": {
+        "t": "Händelsen har flyttats: {{title}}",
+        "b": "{{actor}} har ändrat tiden · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Händelsen har ställts in: {{title}}",
+        "b": "{{actor}} har ställt in händelsen som var planerad till {{when}}"
+      },
+      "task_due_soon": {
+        "t": "Förfaller snart: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Försenad: {{card}}"
       }
     },
     "rsvp": {
@@ -1258,8 +1332,6 @@
     "profile.failed": "Det gick inte att spara profilen",
     "security.invalid_method": "Ogiltig MFA-metod",
     "mfa.org_required": "Organisationen kräver tvåstegsverifiering — den kan inte inaktiveras",
-    "notif.booking_new.t": "Ny bokning: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) har bokat ett möte {{when}}",
     "booking.not_found": "Bokningssidan hittades inte",
     "booking.slot_taken": "Tiden är redan bokad",
     "booking.save_failed": "Det gick inte att spara inställningarna",
@@ -1267,14 +1339,10 @@
     "timeoff.invalid_date": "Ogiltigt datum",
     "timeoff.create_failed": "Det gick inte att registrera ledigheten",
     "timeoff.invalid_body": "Ogiltig begäran",
-    "notif.event_cancelled.t": "Händelsen har ställts in: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} har ställt in händelsen {{when}}",
     "billing.no_subscription": "Inget aktivt abonnemang",
     "billing.cancel_failed": "Uppsägningen misslyckades",
     "billing.resume_failed": "Återupptagandet misslyckades",
     "billing.portal_failed": "Det gick inte att öppna faktureringsportalen",
-    "notif.meet_knock.t": "{{name}} vill ansluta",
-    "notif.meet_knock.b": "{{name}} väntar på godkännande för att ansluta till {{title}}",
     "chat.cannot_archive_general": "Standardkanalen kan inte arkiveras.",
     "chat.channel_archived": "Kanalen är arkiverad och skrivskyddad.",
     "rbac.cannot_grant": "En behörighet som inte innehas kan inte beviljas eller återkallas.",
@@ -1351,7 +1419,11 @@
     "meet.removed": "En värd har tagit bort kontot från mötet. Det går att ansluta igen när mötet har avslutats.",
     "meet.cannot_kick_owner": "Mötets ägare kan inte tas bort från mötet.",
     "meet.recording_active": "En inspelning pågår redan i mötet.",
-    "notes.conflict": "Anteckningen har ändrats av en annan person."
+    "notes.conflict": "Anteckningen har ändrats av en annan person.",
+    "events.end_before_start": "Händelsens slut måste ligga efter dess start.",
+    "contacts.import_error": "Kontakterna kunde inte importeras. Försök igen om en stund.",
+    "storage.file_in_use": "Filen används fortfarande i chatten, wikin eller uppgifter och kan inte tas bort permanent. Ta först bort den där.",
+    "meet.invalid_time": "Sluttiden måste ligga efter starttiden."
   },
   "members": {
     "title": "Medlemmar",
@@ -1390,7 +1462,8 @@
     "phone": "Telefon",
     "sendCode": "Skicka kod",
     "enabled": "Aktiverad",
-    "disabled": "Tvåfaktorsautentiseringen har inaktiverats"
+    "disabled": "Tvåfaktorsautentiseringen har inaktiverats",
+    "phonePh": "+46 70 123 45 67"
   },
   "billing": {
     "title": "Plan och användning",
@@ -1512,7 +1585,10 @@
     "groups": "Team",
     "apps": "Appar",
     "appsHint": "Aktivera eller inaktivera organisationens appar. Inaktiverade appar försvinner ur menyn för alla, deras integrationer kopplas bort och AI-assistenten förlorar åtkomsten (verktyg och agent) till dem.",
-    "appsSaved": "Apparna har uppdaterats"
+    "appsSaved": "Apparna har uppdaterats",
+    "loadFailed": "Administrationskonsolen kunde inte läsas in.",
+    "overviewLoadFailed": "Vissa siffror kunde inte läsas in.",
+    "appsLoadFailed": "Listan över program kunde inte läsas in."
   },
   "branding": {
     "subtitle": "Anpassa organisationens färg och logotyp. De visas överst och på inloggningssidan.",
@@ -1547,7 +1623,8 @@
     "logoWhiteDark": "Tvinga vit logotyp i mörkt läge",
     "previewLight": "ljust",
     "previewDark": "mörkt",
-    "logoWhiteDarkHint": "Lämpligt för mörka logotyper som inte syns mot mörk bakgrund — logotypen visas som en vit siluett."
+    "logoWhiteDarkHint": "Lämpligt för mörka logotyper som inte syns mot mörk bakgrund — logotypen visas som en vit siluett.",
+    "loadFailed": "Det sparade utseendet kunde inte läsas in. Ändringar är inte tillgängliga förrän det har lästs in."
   },
   "pro": {
     "upsellTitle": "Tillgängligt i Pro-utgåvan",
@@ -1651,7 +1728,12 @@
     "notOwnerHint": "Kontakten visas eftersom en av dess grupper har delats med dig. Endast ägaren kan redigera den.",
     "deleteConfirm": "Ta bort {{name}}? Kontakten och alla dess anteckningar tas bort permanent.",
     "deleteGroupConfirm": "Ta bort gruppen {{name}}? Kontakterna i gruppen behålls; gruppen och dess delning tas bort.",
-    "sharesLoadFailed": "Gruppens nuvarande delning kunde inte läsas in. Det går inte att spara förrän den har lästs in."
+    "sharesLoadFailed": "Gruppens nuvarande delning kunde inte läsas in. Det går inte att spara förrän den har lästs in.",
+    "loadFailed": "Kontakterna kunde inte läsas in.",
+    "groupsLoadFailed": "Kontaktgrupperna kunde inte läsas in.",
+    "sharedMark": "Delad",
+    "sharedBy": "Delad av {{name}}",
+    "domainPh": "foretag.se"
   },
   "files": {
     "title": "Filer",
@@ -1811,7 +1893,8 @@
     "aiUnavailable": "AI är inte tillgänglig i den här installationen.",
     "ai_base_url": "URL",
     "ai_api_key": "Nyckel",
-    "ai_model": "Modell"
+    "ai_model": "Modell",
+    "scriptFailed": "Dokumentredigeraren kunde inte läsas in."
   },
   "meet": {
     "prejoin": {
@@ -1997,12 +2080,25 @@
     "presNext": "Nästa bild",
     "presBarHide": "Fäll ihop fältet",
     "presBarShow": "Visa fältet",
-    "permissions": "Behörigheter"
+    "permissions": "Behörigheter",
+    "windowTitle": "Beskos — Mötesrum",
+    "roomLockedTitle": "Rummet är låst",
+    "guestRemoved": "En värd har tagit bort deltagaren från mötet.",
+    "knockExpired": "Begäran om att ansluta har gått ut utan svar. Den kan skickas igen.",
+    "loadingList": "Läser in möten…",
+    "peopleLoading": "Läser in deltagare…",
+    "peopleLoadFailed": "Deltagarlistan kunde inte läsas in.",
+    "recDeleteConfirm": "Inspelningen tas bort permanent.",
+    "cancelConfirm": "Mötet ställs in för alla deltagare.",
+    "cancelMeeting": "Ställ in möte",
+    "endBeforeStart": "Sluttiden måste ligga efter starttiden."
   },
   "notif": {
     "title": "Aviseringar",
     "readAll": "Markera alla som lästa",
-    "empty": "Inga aviseringar."
+    "empty": "Inga aviseringar.",
+    "loadError": "Aviseringarna kunde inte läsas in.",
+    "actionError": "Aviseringen kunde inte uppdateras."
   },
   "cal": {
     "view_month": "Månad",
@@ -2101,7 +2197,15 @@
     "editSeries": "Redigera serie",
     "deleteSeries": "Ta bort serie",
     "seriesNote": "Ändringarna gäller alla förekomster av den återkommande händelsen.",
-    "loadFailedNoSave": "Händelsens detaljer kunde inte läsas in. Det går inte att spara förrän sidan har lästs in på nytt."
+    "loadFailedNoSave": "Händelsens detaljer kunde inte läsas in. Det går inte att spara förrän sidan har lästs in på nytt.",
+    "loadFailed": "Kalendern kunde inte läsas in.",
+    "prevPeriod": "Föregående",
+    "nextPeriod": "Nästa",
+    "showMore_one": "Visa {{count}} händelse till",
+    "showMore_other": "Visa {{count}} händelser till",
+    "endBeforeStart": "Slutet måste ligga efter starten.",
+    "dateRequired": "Ange datum och tider för händelsen.",
+    "deleteCategoryConfirm": "Ta bort kategorin ”{{name}}”? Den tas bort för hela organisationen."
   },
   "chat": {
     "youSuffix": " (du)",
@@ -2464,7 +2568,12 @@
     "multiHint": "En användare kan tillhöra flera team. Den som går med i ett team går även med i dess chattkanal.",
     "save": "Spara",
     "saved": "Teamen har uppdaterats",
-    "noneYet": "Inga team har skapats ännu."
+    "noneYet": "Inga team har skapats ännu.",
+    "loadFailed": "Grupperna kunde inte läsas in.",
+    "membersLoadFailed": "Medlemmarna i gruppen kunde inte läsas in.",
+    "peopleLoadFailed": "Listan över personer kunde inte läsas in.",
+    "deleteConfirm": "Ta bort gruppen {{name}}? Chattkanalen och dess historik behålls.",
+    "removeMemberConfirm": "Ta bort {{name}} från gruppen och dess kanal?"
   },
   "crm": {
     "transfer": "Överför",
@@ -2537,7 +2646,12 @@
     "stOfTotal": "av {{n}}",
     "searchContact": "Sök kontakt…",
     "linkContact": "Kopplad kontakt",
-    "mergeConfirm": "Sammanfoga {{dup}} med {{keep}}? {{dup}} tas bort. E-postadresser, telefonnummer, taggar, grupper, anteckningar och uppgifter flyttas till {{keep}}; om båda har namn, titel eller företag behålls uppgifterna för {{keep}}."
+    "mergeConfirm": "Sammanfoga {{dup}} med {{keep}}? {{dup}} tas bort. E-postadresser, telefonnummer, taggar, grupper, anteckningar och uppgifter flyttas till {{keep}}; om båda har namn, titel eller företag behålls uppgifterna för {{keep}}.",
+    "notesLoadFailed": "Anteckningarna kunde inte läsas in.",
+    "tasksLoadFailed": "Uppgifterna kunde inte läsas in.",
+    "deleteNote": "Ta bort anteckning",
+    "deleteNoteConfirm": "Ta bort anteckningen? Den tas bort permanent.",
+    "noteDeleted": "Anteckningen har tagits bort"
   },
   "comments": {
     "title": "Kommentarer",
@@ -2546,7 +2660,8 @@
     "send": "Kommentera",
     "reply": "Svara",
     "replyingTo": "Svarar {{who}}",
-    "hint": "⌘/Ctrl + Enter skickar. Personer som nämns får ett e-postmeddelande."
+    "hint": "⌘/Ctrl + Enter skickar. Personer som nämns får ett e-postmeddelande.",
+    "loadFailed": "Kommentarerna kunde inte läsas in."
   },
   "vacation": {
     "title": "Frånvaromeddelande",
@@ -2620,7 +2735,11 @@
     "replyHint": "Det automatiska svaret skickas en gång per dag och person, så att två autosvar inte svarar varandra i en oändlig slinga.",
     "folderGone": "Regelns mapp finns inte längre. Servern skulle i så fall skapa en ny mapp utan att meddela det — välj en annan mapp.",
     "on": "På",
-    "off": "Av"
+    "off": "Av",
+    "loadFailed": "Reglerna kunde inte läsas in.",
+    "saveFailed": "Reglerna kunde inte sparas. Ingen ändring tillämpades.",
+    "deleteConfirm": "Ta bort regeln ”{{name}}”?",
+    "forwardPh": "namn@foretag.se"
   },
   "announce": {
     "title": "Organisationens meddelanden",
@@ -2805,7 +2924,8 @@
       "trabalho": "Arbete"
     },
     "auditTitle": "Assistentens åtgärder",
-    "auditHint": "Varje utförd åtgärd, med vad som gjordes och på vilket objekt."
+    "auditHint": "Varje utförd åtgärd, med vad som gjordes och på vilket objekt.",
+    "loadFailed": "Minnet kunde inte läsas in."
   },
   "public": {
     "guest": "Gäst",
@@ -2992,7 +3112,10 @@
       "question": "Sidan har ändringar som inte har sparats. De kasseras om sidan lämnas.",
       "discard": "Kassera ändringar"
     },
-    "commentDeleteConfirm": "Kommentaren tas bort permanent."
+    "commentDeleteConfirm": "Kommentaren tas bort permanent.",
+    "loading": "Läser in…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Ta bort åtkomsten för {{name}}?"
   },
   "drivePicker": {
     "title": "Välj från Drive",
@@ -3020,7 +3143,10 @@
     "methodDesc": "Vilken andra faktor som uppfyller policyn.",
     "methodShort_any": "TOTP eller SMS",
     "methodShort_totp": "Endast TOTP",
-    "methodShort_sms": "Endast SMS"
+    "methodShort_sms": "Endast SMS",
+    "loadFailed": "Säkerhetspolicyn kunde inte läsas in. Ändringar är inte tillgängliga.",
+    "confirmOn": "När policyn sparas avslutas alla aktiva sessioner i organisationen utom den här.",
+    "confirmOnAction": "Spara och avsluta sessioner"
   },
   "mfaGate": {
     "title": "Organisationen kräver tvåstegsverifiering",
@@ -3168,7 +3294,10 @@
     "deliversTo": "levererar till {{who}}",
     "remove": "Ta bort alias",
     "created": "Aliaset har skapats.",
-    "removed": "Aliaset har tagits bort."
+    "removed": "Aliaset har tagits bort.",
+    "loadFailed": "Aliasen kunde inte läsas in.",
+    "peopleLoadFailed": "Listan över personer kunde inte läsas in. Nya alias kan inte skapas.",
+    "removeConfirm": "Ta bort aliaset {{address}}? E-post som skickas till adressen levereras inte längre."
   },
   "subscribe": {
     "title": "Teckna abonnemang på Beskos",
@@ -3324,7 +3453,8 @@
     "loadLatest": "Läs in den senaste versionen",
     "keepMine": "Behåll den här versionen",
     "richInPanel": "Anteckningen innehåller formatering som inte kan redigeras i mötespanelen. Den kan redigeras i Anteckningar.",
-    "openInNotes": "Öppna i Anteckningar"
+    "openInNotes": "Öppna i Anteckningar",
+    "draftConflict": "Den här enheten har osparade ändringar i anteckningen från ett tidigare besök, och anteckningen har ändrats sedan dess."
   },
   "accountBanner": {
     "domainUnpublished": "Domänen {{domain}} är ännu inte publicerad i DNS. Till dess tas ingen e-post emot och sändning är spärrad.",
@@ -3342,7 +3472,9 @@
     "new": "Nytt",
     "empty": "Inga dokument ännu. Nya dokument visas här och lagras i Drive.",
     "noMatch": "Inget dokument med det namnet.",
-    "sharedWithMe": "delat med dig"
+    "sharedWithMe": "delat med dig",
+    "loadFailed": "Dokumenten kunde inte läsas in.",
+    "openLocation": "Visa i Drive"
   },
   "migration": {
     "title": "Importera e-post",
@@ -3453,6 +3585,18 @@
     "emptyTrashConfirm_other": "Ta bort {{count}} filer i papperskorgen permanent? Åtgärden kan inte ångras.",
     "linkExpiryCurrent": "Nuvarande: till {{date}}",
     "linkRemovePassword": "Ta bort lösenord",
-    "linkPasswordWillClear": "Lösenordet tas bort när ändringarna tillämpas"
+    "linkPasswordWillClear": "Lösenordet tas bort när ändringarna tillämpas",
+    "storageUsedUnlimited": "{{used}} används · obegränsad lagring",
+    "trashKept_one": "{{count}} fil används fortfarande i chatten, wikin eller uppgifter och ligger kvar i papperskorgen.",
+    "trashKept_other": "{{count}} filer används fortfarande i chatten, wikin eller uppgifter och ligger kvar i papperskorgen.",
+    "loadFailed": "Filerna kunde inte läsas in.",
+    "searchFailed": "Sökningen kunde inte slutföras.",
+    "sharedLoadFailed": "Filerna som delats med dig kunde inte läsas in.",
+    "trashLoadFailed": "Papperskorgen kunde inte läsas in.",
+    "versionsLoadFailed": "Versionshistoriken kunde inte läsas in.",
+    "sharesLoadFailed": "Listan över personer med åtkomst kunde inte läsas in.",
+    "shareExternalConfirm": "{{email}} tillhör inte organisationen. En offentlig länk till filen skapas och skickas med e-post till adressen. Alla som har länken kan öppna filen.",
+    "shareExternalAction": "Dela via länk",
+    "externalRemovedLinkActive": "Åtkomsten har tagits bort. Den offentliga länken som skickades med e-post är aktiv tills Allmän åtkomst ställs in på Begränsad."
   }
 }

@@ -53,3 +53,49 @@ WITH upd AS (
     RETURNING d.id
 )
 SELECT count(*) FROM del;
+
+-- ===== Contacts: groups visible to the caller =====
+
+-- name: ListVisibleContactGroups :many
+-- The caller's own groups plus the groups shared with them, directly or through a team, in the
+-- tenant. owner_name names the owner; shared is true for a group the caller doesn't own.
+SELECT g.id, g.tenant_id, g.owner_user_id, g.name, g.color, g.created_at,
+       (g.owner_user_id <> sqlc.arg(user_id)::uuid)::boolean AS shared,
+       COALESCE(NULLIF(o.name, ''), o.email, '')::text AS owner_name
+FROM contact_groups g
+LEFT JOIN mail_users o ON o.id = g.owner_user_id
+WHERE g.tenant_id = sqlc.arg(tenant_id)::uuid AND (
+    g.owner_user_id = sqlc.arg(user_id)::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = sqlc.arg(user_id)::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = sqlc.arg(user_id)::uuid)
+)
+ORDER BY shared, g.name;
+
+-- name: ListVisibleContactMemberships :many
+-- Group memberships of the groups visible to the caller (own and shared with them), in the tenant.
+SELECT m.contact_id, m.group_id FROM contact_group_members m
+JOIN contact_groups g ON g.id = m.group_id
+WHERE g.tenant_id = sqlc.arg(tenant_id)::uuid AND (
+    g.owner_user_id = sqlc.arg(user_id)::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = sqlc.arg(user_id)::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = sqlc.arg(user_id)::uuid)
+);
+
+-- name: ListVisibleContactGroupsOf :many
+-- Groups of one contact that are visible to the caller (own and shared with them).
+SELECT m.group_id FROM contact_group_members m
+JOIN contact_groups g ON g.id = m.group_id
+WHERE m.contact_id = sqlc.arg(contact_id)::uuid AND g.tenant_id = sqlc.arg(tenant_id)::uuid AND (
+    g.owner_user_id = sqlc.arg(user_id)::uuid
+    OR EXISTS (SELECT 1 FROM contact_group_user_shares us
+               WHERE us.group_id = g.id AND us.user_id = sqlc.arg(user_id)::uuid)
+    OR EXISTS (SELECT 1 FROM contact_group_shares s
+               JOIN user_group_members ugm ON ugm.group_id = s.user_group_id
+               WHERE s.group_id = g.id AND ugm.user_id = sqlc.arg(user_id)::uuid)
+);

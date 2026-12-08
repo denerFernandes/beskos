@@ -60,7 +60,7 @@ export function FilesGridView({
               {(isShared(f.id) || sharedWithMeIds.has(f.id)) && <span className="shared-badge fl" title={sharedWithMeIds.has(f.id) ? t("files.sharedWithMe") : t("files.sharedBadge")}><IcUsers size={12} /></span>}
             </span>
             <div className="fn">{f.name}</div>
-            <div className="meta">{fmtSize(f.size)}{f.version > 1 ? ` · v` : ""}</div>
+            <div className="meta">{fmtSize(f.size)}{f.version > 1 ? ` · v${f.version}` : ""}</div>
             {fileActions(f)}
           </div>
         ))}
@@ -76,7 +76,7 @@ export function FilesGridView({
                   <span className="shared-badge fl" title={t("files.sharedWithMe")}><IcUsers size={12} /></span>
                 </span>
                 <div className="fn">{f.name}</div>
-                <div className="meta">{fmtSize(f.size)}{f.version > 1 ? ` · v` : ""}</div>
+                <div className="meta">{fmtSize(f.size)}{f.version > 1 ? ` · v${f.version}` : ""}</div>
                 <span className="row-acts">
                   <a title={t("files.download")} href={backend.downloadFileUrl(f.id)} onClick={(e) => e.stopPropagation()}><button><IcDownload size={15} /></button></a>
                 </span>

@@ -35,7 +35,7 @@ const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 // Soft tints (guaranteed contrast: fixed dark text over any of them).
 const CARD_COLORS = ["#fde2dd", "#fcecc5", "#d8f0d3", "#d7e9f7", "#e6def3", "#fbdaeb", "#e0f0ee", "#efe9df"];
 
-export function TaskModal({ boardId, columns, card, columnId, initialTitle, boardCards = [], assignees = [], deps = [], onChanged, onClose, onSaved }: {
+export function TaskModal({ boardId, columns, card, columnId, initialTitle, boardCards = [], assignees = [], deps = [], canEdit = true, onChanged, onClose, onSaved }: {
   boardId: string;
   columns: Column[];
   card?: Card | null;
@@ -44,6 +44,7 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
   boardCards?: Card[]; // for the dependency picker
   assignees?: { card_id: string; user_id: string; name: string }[]; // additional assignees (all cards)
   deps?: { card_id: string; depends_on_id: string; dep_title: string; dep_column: string }[];
+  canEdit?: boolean; // editor role on the board; a viewer only reads the task and its comments
   onChanged?: () => void; // reloads the board after touching assignees/dependencies
   onClose: () => void;
   onSaved: () => void;
@@ -103,9 +104,11 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
     mutationFn: async () => {
       const fields = { title: title.trim(), description, label, due, start_date: startDate, priority, assignee_id: assigneeId, contact_id: contactId, color };
       if (card) {
+        // The move goes first: it is the step the server may refuse (WIP limit), and a refusal
+        // then leaves the task untouched instead of half saved.
+        if (col !== (base ?? card).column_id) await backend.moveCard(card.id, col, card.position);
         const patch = changedCardFields(fields, base ?? card);
         if (Object.keys(patch).length > 0) await backend.updateCard(card.id, patch);
-        if (col !== (base ?? card).column_id) await backend.moveCard(card.id, col, card.position);
       } else {
         await backend.createCard(boardId, { column_id: col, ...fields });
       }
@@ -116,14 +119,14 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
   });
   const del = useMutation({
     mutationFn: () => backend.deleteCard(card!.id),
-    onSuccess: () => { toast(t("webmail.kanban.deleted")); onSaved(); },
+    onSuccess: () => { toast(t("webmail.kanban.deleted")); onSaved(); onClose(); },
     onError: (e) => toast((e as Error).message),
     onSettled: () => setConfirmDel(false),
   });
   // Archiving removes it from the board without deleting; the "undo" toast restores it by id.
   const archive = useMutation({
     mutationFn: () => backend.archiveCard(card!.id, true),
-    onSuccess: () => { const id = card!.id; toastAction(t("webmail.kanban.cardArchived"), t("common.undo"), () => backend.archiveCard(id, false).then(() => onSaved())); onSaved(); },
+    onSuccess: () => { const id = card!.id; toastAction(t("webmail.kanban.cardArchived"), t("common.undo"), () => backend.archiveCard(id, false).then(() => onSaved())); onSaved(); onClose(); },
     onError: (e) => toast((e as Error).message),
   });
 
@@ -139,6 +142,9 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
     }
   };
 
+  // Assignee and dependency changes reload the board on success and report a failure.
+  const planning = (p: Promise<unknown>) => void p.then(() => onChanged?.()).catch((er) => toast((er as Error).message));
+
   const assigneeName = (people.data ?? []).find((p) => p.id === assigneeId);
   const contactName = (contacts.data ?? []).find((c) => c.id === contactId);
   const colName = columns.find((c) => c.id === col)?.name;
@@ -152,7 +158,7 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
           <div className="grow" />
           {card && chatOn && <button className="ib" title={t("webmail.kanban.shareChat")} onClick={() => setShareChat(true)}><IcShare size={15} /></button>}
           {card && <button className="ib" title={t("webmail.kanban.copyLink")} onClick={copyLink}><IcLink size={15} /></button>}
-          {card && !editing && <button className="ib" title={t("webmail.kanban.editTask")} onClick={startEdit}><IcPencil size={15} /></button>}
+          {card && !editing && canEdit && <button className="ib" title={t("webmail.kanban.editTask")} onClick={startEdit}><IcPencil size={15} /></button>}
           <button className="ib" title={t("common.close")} onClick={onClose}><IcX size={15} /></button>
         </header>
 
@@ -221,40 +227,40 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
                       <b>{t("webmail.kanban.assignees")}</b>
                       <div className="tk-chips">
                         {assignees.filter((a) => a.card_id === card.id).map((a) => (
-                          <span key={a.user_id} className="tk-chip">{a.name}<button title={t("common.remove")} onClick={() => void backend.removeCardAssignee(card.id, a.user_id).then(() => onChanged?.())}>×</button></span>
+                          <span key={a.user_id} className="tk-chip">{a.name}{canEdit && <button title={t("common.remove")} onClick={() => planning(backend.removeCardAssignee(card.id, a.user_id))}>×</button>}</span>
                         ))}
-                        <SearchAddPicker
+                        {canEdit && <SearchAddPicker
                           triggerLabel={"+ " + t("webmail.kanban.addAssignee")}
                           searchPlaceholder={t("webmail.kanban.searchPeople")}
                           emptyLabel={t("webmail.kanban.noPeople")}
                           options={(people.data ?? [])
                             .filter((p) => p.id !== card.assignee_id && !assignees.some((a) => a.card_id === card.id && a.user_id === p.id))
                             .map((p) => ({ id: p.id, title: p.name || p.email, subtitle: p.email, hueKey: p.email, avatar: true }))}
-                          onPick={(id) => void backend.addCardAssignee(card.id, id).then(() => onChanged?.())}
-                        />
+                          onPick={(id) => planning(backend.addCardAssignee(card.id, id))}
+                        />}
                       </div>
                     </div>
                     <div className="tk-plan-sec">
                       <b>{t("webmail.kanban.dependencies")}</b>
                       <div className="tk-chips">
                         {deps.filter((d) => d.card_id === card.id).map((d) => (
-                          <span key={d.depends_on_id} className="tk-chip dep">{d.dep_title}<button title={t("common.remove")} onClick={() => void backend.removeCardDep(card.id, d.depends_on_id).then(() => onChanged?.())}>×</button></span>
+                          <span key={d.depends_on_id} className="tk-chip dep">{d.dep_title}{canEdit && <button title={t("common.remove")} onClick={() => planning(backend.removeCardDep(card.id, d.depends_on_id))}>×</button>}</span>
                         ))}
-                        <SearchAddPicker
+                        {canEdit && <SearchAddPicker
                           triggerLabel={"+ " + t("webmail.kanban.addDependency")}
                           searchPlaceholder={t("webmail.kanban.searchIssues")}
                           emptyLabel={t("webmail.kanban.noIssues")}
                           options={boardCards
                             .filter((c) => c.id !== card.id && !deps.some((d) => d.card_id === card.id && d.depends_on_id === c.id))
                             .map((c) => ({ id: c.id, title: c.title, subtitle: c.card_key }))}
-                          onPick={(id) => void backend.addCardDep(card.id, id).then(() => onChanged?.()).catch((er) => toast((er as Error).message))}
-                        />
+                          onPick={(id) => planning(backend.addCardDep(card.id, id))}
+                        />}
                       </div>
                     </div>
                   </div>
                 )}
-                {card && <TaskChecklist cardId={card.id} />}
-                {card && <TaskAttachments cardId={card.id} />}
+                {card && <TaskChecklist cardId={card.id} canEdit={canEdit} />}
+                {card && <TaskAttachments cardId={card.id} canEdit={canEdit} />}
                 {card && <TaskActivityLog cardId={card.id} columns={columns} locale={i18n.language} />}
               </div>
             )}
@@ -279,7 +285,7 @@ export function TaskModal({ boardId, columns, card, columnId, initialTitle, boar
 
           {card && (
             <div className="tk-side">
-              <TaskComments cardId={card.id} meId={me?.id} />
+              <TaskComments cardId={card.id} meId={me?.id} canComment={canEdit} />
             </div>
           )}
         </div>

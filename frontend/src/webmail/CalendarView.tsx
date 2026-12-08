@@ -103,10 +103,14 @@ export function CalendarView({ search, eventParam }: {
   const fbIdx = (colleaguesQ.data ?? []).findIndex((p) => p.id === fbUser);
   const fbColor = fbIdx >= 0 ? COLLEAGUE_COLORS[fbIdx % COLLEAGUE_COLORS.length] : COLLEAGUE_COLORS[0];
 
-  // Card color: the event's CATEGORY (first tag in the catalog) wins; with no category, the
-  // event's own color. The pastel shade is derived in CSS (color-mix with white).
+  // Card color: the event's CATEGORY (first tag in the catalog) wins; then the colour of the
+  // event's calendar; then the event's own color. The pastel shade is derived in CSS.
   const catColor = useMemo(() => { const m = new Map<string, string>(); for (const c of cats) m.set(c.name, c.color); return m; }, [cats]);
-  const colorOf = (e: CalEvent) => { for (const tg of e.tags ?? []) { const c = catColor.get(tg); if (c) return c; } return e.color; };
+  const calColor = useMemo(() => { const m = new Map<string, string>(); for (const c of cals) m.set(c.id, c.color); return m; }, [cals]);
+  const colorOf = (e: CalEvent) => {
+    for (const tg of e.tags ?? []) { const c = catColor.get(tg); if (c) return c; }
+    return (e.calendar_id && calColor.get(e.calendar_id)) || e.color;
+  };
   const catOf = (e: CalEvent) => (e.tags ?? []).find((tg) => catColor.has(tg));
 
   const term = (search || q2).trim().toLowerCase();
@@ -163,8 +167,8 @@ export function CalendarView({ search, eventParam }: {
       <div className="calsw-main">
         <div className="csw-top">
           <div className="csw-title"><h2>{label}</h2>
-            <button className="csw-nav" onClick={() => step(-1)}>‹</button>
-            <button className="csw-nav" onClick={() => step(1)}>›</button>
+            <button className="csw-nav" title={t("cal.prevPeriod")} aria-label={t("cal.prevPeriod")} onClick={() => step(-1)}>‹</button>
+            <button className="csw-nav" title={t("cal.nextPeriod")} aria-label={t("cal.nextPeriod")} onClick={() => step(1)}>›</button>
             <button className="csw-today" onClick={() => setCursor(new Date())}>{t("cal.today")}</button>
           </div>
           <div className="csw-views">
@@ -187,10 +191,17 @@ export function CalendarView({ search, eventParam }: {
         </div>
 
         <div className="cal2-body">
-          {view === "list"
-            ? <ListView from={startOfDay(cursor)} days={30} events={events} colorOf={colorOf} onEvent={(e) => setModal({ event: e })} lang={i18n.language} />
+          {evQ.isError
+            ? (
+              <div className="cal2-state err" role="alert">
+                <p>{t("cal.loadFailed")}</p>
+                <button className="chipbtn" onClick={() => evQ.refetch()}>{t("common.retry")}</button>
+              </div>
+            )
+            : view === "list"
+            ? evQ.isLoading ? <div className="cal2-state"><Spinner size={18} /></div> : <ListView from={startOfDay(cursor)} days={30} events={events} colorOf={colorOf} onEvent={(e) => setModal({ event: e })} lang={i18n.language} />
             : view === "month"
-            ? <MonthGrid cursor={cursor} events={events} busy={busy} busyLabel={fbName} busyColor={fbColor} colorOf={colorOf} workDays={workDays} onDay={(d) => setModal({ day: d })} onEvent={(e) => setModal({ event: e })} lang={i18n.language} weekStartsOn={weekStartsOn} />
+            ? <MonthGrid cursor={cursor} events={events} busy={busy} busyLabel={fbName} busyColor={fbColor} colorOf={colorOf} workDays={workDays} onDay={(d) => setModal({ day: d })} onMore={(d) => { setCursor(d); setView("day"); }} onEvent={(e) => setModal({ event: e })} lang={i18n.language} weekStartsOn={weekStartsOn} />
             : <TimeGrid days={view === "day" ? [startOfDay(cursor)] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor, weekStartsOn), i))}
                 events={events} busy={busy} busyLabel={fbName} busyColor={fbColor} colorOf={colorOf} workDays={workDays} onSlot={(d) => setModal({ day: d })} onEvent={(e) => setModal({ event: e })}
                 onReschedule={(e, start, end) => reschedule.mutate({ e, start, end })} lang={i18n.language} />}

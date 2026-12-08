@@ -62,6 +62,44 @@ WHERE n.tenant_id = @tenant_id AND (
 ORDER BY (p.user_id IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, n.updated_at DESC
 LIMIT @lim;
 
+-- name: ListNoteSummaries :many
+-- The Notes app's list: the same notes and order as ListNotes, without the body. preview is the
+-- start of the plain text; the body itself is fetched per note with GetNote.
+SELECT n.id, n.tenant_id, n.owner_user_id, n.title, n.meeting_id, n.created_at, n.updated_at,
+       left(n.body_text, 160)::text AS preview,
+       (p.user_id IS NOT NULL) AS pinned,
+       u.name AS owner_name,
+       m.title AS meeting_title,
+       (CASE WHEN n.owner_user_id = @user_id THEN 4 ELSE COALESCE((
+           SELECT MAX(CASE g.role WHEN 'editor' THEN 3 ELSE 1 END)
+           FROM note_grants g
+           WHERE g.note_id = n.id AND (
+               g.subject_type = 'org'
+               OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+               OR (g.subject_type = 'group' AND EXISTS (
+                   SELECT 1 FROM user_group_members ugm
+                   WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+           )), 0) END)::int AS role_rank
+FROM notes n
+LEFT JOIN note_pins p ON p.note_id = n.id AND p.user_id = @user_id
+LEFT JOIN mail_users u ON u.id = n.owner_user_id
+LEFT JOIN meetings m ON m.id = n.meeting_id
+WHERE n.tenant_id = @tenant_id AND (
+    n.owner_user_id = @user_id
+    OR EXISTS (
+        SELECT 1 FROM note_grants g
+        WHERE g.note_id = n.id AND (
+            g.subject_type = 'org'
+            OR (g.subject_type = 'user' AND g.subject_id = @user_id)
+            OR (g.subject_type = 'group' AND EXISTS (
+                SELECT 1 FROM user_group_members ugm
+                WHERE ugm.group_id = g.subject_id AND ugm.user_id = @user_id))
+        )
+    )
+)
+ORDER BY (p.user_id IS NOT NULL) DESC, p.pinned_at DESC NULLS LAST, n.updated_at DESC
+LIMIT @lim;
+
 -- name: GetNote :one
 -- role_rank is the caller's rank, computed as in NoteRole, so the client can render a read-only
 -- editor for a viewer.

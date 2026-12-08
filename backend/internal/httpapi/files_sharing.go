@@ -23,6 +23,7 @@ func (s *Server) handleShareFile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	req.Principal = normalizePrincipal(req.Principal)
 	valid := map[string]bool{"owner": true, "editor": true, "leitor": true, "link": true}
 	if req.Principal == "" || !valid[req.Level] {
 		writeErr(w, http.StatusBadRequest, "storage.invalid_share")
@@ -95,4 +96,14 @@ func (s *Server) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+// normalizePrincipal trims a share principal and lower-cases an e-mail address, so the same person
+// typed with different letter case is one share and is recognized as a member of the tenant.
+func normalizePrincipal(p string) string {
+	p = strings.TrimSpace(p)
+	if p == orgSharePrincipal {
+		return p
+	}
+	return strings.ToLower(p)
 }

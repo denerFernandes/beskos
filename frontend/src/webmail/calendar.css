@@ -53,8 +53,9 @@
 /* month view: compact card in flow */
 .wm .csw-ev.sm{display:flex;flex-direction:column;gap:3px;padding:6px 9px;border-radius:10px;width:100%;}
 .wm .csw-ev-b{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;}
-.wm .csw-ev.sm.allday{background:var(--evc,var(--accent));border-color:transparent;}
-.wm .csw-ev.sm.allday .csw-ev-t{color:#fff;}
+/* solid label: white on the event's own colour, the theme's accent pair without one (--evc-on is set with --evc) */
+.wm .csw-ev.sm.allday{background:var(--evc,var(--accent-solid));border-color:transparent;}
+.wm .csw-ev.sm.allday .csw-ev-t{color:var(--evc-on,var(--on-accent));}
 .wm .csw-ev.sm.busy{background:transparent;border:1.5px dashed currentColor;padding:4px 8px;font-size:10.5px;font-weight:650;border-radius:9px;}
 /* list: horizontal row */
 .wm .csw-ev.row{display:flex;align-items:center;gap:12px;padding:10px 13px;border-radius:12px;width:100%;}
@@ -99,7 +100,7 @@
 
 /* event coming from a public BOOKING: highlighted -- strong colored border + tag */
 .wm .csw-ev.bkd{border-width:2px;border-style:solid;border-color:var(--evc,var(--accent));}
-.wm .csw-ev .bkd-tag{font-style:normal;flex:none;font-size:9px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;background:var(--evc,var(--accent));color:#fff;border-radius:6px;padding:2px 6px;}
+.wm .csw-ev .bkd-tag{font-style:normal;flex:none;font-size:9px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;background:var(--evc,var(--accent-solid));color:var(--evc-on,var(--on-accent));border-radius:6px;padding:2px 6px;}
 
 /* absences (day off / vacation): striped banner, distinct from a normal event */
 .wm .csw-ev.koff{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--evc,#9AA0A6) 30%,var(--surface)),color-mix(in srgb,var(--evc,#9AA0A6) 30%,var(--surface)) 8px,color-mix(in srgb,var(--evc,#9AA0A6) 16%,var(--surface)) 8px,color-mix(in srgb,var(--evc,#9AA0A6) 16%,var(--surface)) 16px);border-color:color-mix(in srgb,var(--evc,#9AA0A6) 45%,transparent);}
@@ -116,3 +117,20 @@
 /* event drawer: notes shown inside the edit form */
 .wm .meet-form .ev-note{margin:0;font-size:12.5px;color:var(--muted);}
 .wm .meet-form .ev-note.err{color:var(--danger);}
+
+/* month view: "+N" opens that day */
+.wm .calsw .cm-more{border:none;background:none;cursor:pointer;text-align:start;font-weight:600;border-radius:6px;}
+.wm .calsw .cm-more:hover{color:var(--ink);background:var(--surface-2);}
+
+/* events could not be loaded (distinct from an empty calendar) / loading */
+.wm .cal2-state{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 16px;color:var(--muted);font-size:14px;}
+.wm .cal2-state.err p{margin:0;color:var(--danger);}
+
+/* sidebar: inline delete confirmation under a calendar or category row */
+.wm .csw-side .csw-confirm{padding:4px 11px 8px;}
+
+/* event form: the all-day switch sits on one line with its label */
+.wm .meet-form .ev-allday{flex-direction:row;align-items:center;gap:10px;}
+
+/* invitee picker: the "invite this address" suggestion */
+.wm .invp-sugg .invp-ext .cinfo b{color:var(--accent-ink);}

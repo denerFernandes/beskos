@@ -55,3 +55,15 @@ describe("MailService.setLabelMany", () => {
     await expect(svc.setLabel("x1", "$label_1", true)).resolves.toBeUndefined();
   });
 });
+
+describe("MailService.search", () => {
+  it("leaves the excluded folders out and applies the list order on the server", async () => {
+    const { svc, requests } = fake((method) => (method === "Email/query" ? { ids: ["e1"], total: 1 } : { list: [] }));
+    await svc.search("invoice", 0, 50, { sort: { property: "subject", isAscending: true }, exclude: ["tr"] });
+    const query = requests[0][0][1];
+    expect(query.filter).toEqual({
+      operator: "AND", conditions: [{ text: "invoice" }, { operator: "NOT", conditions: [{ inMailbox: "tr" }] }],
+    });
+    expect(query.sort).toEqual([{ property: "subject", isAscending: true }, { property: "receivedAt", isAscending: false }]);
+  });
+});

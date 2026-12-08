@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend } from "../webmail/backend";
 import { BRAND_COLORS, applyBrandColor } from "../webmail/branding";
 import { toast } from "../panel/ui";
@@ -17,16 +17,20 @@ export function BrandingSection() {
   const [color, setColor] = useState("");
   const [logo, setLogo] = useState("");
   const [logoWhiteDark, setLogoWhiteDark] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null);
+  // The form only exists once the saved values are loaded: saving an unloaded form would erase them.
+  const q = useQuery({ queryKey: ["branding-admin"], queryFn: () => backend.brandingGet(), retry: false, staleTime: 0 });
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    backend.brandingGet().then((b) => { setColor(b.color); setLogo(b.logo); setLogoWhiteDark(b.logo_white_dark ?? false); }).catch(() => {}).finally(() => setLoading(false));
-  }, []);
+    if (!q.data || loaded) return;
+    setColor(q.data.color); setLogo(q.data.logo); setLogoWhiteDark(q.data.logo_white_dark ?? false);
+    setLoaded(true);
+  }, [q.data, loaded]);
 
   // Preview the color in the app while editing; on leaving without saving, App reapplies the saved one.
-  useEffect(() => { applyBrandColor(color); }, [color]);
+  useEffect(() => { if (loaded) applyBrandColor(color); }, [color, loaded]);
 
   const onFile = (files: FileList | null) => {
     const f = files?.[0];
@@ -51,15 +55,31 @@ export function BrandingSection() {
     try {
       await backend.brandingUpdate({ color, logo, logo_white_dark: logoWhiteDark });
       qc.invalidateQueries({ queryKey: ["branding"] });
+      qc.invalidateQueries({ queryKey: ["branding-admin"] });
       toast(t("branding.saved"));
     } catch (e) { toast((e as Error).message); }
     finally { setSaving(false); }
   };
 
-  if (loading) return <div className="loading">…</div>;
+  const top = <div className="pnl-top"><div><h1>{t("panel.branding")}</h1><div className="desc">{t("branding.subtitle")}</div></div></div>;
+  if (!loaded) return (
+    <>
+      {top}
+      <div className="pnl-content">
+        <div className="pnl-card"><div className="pnl-card-b">
+          {q.isError ? (
+            <>
+              <div className="pnl-empty pnl-err">{t("branding.loadFailed")}</div>
+              <button className="pnl-btn" disabled={q.isFetching} onClick={() => void q.refetch()}>{t("common.retry")}</button>
+            </>
+          ) : <div className="pnl-empty">…</div>}
+        </div></div>
+      </div>
+    </>
+  );
   return (
     <>
-      <div className="pnl-top"><div><h1>{t("panel.branding")}</h1><div className="desc">{t("branding.subtitle")}</div></div></div>
+      {top}
       <div className="pnl-content">
         <div className="pnl-card"><div className="pnl-card-h"><h3>{t("branding.color")}</h3></div>
           <div className="pnl-card-b">
@@ -85,11 +105,11 @@ export function BrandingSection() {
                   the white filter live when the option is enabled. */}
               <div className="brand-logo-duo">
                 <div className="brand-logo-preview light">
-                  {logo ? <img src={logo} alt="logo" /> : <span className="desc">{t("branding.noLogo")}</span>}
+                  {logo ? <img src={logo} alt={t("branding.logo")} /> : <span className="desc">{t("branding.noLogo")}</span>}
                   <span className="tag">{t("branding.previewLight")}</span>
                 </div>
                 <div className="brand-logo-preview dark">
-                  {logo ? <img src={logo} alt="logo" style={logoWhiteDark ? { filter: "brightness(0) invert(1)" } : undefined} /> : <span className="desc">{t("branding.noLogo")}</span>}
+                  {logo ? <img src={logo} alt={t("branding.logo")} style={logoWhiteDark ? { filter: "brightness(0) invert(1)" } : undefined} /> : <span className="desc">{t("branding.noLogo")}</span>}
                   <span className="tag">{t("branding.previewDark")}</span>
                 </div>
               </div>

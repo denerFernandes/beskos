@@ -175,13 +175,20 @@
     "dnsSummaryEssential": "{{ok}} av {{total}} påkrevde publisert",
     "dnsOptionalCount": "{{n}} valgfrie",
     "dnsShow": "Vis {{n}}",
-    "dnsHide": "Skjul"
+    "dnsHide": "Skjul",
+    "loadFailed": "Domenene kunne ikke lastes inn.",
+    "detailLoadFailed": "Dette domenet kunne ikke lastes inn.",
+    "dnsCheckFailed": "DNS-kontrollen kunne ikke fullføres."
   },
   "webmail": {
     "list": {
       "to": "Til: {{who}}",
       "toMany": "Til: {{who}} og +{{n}}",
-      "toNobody": "Til: (ingen mottaker)"
+      "toNobody": "Til: (ingen mottaker)",
+      "loadFailed": "Meldingene kunne ikke lastes inn.",
+      "searchMinChars": "Angi minst to tegn for å søke.",
+      "resize": "Endre størrelse på meldingslisten",
+      "folders": "Mapper"
     },
     "searchPlaceholder": "Søk i e-post, personer og vedlegg",
     "searchResults": "Søkeresultater",
@@ -319,7 +326,18 @@
         "overQuota": "Postboksen har ikke mer plass. Frigjør plass og prøv igjen.",
         "forbiddenFrom": "Den valgte avsenderadressen har ikke tillatelse til å sende denne meldingen.",
         "notFound": "Utkastet finnes ikke lenger på serveren. Lagre meldingen på nytt."
-      }
+      },
+      "fmt": {
+        "bold": "Fet",
+        "italic": "Kursiv",
+        "underline": "Understreket",
+        "bulletList": "Punktliste",
+        "numberedList": "Nummerert liste",
+        "quote": "Sitat",
+        "clear": "Fjern formatering"
+      },
+      "linkInvalid": "Angi en nettadresse (https://) eller en e-postadresse.",
+      "templatesError": "Malene kunne ikke lastes inn."
     },
     "reader": {
       "none": "Velg en melding for å lese den.",
@@ -348,7 +366,12 @@
       "imagesBlockedSpam": "Bilder er blokkert ({{n}}). Meldingen ligger i Søppelpost.",
       "showImages": "Vis bilder",
       "spamTitle": "Hvorfor ligger denne meldingen i Søppelpost?",
-      "spamWhy": "Den ligner på meldinger som er identifisert som søppelpost. Lenker og bilder er blokkert av sikkerhetshensyn."
+      "spamWhy": "Den ligner på meldinger som er identifisert som søppelpost. Lenker og bilder er blokkert av sikkerhetshensyn.",
+      "loadFailed": "Samtalen kunne ikke lastes inn.",
+      "notFound": "Denne meldingen er ikke lenger tilgjengelig. Den kan ha blitt slettet eller flyttet.",
+      "replyOptions": "Flere svaralternativer",
+      "bodyFrame": "Meldingsinnhold",
+      "attachmentFailed": "Vedlegget kunne ikke lastes inn."
     },
     "apps": {
       "today": "I dag",
@@ -514,7 +537,23 @@
       "deleteColumnConfirm_one": "Slette kolonnen {{name}}, {{count}} oppgave i den og eventuelle arkiverte oppgaver i den? Dette kan ikke angres.",
       "deleteColumnConfirm_other": "Slette kolonnen {{name}}, {{count}} oppgaver i den og eventuelle arkiverte oppgaver i den? Dette kan ikke angres.",
       "deleteColumnConfirmEmpty": "Slette kolonnen {{name}}? Arkiverte oppgaver i denne kolonnen slettes også. Dette kan ikke angres.",
-      "deleteCardConfirm": "Slette oppgaven {{key}} med kommentarer, sjekkliste og historikk? Dette kan ikke angres."
+      "deleteCardConfirm": "Slette oppgaven {{key}} med kommentarer, sjekkliste og historikk? Dette kan ikke angres.",
+      "boardsLoadFailed": "Tavlene kunne ikke lastes inn.",
+      "boardLoadFailed": "Tavlen kunne ikke lastes inn.",
+      "cardNotFound": "Denne oppgaven er ikke på tavlen. Den kan ha blitt arkivert, slettet eller flyttet til en annen tavle.",
+      "viewerHint": "Kun lesetilgang. Endringer på denne tavlen krever redigeringstilgang.",
+      "archivedTitle": "Arkivert",
+      "archivedCards": "Arkiverte oppgaver på denne tavlen",
+      "archivedBoards": "Arkiverte tavler",
+      "noArchivedCards": "Det finnes ingen arkiverte oppgaver på denne tavlen.",
+      "noArchivedBoards": "Det finnes ingen arkiverte tavler.",
+      "archivedLoadFailed": "De arkiverte elementene kunne ikke lastes inn.",
+      "restore": "Gjenopprett",
+      "cardRestored": "Oppgaven er gjenopprettet",
+      "boardRestored": "Tavlen er gjenopprettet",
+      "automationsLoadFailed": "Automatiseringene kunne ikke lastes inn.",
+      "checklistLoadFailed": "Sjekklisten kunne ikke lastes inn.",
+      "attachmentsLoadFailed": "Vedleggene kunne ikke lastes inn."
     },
     "calendar": {
       "newEvent": "Ny hendelse",
@@ -530,7 +569,13 @@
       "emails": "Krever oppmerksomhet",
       "noEvents": "Ingenting planlagt i dag.",
       "noTasks": "Ingen ventende oppgaver.",
-      "noAI": "KI-assistenten er utilgjengelig."
+      "noAI": "KI-assistenten er utilgjengelig.",
+      "loading": "Laster inn…",
+      "loadError": "Denne informasjonen kunne ikke lastes inn.",
+      "sourcesError": "Deler av dagens informasjon kunne ikke lastes inn, så sammendraget ble ikke laget.",
+      "aiError": "Sammendraget kunne ikke lages.",
+      "allDay": "Hele dagen",
+      "noEmails": "Ingen meldinger i innboksen."
     },
     "files": {
       "title": "Filer",
@@ -557,7 +602,8 @@
       "retrying": "Sendingen mislyktes. Et nytt forsøk er planlagt.",
       "openDraft": "Åpne utkast",
       "dismiss": "Fjern",
-      "canceledForEdit": "Den planlagte sendingen av meldingen ble avbrutt fordi meldingen ble åpnet for redigering."
+      "canceledForEdit": "Den planlagte sendingen av meldingen ble avbrutt fordi meldingen ble åpnet for redigering.",
+      "loadFailed": "De planlagte meldingene kunne ikke lastes inn."
     },
     "templates": {
       "title": "Svarmaler",
@@ -630,7 +676,8 @@
     "pwHintCommon": "Inneholder et ord som er svært vanlig i passord.",
     "pwHintRepeat": "Unngå gjentakelser («abcabcabc» er knapt vanskeligere enn «abc»).",
     "pwHintSequence": "Unngå tastatur- eller alfabetsekvenser.",
-    "pwHintWeak": "Legg til et ord til, eller bland inn store bokstaver, tall og symboler."
+    "pwHintWeak": "Legg til et ord til, eller bland inn store bokstaver, tall og symboler.",
+    "openSearch": "Søk"
   },
   "settings": {
     "title": "Innstillinger",
@@ -768,7 +815,8 @@
   "errors": {
     "generic": "Noe gikk galt",
     "unauthorized": "Ugyldig påloggingsinformasjon",
-    "http": "Kommunikasjonsfeil (HTTP {{status}})"
+    "http": "Kommunikasjonsfeil (HTTP {{status}})",
+    "network": "Nettverksfeil. Kontroller tilkoblingen og prøv igjen."
   },
   "server": {
     "chat.cannot_delete_general": "Standardkanalen kan ikke slettes.",
@@ -840,6 +888,32 @@
         "archived": "{{channel}} er arkivert.",
         "not_member": "Forfatteren er ikke lenger medlem av {{channel}}.",
         "failed": "Sendingen til {{channel}} mislyktes."
+      },
+      "booking_new": {
+        "t": "Ny booking: {{name}}",
+        "b": "{{name}} ({{email}}) har booket et møte {{when}}"
+      },
+      "meet_knock": {
+        "t": "{{name}} ber om å bli med",
+        "b": "{{name}} venter på godkjenning for å bli med i {{title}}"
+      },
+      "event_reminder": {
+        "t": "Påminnelse: {{title}}",
+        "b": "Start: {{when}}"
+      },
+      "event_updated": {
+        "t": "Hendelse flyttet: {{title}}",
+        "b": "{{actor}} har endret tidspunktet · {{when}}"
+      },
+      "event_cancelled": {
+        "t": "Hendelse avlyst: {{title}}",
+        "b": "{{actor}} har avlyst hendelsen som var planlagt {{when}}"
+      },
+      "task_due_soon": {
+        "t": "Forfaller snart: {{card}}"
+      },
+      "task_overdue": {
+        "t": "Forfalt: {{card}}"
       }
     },
     "rsvp": {
@@ -1258,8 +1332,6 @@
     "profile.failed": "Kunne ikke lagre profilen",
     "security.invalid_method": "Ugyldig MFA-metode",
     "mfa.org_required": "Organisasjonen krever totrinnsbekreftelse. Den kan ikke deaktiveres.",
-    "notif.booking_new.t": "Ny booking: {{name}}",
-    "notif.booking_new.b": "{{name}} ({{email}}) har booket et møte {{when}}",
     "booking.not_found": "Fant ikke bookingsiden",
     "booking.slot_taken": "Tidspunktet er allerede tatt",
     "booking.save_failed": "Kunne ikke lagre innstillingene",
@@ -1267,14 +1339,10 @@
     "timeoff.invalid_date": "Ugyldig dato",
     "timeoff.create_failed": "Kunne ikke registrere fravær",
     "timeoff.invalid_body": "Ugyldig forespørsel",
-    "notif.event_cancelled.t": "Hendelse avlyst: {{title}}",
-    "notif.event_cancelled.b": "{{actor}} har avlyst hendelsen {{when}}",
     "billing.no_subscription": "Ingen aktivt abonnement",
     "billing.cancel_failed": "Kunne ikke avslutte",
     "billing.resume_failed": "Kunne ikke gjenoppta",
     "billing.portal_failed": "Kunne ikke åpne faktureringsportalen",
-    "notif.meet_knock.t": "{{name}} ber om å bli med",
-    "notif.meet_knock.b": "{{name}} venter på godkjenning for å bli med i {{title}}",
     "chat.cannot_archive_general": "Standardkanalen kan ikke arkiveres.",
     "chat.channel_archived": "Denne kanalen er arkivert og er skrivebeskyttet.",
     "rbac.cannot_grant": "Du kan ikke gi eller fjerne en tillatelse du ikke selv har.",
@@ -1351,7 +1419,11 @@
     "meet.removed": "En vert har fjernet denne kontoen fra møtet. Det er mulig å bli med igjen etter at møtet er avsluttet.",
     "meet.cannot_kick_owner": "Eieren av møtet kan ikke fjernes fra møtet.",
     "meet.recording_active": "Et opptak pågår allerede i dette møtet.",
-    "notes.conflict": "Notatet er endret av en annen person."
+    "notes.conflict": "Notatet er endret av en annen person.",
+    "events.end_before_start": "Slutten av hendelsen må være etter starten.",
+    "contacts.import_error": "Kontaktene kunne ikke importeres. Prøv igjen om et øyeblikk.",
+    "storage.file_in_use": "Denne filen brukes fortsatt i chat, wiki eller oppgaver og kan ikke slettes permanent. Fjern den der først.",
+    "meet.invalid_time": "Sluttidspunktet må være etter starttidspunktet."
   },
   "members": {
     "title": "Medlemmer",
@@ -1390,7 +1462,8 @@
     "phone": "Telefon",
     "sendCode": "Send kode",
     "enabled": "Aktivert",
-    "disabled": "Tofaktorautentisering er deaktivert"
+    "disabled": "Tofaktorautentisering er deaktivert",
+    "phonePh": "+47 412 34 567"
   },
   "billing": {
     "title": "Abonnement og bruk",
@@ -1512,7 +1585,10 @@
     "groups": "Team",
     "apps": "Apper",
     "appsHint": "Aktiver eller deaktiver organisasjonens apper. Deaktiverte apper forsvinner fra menyen for alle, integrasjonene deres kobles fra, og KI-assistenten mister tilgangen (verktøy og agent) til dem.",
-    "appsSaved": "Appene er oppdatert"
+    "appsSaved": "Appene er oppdatert",
+    "loadFailed": "Administrasjonskonsollen kunne ikke lastes inn.",
+    "overviewLoadFailed": "Enkelte tall kunne ikke lastes inn.",
+    "appsLoadFailed": "Listen over applikasjoner kunne ikke lastes inn."
   },
   "branding": {
     "subtitle": "Tilpass organisasjonens farge og logo. Begge vises øverst og på påloggingssiden.",
@@ -1547,7 +1623,8 @@
     "logoWhiteDark": "Tving hvit logo i mørk modus",
     "previewLight": "lys",
     "previewDark": "mørk",
-    "logoWhiteDarkHint": "For mørke logoer som ikke synes mot mørk bakgrunn. Logoen vises som en hvit silhuett."
+    "logoWhiteDarkHint": "For mørke logoer som ikke synes mot mørk bakgrunn. Logoen vises som en hvit silhuett.",
+    "loadFailed": "Det lagrede utseendet kunne ikke lastes inn. Endringer er ikke tilgjengelige før det er lastet inn."
   },
   "pro": {
     "upsellTitle": "Tilgjengelig i Pro-utgaven",
@@ -1651,7 +1728,12 @@
     "notOwnerHint": "Denne kontakten vises fordi en av gruppene den tilhører, er delt med deg. Bare eieren kan redigere.",
     "deleteConfirm": "Slette {{name}}? Kontakten og alle notatene til den slettes permanent.",
     "deleteGroupConfirm": "Slette gruppen {{name}}? Kontaktene i gruppen beholdes; gruppen og delingen av den fjernes.",
-    "sharesLoadFailed": "Den nåværende delingen av denne gruppen kunne ikke lastes inn. Lagring er ikke tilgjengelig før den er lastet inn."
+    "sharesLoadFailed": "Den nåværende delingen av denne gruppen kunne ikke lastes inn. Lagring er ikke tilgjengelig før den er lastet inn.",
+    "loadFailed": "Kontaktene kunne ikke lastes inn.",
+    "groupsLoadFailed": "Kontaktgruppene kunne ikke lastes inn.",
+    "sharedMark": "Delt",
+    "sharedBy": "Delt av {{name}}",
+    "domainPh": "firma.no"
   },
   "files": {
     "title": "Filer",
@@ -1811,7 +1893,8 @@
     "aiUnavailable": "KI er ikke tilgjengelig i denne installasjonen.",
     "ai_base_url": "URL",
     "ai_api_key": "Nøkkel",
-    "ai_model": "Modell"
+    "ai_model": "Modell",
+    "scriptFailed": "Dokumentredigeringsprogrammet kunne ikke lastes inn."
   },
   "meet": {
     "prejoin": {
@@ -1997,12 +2080,25 @@
     "presNext": "Neste lysbilde",
     "presBarHide": "Skjul linjen",
     "presBarShow": "Vis linjen",
-    "permissions": "Tillatelser"
+    "permissions": "Tillatelser",
+    "windowTitle": "Beskos — Møterom",
+    "roomLockedTitle": "Rommet er låst",
+    "guestRemoved": "En vert har fjernet denne deltakeren fra møtet.",
+    "knockExpired": "Forespørselen om å bli med utløp uten svar. Den kan sendes på nytt.",
+    "loadingList": "Laster inn møter…",
+    "peopleLoading": "Laster inn deltakere…",
+    "peopleLoadFailed": "Deltakerlisten kunne ikke lastes inn.",
+    "recDeleteConfirm": "Opptaket slettes permanent.",
+    "cancelConfirm": "Møtet avlyses for alle deltakere.",
+    "cancelMeeting": "Avlys møte",
+    "endBeforeStart": "Sluttidspunktet må være etter starttidspunktet."
   },
   "notif": {
     "title": "Varsler",
     "readAll": "Merk alle som lest",
-    "empty": "Ingen varsler."
+    "empty": "Ingen varsler.",
+    "loadError": "Varslene kunne ikke lastes inn.",
+    "actionError": "Varselet kunne ikke oppdateres."
   },
   "cal": {
     "view_month": "Måned",
@@ -2101,7 +2197,15 @@
     "editSeries": "Rediger serie",
     "deleteSeries": "Slett serie",
     "seriesNote": "Endringene gjelder alle forekomster av denne gjentakende hendelsen.",
-    "loadFailedNoSave": "Detaljene for hendelsen kunne ikke lastes inn. Lagring er deaktivert til siden lastes inn på nytt."
+    "loadFailedNoSave": "Detaljene for hendelsen kunne ikke lastes inn. Lagring er deaktivert til siden lastes inn på nytt.",
+    "loadFailed": "Kalenderen kunne ikke lastes inn.",
+    "prevPeriod": "Forrige",
+    "nextPeriod": "Neste",
+    "showMore_one": "Vis {{count}} hendelse til",
+    "showMore_other": "Vis {{count}} hendelser til",
+    "endBeforeStart": "Slutten må være etter starten.",
+    "dateRequired": "Angi dato og klokkeslett for hendelsen.",
+    "deleteCategoryConfirm": "Slette kategorien «{{name}}»? Den fjernes for hele organisasjonen."
   },
   "chat": {
     "youSuffix": " (deg)",
@@ -2464,7 +2568,12 @@
     "multiHint": "En bruker kan være med i flere team. Den som blir med i et team, blir også med i teamets chatkanal.",
     "save": "Lagre",
     "saved": "Teamene er oppdatert",
-    "noneYet": "Ingen team er opprettet ennå."
+    "noneYet": "Ingen team er opprettet ennå.",
+    "loadFailed": "Gruppene kunne ikke lastes inn.",
+    "membersLoadFailed": "Medlemmene i denne gruppen kunne ikke lastes inn.",
+    "peopleLoadFailed": "Listen over personer kunne ikke lastes inn.",
+    "deleteConfirm": "Slette gruppen {{name}}? Chattekanalen og historikken beholdes.",
+    "removeMemberConfirm": "Fjerne {{name}} fra denne gruppen og kanalen?"
   },
   "crm": {
     "transfer": "Overfør",
@@ -2537,7 +2646,12 @@
     "stOfTotal": "av {{n}}",
     "searchContact": "Søk etter kontakt …",
     "linkContact": "Tilknyttet kontakt",
-    "mergeConfirm": "Slå sammen {{dup}} med {{keep}}? {{dup}} slettes. E-postadresser, telefonnumre, merker, grupper, notater og oppgaver flyttes til {{keep}}; der begge har navn, tittel eller firma, beholdes opplysningene til {{keep}}."
+    "mergeConfirm": "Slå sammen {{dup}} med {{keep}}? {{dup}} slettes. E-postadresser, telefonnumre, merker, grupper, notater og oppgaver flyttes til {{keep}}; der begge har navn, tittel eller firma, beholdes opplysningene til {{keep}}.",
+    "notesLoadFailed": "Notatene kunne ikke lastes inn.",
+    "tasksLoadFailed": "Oppgavene kunne ikke lastes inn.",
+    "deleteNote": "Slett notat",
+    "deleteNoteConfirm": "Slette dette notatet? Det fjernes permanent.",
+    "noteDeleted": "Notatet er slettet"
   },
   "comments": {
     "title": "Kommentarer",
@@ -2546,7 +2660,8 @@
     "send": "Kommenter",
     "reply": "Svar",
     "replyingTo": "Svarer {{who}}",
-    "hint": "⌘/Ctrl + Enter sender. Personer som nevnes, får en e-post."
+    "hint": "⌘/Ctrl + Enter sender. Personer som nevnes, får en e-post.",
+    "loadFailed": "Kommentarene kunne ikke lastes inn."
   },
   "vacation": {
     "title": "Automatisk fraværssvar",
@@ -2620,7 +2735,11 @@
     "replyHint": "Det automatiske svaret sendes én gang per dag per person.",
     "folderGone": "Mappen for denne regelen finnes ikke lenger. Serveren ville opprettet en ny mappe uten varsel. Velg en annen mappe.",
     "on": "På",
-    "off": "Av"
+    "off": "Av",
+    "loadFailed": "Reglene kunne ikke lastes inn.",
+    "saveFailed": "Reglene kunne ikke lagres. Ingen endring ble tatt i bruk.",
+    "deleteConfirm": "Slette regelen «{{name}}»?",
+    "forwardPh": "navn@firma.no"
   },
   "announce": {
     "title": "Kunngjøringer i organisasjonen",
@@ -2805,7 +2924,8 @@
       "trabalho": "Arbeid"
     },
     "auditTitle": "Hva assistenten har gjort",
-    "auditHint": "Hver handling som er utført, med hva som ble gjort og hvor."
+    "auditHint": "Hver handling som er utført, med hva som ble gjort og hvor.",
+    "loadFailed": "Minnet kunne ikke lastes inn."
   },
   "public": {
     "guest": "Gjest",
@@ -2992,7 +3112,10 @@
       "question": "Denne siden har endringer som ikke er lagret. De forkastes hvis siden forlates.",
       "discard": "Forkast endringer"
     },
-    "commentDeleteConfirm": "Denne kommentaren slettes permanent."
+    "commentDeleteConfirm": "Denne kommentaren slettes permanent.",
+    "loading": "Laster inn…",
+    "spaceKeyPlaceholder": "ENG",
+    "grantRemoveConfirm": "Fjerne tilgangen til {{name}}?"
   },
   "drivePicker": {
     "title": "Velg fra Drive",
@@ -3020,7 +3143,10 @@
     "methodDesc": "Hvilken andre faktor som oppfyller policyen.",
     "methodShort_any": "TOTP eller SMS",
     "methodShort_totp": "Bare TOTP",
-    "methodShort_sms": "Bare SMS"
+    "methodShort_sms": "Bare SMS",
+    "loadFailed": "Sikkerhetspolicyen kunne ikke lastes inn. Endringer er ikke tilgjengelige.",
+    "confirmOn": "Når denne policyen lagres, avsluttes alle aktive økter i organisasjonen unntatt denne.",
+    "confirmOnAction": "Lagre og avslutt økter"
   },
   "mfaGate": {
     "title": "Organisasjonen krever totrinnsbekreftelse",
@@ -3168,7 +3294,10 @@
     "deliversTo": "leverer til {{who}}",
     "remove": "Fjern alias",
     "created": "Aliaset er opprettet.",
-    "removed": "Aliaset er fjernet."
+    "removed": "Aliaset er fjernet.",
+    "loadFailed": "Aliasene kunne ikke lastes inn.",
+    "peopleLoadFailed": "Listen over personer kunne ikke lastes inn. Nye aliaser kan ikke opprettes.",
+    "removeConfirm": "Fjerne aliaset {{address}}? E-post som sendes til adressen, leveres ikke lenger."
   },
   "subscribe": {
     "title": "Abonner på Beskos",
@@ -3324,7 +3453,8 @@
     "loadLatest": "Last inn den nyeste versjonen",
     "keepMine": "Behold denne versjonen",
     "richInPanel": "Dette notatet inneholder formatering som ikke kan redigeres i møtepanelet. Det kan redigeres i Notater.",
-    "openInNotes": "Åpne i Notater"
+    "openInNotes": "Åpne i Notater",
+    "draftConflict": "Denne enheten har ulagrede endringer i notatet fra et tidligere besøk, og notatet er endret siden."
   },
   "accountBanner": {
     "domainUnpublished": "Domenet {{domain}} er ennå ikke publisert i DNS. Inntil det er gjort, mottas ingen e-post, og sending er blokkert.",
@@ -3342,7 +3472,9 @@
     "new": "Ny",
     "empty": "Ingen dokumenter ennå. Nye dokumenter vises her og i Drive, der de lagres.",
     "noMatch": "Ingen dokumenter med dette navnet.",
-    "sharedWithMe": "delt med deg"
+    "sharedWithMe": "delt med deg",
+    "loadFailed": "Dokumentene kunne ikke lastes inn.",
+    "openLocation": "Vis i Drive"
   },
   "migration": {
     "title": "Importer e-post",
@@ -3453,6 +3585,18 @@
     "emptyTrashConfirm_other": "Slette {{count}} filer i papirkurven permanent? Dette kan ikke angres.",
     "linkExpiryCurrent": "Nåværende: til {{date}}",
     "linkRemovePassword": "Fjern passord",
-    "linkPasswordWillClear": "Passordet fjernes når endringene tas i bruk"
+    "linkPasswordWillClear": "Passordet fjernes når endringene tas i bruk",
+    "storageUsedUnlimited": "{{used}} i bruk · ubegrenset lagring",
+    "trashKept_one": "{{count}} fil brukes fortsatt i chat, wiki eller oppgaver og blir liggende i papirkurven.",
+    "trashKept_other": "{{count}} filer brukes fortsatt i chat, wiki eller oppgaver og blir liggende i papirkurven.",
+    "loadFailed": "Filene kunne ikke lastes inn.",
+    "searchFailed": "Søket kunne ikke fullføres.",
+    "sharedLoadFailed": "Filene som er delt med deg, kunne ikke lastes inn.",
+    "trashLoadFailed": "Papirkurven kunne ikke lastes inn.",
+    "versionsLoadFailed": "Versjonsloggen kunne ikke lastes inn.",
+    "sharesLoadFailed": "Listen over personer med tilgang kunne ikke lastes inn.",
+    "shareExternalConfirm": "{{email}} tilhører ikke organisasjonen. En offentlig lenke til denne filen opprettes og sendes på e-post til adressen. Alle som har lenken, kan åpne filen.",
+    "shareExternalAction": "Del via lenke",
+    "externalRemovedLinkActive": "Tilgangen er fjernet. Den offentlige lenken som ble sendt på e-post, er aktiv til Generell tilgang settes til Begrenset."
   }
 }

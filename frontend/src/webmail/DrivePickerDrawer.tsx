@@ -6,19 +6,19 @@ import { backend, StorageFile } from "./backend";
 import { toast } from "./toast";
 import { Drawer } from "./Drawer";
 import { IcFolder, IcPaperclip, IcSearch, IcUpload, IcArrowLeft } from "../panel/icons";
+import { QueryError } from "./QueryError";
+import { formatBytes } from "./filesFormat";
 
 // DrivePickerDrawer: a Drive-integrated file manager for PICKING a file or uploading one right
 // where you are — Google style. Reused by wiki attachments, by chat, and by anything else that
 // needs "attach from Drive". No native dialogs (the file input is the OS's own picker).
-
-const fmtSize = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export function DrivePickerDrawer({ onPick, onClose, accept }: {
   onPick: (f: StorageFile) => void;
   onClose: () => void;
   accept?: string; // filter for the upload input (e.g. "image/*")
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [folderId, setFolderId] = useState<string | undefined>(undefined);
   const [q, setQ] = useState("");
@@ -32,6 +32,7 @@ export function DrivePickerDrawer({ onPick, onClose, accept }: {
   const folders = searching ? (search.data?.folders ?? []) : (listing.data?.folders ?? []);
   const files = (searching ? (search.data?.files ?? []) : (listing.data?.files ?? [])).filter((f) => !f.deleted_at);
   const crumbs = listing.data?.breadcrumb ?? [];
+  const active = searching ? search : listing;
 
   async function upload(list: FileList | null) {
     if (!list || list.length === 0) return;
@@ -85,10 +86,14 @@ export function DrivePickerDrawer({ onPick, onClose, accept }: {
         {files.map((f) => (
           <button key={f.id} className="dp-item" onClick={() => { onPick(f); onClose(); }}>
             <IcPaperclip size={15} /> <span className="nm">{f.name}</span>
-            <span className="sz">{fmtSize(f.size)}</span>
+            <span className="sz">{formatBytes(f.size, i18n.language)}</span>
           </button>
         ))}
-        {folders.length === 0 && files.length === 0 && (
+        {active.isLoading && <div className="wiki-muted">{t("dashboard.loading")}</div>}
+        {active.isError && (
+          <QueryError message={searching ? t("drive.searchFailed") : t("drive.loadFailed")} onRetry={() => void active.refetch()} />
+        )}
+        {!active.isLoading && !active.isError && folders.length === 0 && files.length === 0 && (
           <div className="wiki-muted">{searching ? t("drivePicker.noResults") : t("drivePicker.emptyFolder")}</div>
         )}
       </div>

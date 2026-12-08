@@ -5,6 +5,7 @@ import { api } from "../api";
 import { toast } from "./ui";
 import { IcTrash } from "./icons";
 import { outranks } from "./userAccess";
+import { InlineConfirm } from "../webmail/InlineConfirm";
 
 // Aliases: an extra address that delivers to another person's mailbox (contact@company.com → Ana's
 // mailbox). NOT a member — it doesn't join chat, groups, or the people list; it's just mail. It
@@ -24,6 +25,7 @@ export function AliasesCard({ domains, canManage, canViewMembers, me }: {
   const [local, setLocal] = useState("");
   const [domainId, setDomainId] = useState("");
   const [ownerId, setOwnerId] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const create = useMutation({
     mutationFn: () => api.createAlias(local.trim(), domainId || domains[0]?.id || "", ownerId),
@@ -32,7 +34,7 @@ export function AliasesCard({ domains, canManage, canViewMembers, me }: {
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteAlias(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["aliases"] }); toast(t("aliases.removed")); },
+    onSuccess: () => { setRemoving(null); qc.invalidateQueries({ queryKey: ["aliases"] }); toast(t("aliases.removed")); },
     onError: (e) => toast((e as Error).message),
   });
 
@@ -66,13 +68,19 @@ export function AliasesCard({ domains, canManage, canViewMembers, me }: {
             </button>
           </div>
         )}
-        {list.length === 0 ? <div className="pnl-empty">{t("aliases.none")}</div> : list.map((a) => (
+        {canManage && canViewMembers && members.isError && <p className="pnl-err">{t("aliases.peopleLoadFailed")}</p>}
+        {q.isPending ? <div className="pnl-empty">…</div>
+          : q.isError ? <div className="pnl-empty pnl-err">{t("aliases.loadFailed")}</div>
+          : list.length === 0 ? <div className="pnl-empty">{t("aliases.none")}</div> : list.map((a) => (
           <div className="pnl-row" key={a.id}>
             <div className="grow">
               <div className="mono">{a.address}</div>
               <div className="sub">{t("aliases.deliversTo", { who: a.owner_email })}</div>
             </div>
-            {canRemove(a.owner_id) && <button className="pnl-icon-btn" title={t("aliases.remove")} onClick={() => remove.mutate(a.id)}><IcTrash size={16} /></button>}
+            {canRemove(a.owner_id) && (removing === a.id
+              ? <InlineConfirm question={t("aliases.removeConfirm", { address: a.address })} actionLabel={t("aliases.remove")}
+                  busy={remove.isPending} onConfirm={() => remove.mutate(a.id)} onCancel={() => setRemoving(null)} />
+              : <button className="pnl-icon-btn" title={t("aliases.remove")} onClick={() => setRemoving(a.id)}><IcTrash size={16} /></button>)}
           </div>
         ))}
       </div>

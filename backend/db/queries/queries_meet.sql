@@ -14,7 +14,7 @@ SELECT * FROM meetings WHERE room_name = $1;
 -- Public: a meeting sheet link (/mail/meet/m/<id>) opened without a session resolves to the
 -- room, which is already public through the guest link. Only the room name leaves this query.
 SELECT room_name FROM meetings WHERE id = $1;
--- name: CancelMeeting :exec
+-- name: CancelMeeting :execrows
 UPDATE meetings SET status = 'canceled' WHERE id = $1 AND tenant_id = $2 AND owner_user_id = $3;
 -- name: UpdateMeeting :one
 -- Edit/reschedule: only the owner, and only a non-canceled meeting. Returns the row to sync the event.
@@ -114,13 +114,27 @@ SELECT m.*, COALESCE(p.rsvp, '') AS my_rsvp, (m.owner_user_id = sqlc.arg(owner_u
 FROM meetings m
 LEFT JOIN meeting_participants p ON p.meeting_id = m.id AND p.email = sqlc.arg(email)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND (m.owner_user_id = sqlc.arg(owner_user_id) OR p.id IS NOT NULL)
+  -- Past: a scheduled meeting once its time is over; an instant one once it ended, or a day
+  -- after it was created if nobody ever joined. A live meeting is never past.
   AND CASE WHEN sqlc.arg(bucket)::text = 'upcoming'
-    THEN m.status <> 'canceled' AND NOT (m.status = 'ended' OR (m.scheduled_end IS NOT NULL AND m.scheduled_end < now() AND m.status <> 'live'))
-    ELSE (m.status = 'ended' OR (m.scheduled_end IS NOT NULL AND m.scheduled_end < now() AND m.status <> 'live'))
+    THEN m.status <> 'canceled' AND NOT (m.status <> 'live' AND (
+           (m.scheduled_end IS NOT NULL AND m.scheduled_end < now())
+        OR (m.scheduled_end IS NULL AND m.status = 'ended')
+        OR (m.scheduled_end IS NULL AND m.status = 'scheduled' AND m.created_at < now() - interval '1 day')))
+    ELSE (m.status <> 'live' AND (
+           (m.scheduled_end IS NOT NULL AND m.scheduled_end < now())
+        OR (m.scheduled_end IS NULL AND m.status = 'ended')
+        OR (m.scheduled_end IS NULL AND m.status = 'scheduled' AND m.created_at < now() - interval '1 day')))
   END
 ORDER BY CASE WHEN sqlc.arg(bucket)::text = 'upcoming' THEN COALESCE(m.scheduled_start, m.created_at) END ASC,
          COALESCE(m.scheduled_start, m.created_at) DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+
+-- name: ListPendingKnocks :many
+-- Requests still waiting for a host; older ones have expired (the guest page reports it).
+SELECT * FROM meeting_lobby
+WHERE meeting_id = @meeting_id AND status = 'pending' AND created_at > @since::timestamptz
+ORDER BY created_at;
 
 -- name: GetKnockInTenant :one
 -- Tenant-scoped lookup for the host-facing admit/deny path (law 5.1): unlike GetKnock, which the

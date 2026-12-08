@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatBytes, isUnlimitedQuota } from "../webmail/filesFormat";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, hasPerm, type Me, type Plan } from "../api";
 import { Modal, toast } from "./ui";
@@ -34,7 +35,7 @@ export function BillingSection({ me, detail, onDetail }: {
   const b = billing.data;
   const fmtDate = (unix: number) => new Date(unix * 1000).toLocaleDateString(i18n.language, { day: "2-digit", month: "short", year: "numeric" });
   const money = (cents: number, cur?: string) => new Intl.NumberFormat(i18n.language, { style: "currency", currency: cur || b?.currency || "BRL" }).format(cents / 100);
-  const gb = (n: number) => `${(n / (1 << 30)).toFixed(1)} GB`;
+  const gb = (n: number) => (isUnlimitedQuota(n) ? t("billing.ftUnlimited") : formatBytes(n, i18n.language));
   const seats = b ? Math.max(b.seats, b.min_paid_users) : 1;
 
   // Plan table row: one feature, value per plan (current plan's column highlighted).

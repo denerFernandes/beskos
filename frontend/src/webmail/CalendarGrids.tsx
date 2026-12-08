@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { type CalEvent } from "./backend";
 import { hueFor } from "./util";
 import { IcVideo } from "../panel/icons";
+import { evStyle, gmtLabel, layoutColumns } from "./calendarLayout";
 
 // Calendar grids (SyncWise replica): PASTEL cards — background is the category color mixed with
 // white, fixed dark text (same in both themes, matching the reference), guest avatars at the
@@ -15,9 +16,11 @@ const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0);
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const coversDay = (e: CalEvent, day: Date) => {
   const d0 = startOfDay(day).getTime(), d1 = d0 + 86400000;
-  return new Date(e.starts_at).getTime() < d1 && new Date(e.ends_at).getTime() >= d0;
+  return new Date(e.starts_at).getTime() < d1 && new Date(e.ends_at).getTime() > d0;
 };
-const isSpanning = (e: CalEvent) => e.all_day || !sameDay(new Date(e.starts_at), new Date(e.ends_at));
+// All-day events and events of a day or longer go in the all-day strip; a timed event that
+// crosses midnight is drawn as a block on each day it touches.
+const isSpanning = (e: CalEvent) => e.all_day || new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime() >= 86400000;
 
 type ColorOf = (e: CalEvent) => string;
 type Busy = { starts_at: string; ends_at: string }[];
@@ -39,9 +42,9 @@ function AvStack({ att, max = 4 }: { att: NonNullable<CalEvent["attendees"]>; ma
   );
 }
 
-export function MonthGrid({ cursor, events, busy = [], busyLabel = "", busyColor, colorOf, workDays, onDay, onEvent, lang, weekStartsOn }: {
+export function MonthGrid({ cursor, events, busy = [], busyLabel = "", busyColor, colorOf, workDays, onDay, onMore, onEvent, lang, weekStartsOn }: {
   cursor: Date; events: CalEvent[]; busy?: Busy; busyLabel?: string; busyColor?: string; colorOf: ColorOf;
-  workDays?: number[]; onDay: (d: Date) => void; onEvent: (e: CalEvent) => void; lang: string; weekStartsOn: number;
+  workDays?: number[]; onDay: (d: Date) => void; onMore: (d: Date) => void; onEvent: (e: CalEvent) => void; lang: string; weekStartsOn: number;
 }) {
   const isWork = (d: Date) => !workDays || workDays.includes(d.getDay());
   const { t } = useTranslation();
@@ -69,7 +72,7 @@ export function MonthGrid({ cursor, events, busy = [], busyLabel = "", busyColor
                   const past = new Date(e.ends_at) < new Date();
                   const cls = "csw-ev sm" + (isSpanning(e) ? " allday" : "") + (e.invited ? " invited" : "") + (past ? " past" : "") + (e.booking_id ? " bkd" : "") + (e.kind ? " koff" : "");
                   return (
-                    <button key={e.id} className={cls} style={{ "--evc": colorOf(e) } as React.CSSProperties}
+                    <button key={e.id + e.starts_at} className={cls} style={evStyle(colorOf(e))}
                       onClick={(ev) => { ev.stopPropagation(); onEvent(e); }}>
                       <span className="csw-ev-t">{e.meeting_room && <IcVideo size={11} />}{evTitle(e, t)}{e.booking_id && <em className="bkd-tag">{t("cal.booked")}</em>}{e.recur && e.recur !== "none" && <em className="rec">↻</em>}</span>
                       {!isSpanning(e) && (
@@ -81,7 +84,10 @@ export function MonthGrid({ cursor, events, busy = [], busyLabel = "", busyColor
                     </button>
                   );
                 })}
-                {items.length > 3 && <span className="cm-more">+{items.length - 3}</span>}
+                {items.length > 3 && (
+                  <button type="button" className="cm-more" aria-label={t("cal.showMore", { count: items.length - 3 })}
+                    onClick={(ev) => { ev.stopPropagation(); onMore(d); }}>+{items.length - 3}</button>
+                )}
                 {busyItems.slice(0, 2).map((b, bi) => (
                   <span key={"fb" + bi} className="csw-ev sm busy" style={{ color: busyColor }} title={busyLabel || t("cal.busy")}>
                     {`${fmtT(new Date(b.starts_at), lang)} ${busyLabel || t("cal.busy")}`}
@@ -113,7 +119,7 @@ export function ListView({ from, days, events, colorOf, onEvent, lang }: {
           <div className="cl-date"><b>{d.getDate()}</b><span>{d.toLocaleDateString(lang, { weekday: "short", month: "short" })}</span></div>
           <div className="cl-events">
             {items.map((e) => (
-              <button key={e.id + d.toISOString()} className="csw-ev row" style={{ "--evc": colorOf(e) } as React.CSSProperties} onClick={() => onEvent(e)}>
+              <button key={e.id + d.toISOString()} className="csw-ev row" style={evStyle(colorOf(e))} onClick={() => onEvent(e)}>
                 <span className="csw-ev-t">{e.meeting_room && <IcVideo size={12} />}{evTitle(e, t)}</span>
                 <span className="tm">{isSpanning(e) ? t("cal.allDay") : `${fmtT(new Date(e.starts_at), lang)} - ${fmtT(new Date(e.ends_at), lang)}`}{e.location ? ` · ${e.location}` : ""}</span>
                 <AvStack att={e.attendees ?? []} max={4} />
@@ -151,7 +157,7 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
   const [drag, setDrag] = useState<null | { e: CalEvent; mode: "move" | "resize"; startX: number; startY: number; origS: number; origE: number; curS: number; curE: number; moved: boolean }>(null);
   const dragRef = useRef(drag); dragRef.current = drag;
   const swallowClick = useRef(false);
-  const canDrag = (e: CalEvent) => !e.recur && !e.invited;
+  const canDrag = (e: CalEvent) => !e.recur && !e.invited && sameDay(new Date(e.starts_at), new Date(e.ends_at));
   const startDrag = (ev: React.MouseEvent, e: CalEvent, mode: "move" | "resize") => {
     if (!canDrag(e) || ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -187,12 +193,17 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
     return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
   }, [drag, days.length, onReschedule]);
 
-  const blocks = (day: Date) => events.filter((e) => !isSpanning(e) && sameDay(new Date(e.starts_at), day)).map((e) => {
-    const s = new Date(e.starts_at), en = new Date(e.ends_at);
-    const top = (s.getHours() - DAY_START + s.getMinutes() / 60) * ROW;
-    const h = Math.max(26, ((en.getTime() - s.getTime()) / 3600e3) * ROW);
-    return { e, top, h };
-  });
+  // Timed blocks of one day, clipped to the day, with overlapping blocks placed side by side.
+  const blocks = (day: Date) => {
+    const d0 = startOfDay(day).getTime(), d1 = d0 + 86400000;
+    const items = events.filter((e) => !isSpanning(e) && coversDay(e, day)).map((e) => {
+      const s = Math.max(new Date(e.starts_at).getTime(), d0), en = Math.min(new Date(e.ends_at).getTime(), d1);
+      const top = ((s - d0) / 3600e3 - DAY_START) * ROW;
+      const h = Math.max(26, ((en - s) / 3600e3) * ROW);
+      return { e, top, h };
+    });
+    return layoutColumns(items, (b) => b.top, (b) => b.top + b.h).map((p) => ({ ...p.item, col: p.col, cols: p.cols }));
+  };
   const busyFor = (day: Date) => busy.filter((b) => sameDay(new Date(b.starts_at), day)).map((b) => {
     const s = new Date(b.starts_at), en = new Date(b.ends_at);
     return { key: b.starts_at, top: (s.getHours() - DAY_START + s.getMinutes() / 60) * ROW, h: Math.max(10, ((en.getTime() - s.getTime()) / 3600e3) * ROW) };
@@ -200,8 +211,7 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
   const spanning = events.filter(isSpanning);
   const cols = `${GUTTER}px repeat(${days.length}, 1fr)`;
   // GMT+X in the header corner, like the reference.
-  const off = -new Date().getTimezoneOffset() / 60;
-  const gmt = `GMT${off >= 0 ? "+" : ""}${off}`;
+  const gmt = gmtLabel(-new Date().getTimezoneOffset());
   const nowTop = (now.getHours() - DAY_START + now.getMinutes() / 60) * ROW;
   return (
     <div className="cal2-timewrap" ref={gridRef}>
@@ -216,7 +226,7 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
         {days.map((d, i) => (
           <div key={i} className="cta-col">
             {spanning.filter((e) => coversDay(e, d)).map((e) => (
-              <button key={e.id} className="cta-ev" style={{ "--evc": colorOf(e) } as React.CSSProperties} onClick={(ev) => { ev.stopPropagation(); onEvent(e); }}>{evTitle(e, t)}</button>
+              <button key={e.id + e.starts_at} className="cta-ev" style={evStyle(colorOf(e))} onClick={(ev) => { ev.stopPropagation(); onEvent(e); }}>{evTitle(e, t)}</button>
             ))}
           </div>
         ))}
@@ -231,7 +241,7 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
                 {b.h >= 26 && <span className="ct-busy-lb">{busyLabel || t("cal.busy")}</span>}
               </div>
             ))}
-            {blocks(d).map(({ e, top, h }) => {
+            {blocks(d).map(({ e, top, h, col, cols }) => {
               const isDrag = drag?.e.id === e.id;
               const cs = isDrag ? new Date(drag!.curS) : new Date(e.starts_at);
               const ce = isDrag ? new Date(drag!.curE) : new Date(e.ends_at);
@@ -239,8 +249,8 @@ export function TimeGrid({ days, events, busy = [], busyLabel = "", busyColor, c
               const bh = isDrag ? Math.max(26, (drag!.curE - drag!.curS) / 3600000 * ROW) : h;
               const att = e.attendees ?? [];
               return (
-                <button key={e.id} className={"csw-ev block" + (isDrag ? " dragging" : "") + (canDrag(e) ? " draggable" : "") + (e.invited ? " invited" : "") + (e.booking_id ? " bkd" : "")}
-                  style={{ top: bt, height: bh, "--evc": colorOf(e) } as React.CSSProperties}
+                <button key={e.id + e.starts_at} className={"csw-ev block" + (isDrag ? " dragging" : "") + (canDrag(e) ? " draggable" : "") + (e.invited ? " invited" : "") + (e.booking_id ? " bkd" : "")}
+                  style={{ ...evStyle(colorOf(e)), top: bt, height: bh, ...(cols > 1 && !isDrag ? { insetInlineStart: `calc(5px + (100% - 12px) * ${col / cols})`, insetInlineEnd: "auto", width: `calc((100% - 12px) / ${cols} - 2px)` } : {}) }}
                   onMouseDown={(ev) => startDrag(ev, e, "move")}
                   onClick={(ev) => { ev.stopPropagation(); if (swallowClick.current) { swallowClick.current = false; return; } onEvent(e); }}>
                   <span className="csw-ev-t">{e.meeting_room && <IcVideo size={12} />}{evTitle(e, t)}{e.booking_id && <em className="bkd-tag">{t("cal.booked")}</em>}{e.recur && e.recur !== "none" && <em className="rec">↻</em>}</span>

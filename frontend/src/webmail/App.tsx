@@ -14,6 +14,8 @@ import { useJmapPush } from "./useJmapPush";
 import { useDesktopNotifier } from "./useDesktopNotifier";
 import { onNotificationClick } from "./webpush";
 import { onDesktopNotifClick, setNotifNavigate } from "./desktopNotify";
+import { notifLink } from "./notifText";
+import { guardedLeave } from "./leaveGuard";
 import { applyBrandColor, cacheBrand, BESKOS_MARK } from "./branding";
 import { initials } from "./util";
 import { isTauri, onTauriEvent } from "./tauriNotify";
@@ -44,6 +46,7 @@ import { SettingsView } from "./SettingsView";
 import { NotificationsBell } from "./NotificationsBell";
 import { AssistantBubble } from "./assistant/AssistantBubble";
 import { MigrationPrompt } from "../panel/MigrationPrompt";
+import "./shell.css";
 import { IcSun, IcMail, IcColumns, IcCalendar, IcFolder, IcUsers, IcSearch, IcMoon, IcLogout, IcVideo, IcChat, IcShield, IcGear, IcChevron, IcBook, IcPencilBox, IcDoc, IcDownload } from "../panel/icons";
 
 type View = "today" | "mail" | "chat" | "kanban" | "cal" | "files" | "docs" | "contacts" | "meet" | "notes" | "wiki" | "admin" | "settings" | "profile";
@@ -67,7 +70,11 @@ function AppShell({ session }: { session: WebmailSession }) {
   // links are shareable and a refresh doesn't lose the place.
   const { view: viewParam, sub, sub2 } = useParams<{ view: string; sub: string; sub2: string }>();
   const view: View = VIEWS.includes(viewParam as View) ? (viewParam as View) : "today";
-  const setView = (v: View) => nav(v === "today" ? "/mail" : `/mail/${v}`);
+  // Leaving the current app goes through the leave guard (the wiki asks about unsaved edits).
+  const leave = (to: string) => guardedLeave(() => nav(to));
+  const setView = (v: View) => leave(v === "today" ? "/mail" : `/mail/${v}`);
+  // Notification clicks: old links are rewritten; an empty link (cancelled event) opens nothing.
+  const openNotif = (link: string) => { if (link) leave(notifLink(link)); };
   const [search, setSearch] = useState("");
   const [advOpen, setAdvOpen] = useState(false); // advanced mail filters panel (Gmail-style)
   // Tells the tray menu who is signed in: the tray is built in Rust and has no access to the
@@ -151,10 +158,10 @@ function AppShell({ session }: { session: WebmailSession }) {
   // Desktop: "Import mail" under the File menu. The native menu is built in Rust and cannot
   // navigate, so it only emits -- the routes are known here.
   useEffect(() => onTauriEvent("menu-import-mail", () => nav("/mail/profile/migration")), [nav]);
-  useEffect(() => onNotificationClick((link) => nav(link)), [nav]);
-  useEffect(() => onDesktopNotifClick((link) => nav(link)), [nav]);
+  useEffect(() => onNotificationClick(openNotif), [nav]);
+  useEffect(() => onDesktopNotifClick(openNotif), [nav]);
   useEffect(() => {
-    setNotifNavigate((link) => nav(link));
+    setNotifNavigate(openNotif);
     return () => setNotifNavigate(null);
   }, [nav]);
   const qc = useQueryClient();
@@ -198,7 +205,7 @@ function AppShell({ session }: { session: WebmailSession }) {
   }, [disabledApps, view]);
 
   // Badge sources: unread mail (JMAP) + unread notifications by type (meeting, file).
-  const boxesQ = useQuery({ queryKey: ["mailboxes"], queryFn: () => session.service.mailboxes(), refetchInterval: 30000 });
+  const boxesQ = useQuery({ queryKey: ["mailboxes"], queryFn: () => session.service.mailboxes(), refetchInterval: 30000, retry: false });
   // refetchIntervalInBackground: TanStack Query stops an interval once the tab is hidden, and the
   // OS notification only fires WHILE the tab is hidden (see desktopNotify). The two rules cancelled
   // each other out: nothing was discovered during the only window in which anything would be shown,
@@ -323,7 +330,7 @@ function AppShell({ session }: { session: WebmailSession }) {
             <b>{brand?.name || "Beskos"}</b>
           </div>
           {SEARCHABLE.includes(view) && (
-            <button className="ib search-icon" title={t("webmail.clearSearch")} onClick={() => setMobSearch((v) => !v)}><IcSearch size={18} /></button>
+            <button className="ib search-icon" title={t("webmail.openSearch")} aria-label={t("webmail.openSearch")} onClick={() => setMobSearch((v) => !v)}><IcSearch size={18} /></button>
           )}
           {SEARCHABLE.includes(view) && (
             <label className={"search" + (mobSearch ? " mob-open" : "")}>
@@ -343,10 +350,10 @@ function AppShell({ session }: { session: WebmailSession }) {
           )}
           <div className="grow" />
           <NotificationsBell />
-          <button className={"ib" + (view === "settings" ? " on" : "")} title={t("settings.title")} onClick={() => nav("/mail/settings")}><IcGear size={18} /></button>
+          <button className={"ib" + (view === "settings" ? " on" : "")} title={t("settings.title")} onClick={() => leave("/mail/settings")}><IcGear size={18} /></button>
           <button className="ib" title={t("webmail.toggleTheme")} onClick={toggleTheme}>{theme === "dark" ? <IcSun size={18} /> : <IcMoon size={18} />}</button>
-          <StatusControl email={session.email} onProfile={() => nav("/mail/profile")}
-            onImport={() => nav("/mail/profile/migration")} onLogout={session.logout} />
+          <StatusControl email={session.email} onProfile={() => leave("/mail/profile")}
+            onImport={() => leave("/mail/profile/migration")} onLogout={session.logout} />
         </header>
 
         <nav className="apprail">
@@ -366,7 +373,7 @@ function AppShell({ session }: { session: WebmailSession }) {
         </nav>
 
         <div className="stage">
-          {view === "today" && <TodayView session={session} onNavigate={setView} />}
+          {view === "today" && <TodayView session={session} />}
           {/* No mail can have arrived before the domain is published, so the inbox would be empty and
               the emptiness would be read as a broken product. Say why instead. */}
           {view === "mail" && <MailOrDomainNotice>
@@ -418,6 +425,13 @@ function StatusControl({ email, onProfile, onImport, onLogout }: { email: string
   const [emoji, setEmoji] = useState("");
   const [text, setText] = useState("");
   useEffect(() => { if (q.data) { setEmoji(q.data.emoji); setText(q.data.text); } }, [q.data]);
+  // Closes on Escape or a click outside (the backdrop); leaving with the pointer keeps it open.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   const save = async (e: string, tx: string) => {
     setOpen(false);
     try { await backend.setMyStatus(e, tx); qc.invalidateQueries({ queryKey: ["my-status"] }); } catch { /* silent */ }
@@ -431,8 +445,9 @@ function StatusControl({ email, onProfile, onImport, onLogout }: { email: string
         {q.data?.emoji && <span className="me-status">{q.data.emoji}</span>}
         <span className={"me-presence " + presence} />
       </button>
+      {open && <div className="menu-backdrop" onClick={() => setOpen(false)} />}
       {open && (
-        <div className="status-pop" onMouseLeave={() => setOpen(false)}>
+        <div className="status-pop">
           <div className="status-id">
             {meQ.data?.avatar
               ? <img className="status-id-av" src={meQ.data.avatar} alt="" />

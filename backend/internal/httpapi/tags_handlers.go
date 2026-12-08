@@ -50,8 +50,14 @@ func (s *Server) handleUpsertTag(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, tag)
 }
 
+// handleDeleteTag removes a category from the tenant's shared catalog. The catalog records no
+// creator, so only an organisation admin may delete; any member may create or recolour.
 func (s *Server) handleDeleteTag(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
+	if !isOrgAdmin(mu) {
+		writeErr(w, http.StatusForbidden, "rbac.forbidden")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "tags.invalid_id")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 
@@ -157,12 +158,15 @@ func (s *Server) handleImportContacts(w http.ResponseWriter, r *http.Request) {
 		}
 		return "n:" + strings.ToLower(strings.TrimSpace(name))
 	}
+	rows, err := s.q.ListContacts(r.Context(), db.ListContactsParams{OwnerUserID: mu.ID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "contacts.import_error")
+		return
+	}
 	existing := map[string]bool{}
-	if rows, err := s.q.ListContacts(r.Context(), db.ListContactsParams{OwnerUserID: mu.ID, TenantID: mu.TenantID}); err == nil {
-		for _, c := range rows {
-			if c.OwnerUserID == mu.ID {
-				existing[dedupKey(c.Name, c.Email)] = true
-			}
+	for _, c := range rows {
+		if c.OwnerUserID == mu.ID {
+			existing[dedupKey(c.Name, c.Email)] = true
 		}
 	}
 	imported, skipped := 0, 0
@@ -180,75 +184,17 @@ func (s *Server) handleImportContacts(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := s.q.CreateContact(r.Context(), db.CreateContactParams{
 			TenantID: mu.TenantID, OwnerUserID: mu.ID, Kind: "person", Name: strings.TrimSpace(ic.Name),
-			Email: ic.Email, Phone: ic.Phone, Company: ic.Company, Notes: ic.Notes, Title: ic.Title,
-			Tags: []string{}, ExtraEmails: []string{}, ExtraPhones: []string{},
+			Email: ic.Email, Phone: ic.Phone, Mobile: ic.Mobile, Company: ic.Company, Notes: ic.Notes, Title: ic.Title,
+			Tags: orEmptyList(ic.Tags), ExtraEmails: orEmptyList(ic.ExtraEmails), ExtraPhones: orEmptyList(ic.ExtraPhones),
 			AllowPhone: true, AllowEmail: true, CustomFields: json.RawMessage("{}"), // jsonb NOT NULL
 		}); err != nil {
+			log.Printf("contacts import: create contact for user %s: %v", mu.ID, err)
 			continue
 		}
 		existing[key] = true
 		imported++
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"imported": imported, "skipped": skipped})
-}
-
-// parseCSVContacts reads a CSV with a header and maps known columns (see csvHeader) by name —
-// column order doesn't matter. A UTF-8 BOM is ignored and the delimiter (comma, semicolon or tab)
-// is taken from the header line, so spreadsheet exports in any locale keep their columns apart.
-func parseCSVContacts(data []byte) ([]importedContact, error) {
-	data = bytes.TrimPrefix(data, utf8BOM)
-	cr := csv.NewReader(bytes.NewReader(data))
-	cr.Comma = csvDelimiter(data)
-	cr.FieldsPerRecord = -1 // rows with a variable number of fields don't break
-	cr.LazyQuotes = true
-	records, err := cr.ReadAll()
-	if err != nil {
-		return nil, err
-	}
-	if len(records) == 0 {
-		return nil, nil
-	}
-	col := map[string]int{}
-	for i, h := range records[0] {
-		col[strings.ToLower(strings.TrimSpace(h))] = i
-	}
-	at := func(rec []string, key string) string {
-		if i, ok := col[key]; ok && i < len(rec) {
-			return strings.TrimSpace(rec[i])
-		}
-		return ""
-	}
-	list := func(rec []string, key string) []string {
-		var out []string
-		for _, v := range strings.Split(at(rec, key), ";") {
-			out = appendUnique(out, v)
-		}
-		return out
-	}
-	out := make([]importedContact, 0, len(records)-1)
-	for _, rec := range records[1:] {
-		out = append(out, importedContact{
-			Name: at(rec, "name"), Email: at(rec, "email"), Phone: at(rec, "phone"), Mobile: at(rec, "mobile"),
-			Company: at(rec, "company"), Title: at(rec, "title"), Notes: at(rec, "notes"),
-			ExtraEmails: list(rec, "extra_emails"), ExtraPhones: list(rec, "extra_phones"), Tags: list(rec, "tags"),
-		})
-	}
-	return out, nil
-}
-
-// csvDelimiter picks the separator that occurs most often in the header line (comma by default).
-func csvDelimiter(data []byte) rune {
-	line := data
-	if i := bytes.IndexByte(data, '\n'); i >= 0 {
-		line = data[:i]
-	}
-	best, n := ',', bytes.Count(line, []byte{','})
-	for _, d := range []rune{';', '\t'} {
-		if c := bytes.Count(line, []byte{byte(d)}); c > n {
-			best, n = d, c
-		}
-	}
-	return best
 }
 
 // handleContactVCard returns ONE contact as vCard 3.0 — the webmail uses this to attach the card

@@ -13,7 +13,7 @@ import { useNoteAutosave } from "./useNoteAutosave";
 import { NoteSaveStatus } from "./NoteSaveStatus";
 import { NoteConflictBar } from "./NoteConflictBar";
 import { publicUrl } from "../apiBase";
-import { isPlainBody, paragraphs } from "./noteBody";
+import { isPlainBody, paragraphs, plainText } from "./noteBody";
 import { IcColumns, IcSparkle, IcMail } from "../panel/icons";
 import "./notes.css";
 
@@ -61,6 +61,14 @@ export function NotesPanel({ meetingId, title, isHost }: { meetingId: string; ti
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to a newer server copy only
   }, [note?.updated_at]);
 
+  // An unsaved edit kept from an earlier visit replaces the text; the hook saves it.
+  useEffect(() => {
+    const r = autosave.restored;
+    if (!r) return;
+    noteTitle.current = r.title;
+    setBody(plainText(r.body_json));
+  }, [autosave.restored]);
+
   // An edit from another participant arrives through the socket.
   useChatSocket((ev) => {
     if (ev.type !== "notes" || ev.channel_id !== meetingId) return;
@@ -96,9 +104,10 @@ export function NotesPanel({ meetingId, title, isHost }: { meetingId: string; ti
 
   return (
     <div className="notes-panel">
+      {notes.isLoading && <div className="notes-empty"><Spinner size={16} /></div>}
       {notes.isError && <div className="notes-error">{t("notes.noteLoadFailed")}</div>}
       {autosave.conflict && (
-        <NoteConflictBar onKeepMine={autosave.keepMine}
+        <NoteConflictBar onKeepMine={autosave.keepMine} fromDraft={!!autosave.restored}
           onTakeTheirs={async () => { const n = await autosave.takeTheirs(); if (n) { show(n); qc.setQueryData(["meeting-note", meetingId], n); } }} />
       )}
       {note && !plain && (

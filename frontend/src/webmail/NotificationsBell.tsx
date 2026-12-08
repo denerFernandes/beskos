@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend, type Notif } from "./backend";
-import { notifText } from "./notifText";
+import { notifLink, notifText } from "./notifText";
+import { guardedLeave } from "./leaveGuard";
+import { toast } from "./toast";
 import { IcBell } from "../panel/icons";
 
 // In-app notifications bell (meeting invites, etc.). Lightweight polling; unread badge.
@@ -13,8 +15,9 @@ export function NotificationsBell() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ["notifications"], queryFn: () => backend.notifications(), retry: false, refetchInterval: 30000 });
-  const readAll = useMutation({ mutationFn: () => backend.notificationsReadAll(), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }) });
-  const readOne = useMutation({ mutationFn: (id: string) => backend.notificationRead(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }) });
+  const onError = () => toast(t("notif.actionError"));
+  const readAll = useMutation({ mutationFn: () => backend.notificationsReadAll(), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }), onError });
+  const readOne = useMutation({ mutationFn: (id: string) => backend.notificationRead(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }), onError });
 
   const items = q.data?.items ?? [];
   const unread = q.data?.unread ?? 0;
@@ -23,7 +26,7 @@ export function NotificationsBell() {
   const openItem = (n: Notif) => {
     if (!n.read_at) readOne.mutate(n.id);
     setOpen(false);
-    if (n.link) nav(n.link);
+    if (n.link) guardedLeave(() => nav(notifLink(n.link)));
   };
 
   return (
@@ -38,10 +41,12 @@ export function NotificationsBell() {
           <div className="notif-panel">
             <header>
               <b>{t("notif.title")}</b>
-              {unread > 0 && <button className="notif-readall" onClick={() => readAll.mutate()}>{t("notif.readAll")}</button>}
+              {unread > 0 && <button className="notif-readall" disabled={readAll.isPending} onClick={() => readAll.mutate()}>{t("notif.readAll")}</button>}
             </header>
             <div className="notif-list">
-              {items.length === 0 ? <div className="notif-empty">{t("notif.empty")}</div>
+              {q.isError && items.length === 0 ? <div className="notif-empty notif-err">{t("notif.loadError")}</div>
+                : q.isPending ? <div className="notif-empty">{t("webmail.today.loading")}</div>
+                : items.length === 0 ? <div className="notif-empty">{t("notif.empty")}</div>
                 : items.map((n) => {
                   const txt = notifText(n, t, i18n.language);
                   return (

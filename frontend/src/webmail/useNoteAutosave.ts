@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "./backend";
 import { notesApi, type Note, type NoteInput, type SavedNote } from "./notesApi";
+import { clearNoteDraft, readNoteDraft, writeNoteDraft } from "./noteDrafts";
 
 // Debounced autosave of one note, shared by the Notes app and the meeting panel.
 //
@@ -11,6 +12,10 @@ import { notesApi, type Note, type NoteInput, type SavedNote } from "./notesApi"
 //   picks a version (keepMine / takeTheirs).
 // - A pending edit is sent when the component unmounts, when the tab is hidden and on pagehide,
 //   with keepalive so the request survives the page closing.
+// - Before that, the pending edit is kept as a local draft (noteDrafts.ts) until a save succeeds, so
+//   an edit held back by a conflict or lost to a failed request is not dropped. When the note is
+//   opened again the draft is returned in `restored` and saved against the copy it was edited on;
+//   if the note changed since, the conflict choice is offered again.
 
 export type SaveStatus = "idle" | "pending" | "saving" | "unsaved";
 
@@ -24,6 +29,8 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
 }) {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [conflict, setConflict] = useState(false);
+  const [restored, setRestored] = useState<NoteInput | null>(null);
+  const restoredFor = useRef<string | null>(null);
   const id = useRef(noteId);
   const base = useRef(updatedAt);
   const latest = useRef<NoteInput | null>(null);
@@ -52,6 +59,9 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
       const small = JSON.stringify(body).length < KEEPALIVE_LIMIT;
       const n = await notesApi.update(nid, body, { keepalive: keepalive && small });
       base.current = n.updated_at;
+      if (!dirty.current) clearNoteDraft(nid);
+      else if (latest.current && readNoteDraft(nid)) writeNoteDraft(nid, { input: latest.current, base: n.updated_at });
+      setRestored(null);
       cb.current.onSaved?.(n);
       setStatus(dirty.current ? "pending" : "idle");
     } catch (e) {
@@ -92,13 +102,34 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
     return true;
   }, []);
 
-  // Drops pending edits, e.g. before the note is deleted.
+  // Drops pending edits and the local draft, e.g. before the note is deleted.
   const discard = useCallback(() => {
     window.clearTimeout(timer.current);
     timer.current = undefined;
     dirty.current = false;
     again.current = false;
+    if (id.current) clearNoteDraft(id.current);
   }, []);
+
+  // Keeps the pending edit on this device until a save of it succeeds.
+  const stash = useCallback(() => {
+    if (id.current && (dirty.current || inflight.current) && latest.current && cb.current.enabled) {
+      writeNoteDraft(id.current, { input: latest.current, base: base.current });
+    }
+  }, []);
+
+  // Offers back a draft left by an earlier visit to this note, once per note.
+  useEffect(() => {
+    if (!noteId || !opts.enabled || restoredFor.current === noteId) return;
+    restoredFor.current = noteId;
+    const d = readNoteDraft(noteId);
+    if (!d) return;
+    latest.current = d.input;
+    dirty.current = true;
+    if (d.base) base.current = d.base;
+    setRestored(d.input);
+    void save();
+  }, [noteId, opts.enabled, save]);
 
   // Conflict resolution: overwrite the newer copy with what is on screen.
   const keepMine = useCallback(async () => {
@@ -108,6 +139,7 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
       base.current = current.updated_at;
       blocked.current = false;
       setConflict(false);
+      setRestored(null);
       dirty.current = true;
       await save();
     } catch (e) {
@@ -124,6 +156,7 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
       base.current = current.updated_at;
       blocked.current = false;
       setConflict(false);
+      setRestored(null);
       setStatus("idle");
       return current;
     } catch (e) {
@@ -134,16 +167,17 @@ export function useNoteAutosave(noteId: string | null, updatedAt: string | undef
 
   // Flush on hide, on pagehide and on unmount.
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === "hidden") void save(true); };
-    const onPageHide = () => { void save(true); };
+    const onHide = () => { if (document.visibilityState === "hidden") { stash(); void save(true); } };
+    const onPageHide = () => { stash(); void save(true); };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onPageHide);
+      stash();
       void save(true);
     };
-  }, [save]);
+  }, [save, stash]);
 
-  return { status, conflict, queue, flush: () => save(), busy, adopt, discard, keepMine, takeTheirs };
+  return { status, conflict, restored, queue, flush: () => save(), busy, adopt, discard, keepMine, takeTheirs };
 }

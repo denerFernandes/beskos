@@ -22,6 +22,8 @@ import { FilesTrashPanel } from "./FilesTrashPanel";
 import { FilesGridView } from "./FilesGridView";
 import { FilesListView } from "./FilesListView";
 import { InlineConfirm } from "./InlineConfirm";
+import { QueryError } from "./QueryError";
+import { formatBytes } from "./filesFormat";
 
 type TypeF = "" | "doc" | "pdf" | "sheet" | "image" | "video" | "audio" | "code" | "archive";
 type PeopleF = "" | "me" | "shared" | "with-me";
@@ -56,7 +58,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
   // Folders synced with the computer: highlighted in the list (only exists in the desktop app).
   // The current account (email) isolates sync per user — without it, switching accounts would
   // show the previous account's folders.
-  const meQ = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), staleTime: 60000 });
+  const meQ = useQuery({ queryKey: ["me"], queryFn: () => backend.me(), staleTime: 60000, retry: false });
   const account = meQ.data?.email ?? "";
   const [syncedIds, setSyncedIds] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -154,7 +156,8 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
   const invalidateTrash = () => { qc.invalidateQueries({ queryKey: ["files-trash"] }); qc.invalidateQueries({ queryKey: ["files"] }); };
   const restore = useMutation({ mutationFn: (id: string) => backend.restoreFile(id), onSuccess: () => { invalidateTrash(); toast(t("files.restored")); }, onError: (e) => toast((e as Error).message) });
   const purge = useMutation({ mutationFn: (id: string) => backend.purgeFile(id), onSuccess: () => { invalidateTrash(); toast(t("files.deletedForever")); }, onError: (e) => toast((e as Error).message) });
-  const emptyTrash = useMutation({ mutationFn: () => backend.emptyTrash(), onSuccess: () => { invalidateTrash(); toast(t("files.trashEmptied")); }, onError: (e) => toast((e as Error).message) });
+  // Files still used by chat, wiki or tasks stay in the trash; the server reports how many.
+  const emptyTrash = useMutation({ mutationFn: () => backend.emptyTrash(), onSuccess: (r) => { invalidateTrash(); toast(r.kept ? t("drive.trashKept", { count: r.kept }) : t("files.trashEmptied")); }, onError: (e) => toast((e as Error).message) });
   const createOffice = useMutation({
     mutationFn: ({ kind, name }: { kind: "document" | "spreadsheet" | "presentation"; name: string }) =>
       backend.createOffice(kind, name, folderId ?? undefined),
@@ -162,7 +165,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
     onError: (e) => toast((e as Error).message),
   });
 
-  const fmtSize = (n: number) => n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+  const fmtSize = (n: number) => formatBytes(n, i18n.language);
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { day: "2-digit", month: "short", year: "numeric" });
   const data = listing.data;
 
@@ -179,6 +182,8 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
     return (Date.now() - new Date(iso).getTime()) <= days * 86400_000;
   }
   const withMe = peopleF === "with-me";
+  // "Modified" is the last change to the file, not its creation.
+  const modifiedAt = (f: StorageFile) => f.updated_at ?? f.created_at;
   // Files shared WITH ME appear in the main view (root, no filter/search) as their own section —
   // otherwise a file someone shares with me "does not show up in my Drive".
   const sharedWithMeIds = new Set((sharedWithMe.data?.files ?? []).map((f) => f.id));
@@ -188,14 +193,20 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
   // already filtered by the server during search, so only the type/people/date filters apply here.
   const source = withMe ? (sharedWithMe.data?.files ?? []) : searching ? (globalSearch.data?.files ?? []) : (data?.files ?? []);
   const sharedExtra = rootDefault ? (sharedWithMe.data?.files ?? []) : [];
+  // A failed load is an error, never an empty folder.
+  const viewError = withMe
+    ? (sharedWithMe.isError ? { message: t("drive.sharedLoadFailed"), retry: () => void sharedWithMe.refetch() } : null)
+    : searching
+      ? (globalSearch.isError ? { message: t("drive.searchFailed"), retry: () => void globalSearch.refetch() } : null)
+      : (listing.isError ? { message: t("drive.loadFailed"), retry: () => void listing.refetch() } : null);
   const files = source.filter((f) =>
     (typeF === "" || fileCategory(f.name) === typeF) &&
-    (withMe || peopleF === "" || (peopleF === "shared" ? isShared(f.id) : !isShared(f.id))) &&
-    withinMod(f.created_at))
+    (withMe || peopleF !== "shared" || isShared(f.id)) &&
+    withinMod(modifiedAt(f)))
     // Favorites first; then by the chosen column (name/date/size).
     .sort((a, b) => (Number(!!b.starred) - Number(!!a.starred)) ||
       (sort === "size" ? b.size - a.size
-        : sort === "date" ? b.created_at.localeCompare(a.created_at)
+        : sort === "date" ? modifiedAt(b).localeCompare(modifiedAt(a))
           : a.name.localeCompare(b.name, undefined, { numeric: true })));
   // When searching, folders come from the backend (name matched at any level); otherwise, the current folder's.
   const folders = searching ? (globalSearch.data?.folders ?? []) : (filtering ? [] : (data?.folders ?? []));
@@ -212,7 +223,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
   }
   // Office editor: in the native app (Tauri) opens in a dedicated window; on the web it navigates within the SPA itself.
   function openEditor(id: string) {
-    if (!openInWindow(`editor-${id}`, `/mail/files/edit/${id}`, "Beskos — Editor")) nav(`/mail/files/edit/${id}`);
+    if (!openInWindow(`editor-${id}`, `/mail/files/edit/${id}`, `Beskos — ${t("editor.title")}`)) nav(`/mail/files/edit/${id}`);
   }
   // Office files open in the editor; image/pdf/audio/video open in the viewer; the rest are downloaded.
   function openFile(f: StorageFile) {
@@ -257,7 +268,15 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
       <button title={t("files.delete")} onClick={(e) => { e.stopPropagation(); setConfirmFolder(f); }}><IcTrash size={15} /></button>
     </span>
   );
-  const fileActions = (f: StorageFile) => (
+  // Files of other people (the "Shared with me" filter): open and download only; the owner actions
+  // (star, share, rename, versions, delete) belong to the owner.
+  const sharedFileActions = (f: StorageFile) => (
+    <span className="row-acts">
+      {isOfficeFile(f.name) && <button title={t("editor.open")} onClick={(e) => { e.stopPropagation(); openEditor(f.id); }}><IcPencilBox size={15} /></button>}
+      <a title={t("files.download")} href={backend.downloadFileUrl(f.id)} onClick={(e) => e.stopPropagation()}><button><IcDownload size={15} /></button></a>
+    </span>
+  );
+  const fileActions = (f: StorageFile) => withMe ? sharedFileActions(f) : (
     <span className="row-acts">
       <button className={"star-btn" + (f.starred ? " on" : "")} title={t("files.star")} onClick={(e) => { e.stopPropagation(); star.mutate({ id: f.id, v: !f.starred }); }}><IcStar size={15} filled={f.starred} /></button>
       {isOfficeFile(f.name) && <button title={t("editor.open")} onClick={(e) => { e.stopPropagation(); openEditor(f.id); }}><IcPencilBox size={15} /></button>}
@@ -282,6 +301,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
   if (trashOpen) {
     return (
       <FilesTrashPanel items={trash.data?.files ?? []} isLoading={trash.isLoading}
+        error={trash.isError ? t("drive.trashLoadFailed") : ""} onRetry={() => void trash.refetch()}
         onBack={() => setTrashOpen(false)} onEmptyTrash={() => emptyTrash.mutate()}
         onRestore={(id) => restore.mutate(id)} onPurge={(id) => purge.mutate(id)}
         fmtSize={fmtSize} fmtDate={fmtDate} t={t} />
@@ -307,7 +327,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
           ))}
         </div>
         <div className="dv-actions">
-          {data?.quota && <StorageBar used={data.quota.used} max={data.quota.max} fmt={fmtSize} label={t("files.storageUsed", { used: fmtSize(data.quota.used), max: fmtSize(data.quota.max) })} />}
+          {data?.quota && <StorageBar used={data.quota.used} max={data.quota.max} />}
           <div className="filter-chip">
             <select value={sort} onChange={(e) => setSort(e.target.value as "name" | "date" | "size")} title={t("files.sortBy")}>
               <option value="name">{t("files.sortName")}</option>
@@ -389,17 +409,21 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
               busy={delFolder.isPending} onConfirm={() => delFolder.mutate(confirmFolder.id)} onCancel={() => setConfirmFolder(null)} />
           </div>
         )}
-        {listing.isLoading ? <div className="loading">…</div> : (
+        {(withMe ? sharedWithMe.isLoading : searching ? globalSearch.isLoading : listing.isLoading) ? <div className="loading">{t("dashboard.loading")}</div>
+          : viewError ? <QueryError message={viewError.message} onRetry={viewError.retry} /> : (
           <>
             {newFolder && (
               <div className="share-add" style={{ maxWidth: 360 }}>
                 <input autoFocus className="pnl-input" style={{ border: "1px solid var(--accent)", borderRadius: 9, padding: "8px 11px", background: "var(--paper)", color: "var(--ink)" }}
                   value={folderName} placeholder={t("files.folderName")} onChange={(e) => setFolderName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && folderName) mkFolder.mutate(); if (e.key === "Escape") setNewFolder(false); }} />
-                <button className="btn-send send" onClick={() => mkFolder.mutate()} disabled={!folderName}>{t("contacts.save")}</button>
+                <button className="send" onClick={() => mkFolder.mutate()} disabled={!folderName}>{t("contacts.save")}</button>
               </div>
             )}
 
+            {rootDefault && sharedWithMe.isError && (
+              <QueryError message={t("drive.sharedLoadFailed")} onRetry={() => void sharedWithMe.refetch()} />
+            )}
             {folders.length === 0 && files.length === 0 && sharedExtra.length === 0 && !newFolder ? (
               <div className="empty">{filtering ? t("files.noMatch") : t("files.empty")}</div>
             ) : view === "grid" ? (
@@ -411,7 +435,7 @@ export function FilesView({ search, folderParam, fileParam, onFolder }: {
             ) : (
               <FilesListView folders={folders} files={files} sharedExtra={sharedExtra} syncedIds={syncedIds}
                 dropTarget={dropTarget} setDropTarget={setDropTarget} dragId={dragId} dragKind={dragKind}
-                onDropTo={onDropTo} onOpenFolder={setFolderId} onOpenFile={openFile} selected={selected}
+                onDropTo={onDropTo} onOpenFolder={setFolderId} onOpenFile={openFile} selected={selected} selectable={!withMe}
                 toggleSel={toggleSel} localName={localName} ownerCell={ownerCell} folderActions={folderActions}
                 fileActions={fileActions} fmtSize={fmtSize} fmtDate={fmtDate} t={t} />
             )}

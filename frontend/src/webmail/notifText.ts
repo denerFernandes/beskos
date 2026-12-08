@@ -36,3 +36,9 @@ function fmtWhen(iso: string, lang: string): string {
   if (isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(d);
 }
+
+// Event reminders were stored with "/mail/calendar", which is not a route (the calendar lives at
+// "/mail/cal"); following it as-is lands on Today. Rewrites that prefix, leaves every other link.
+export function notifLink(link: string): string {
+  return /^\/mail\/calendar(?=$|[/?#])/.test(link) ? "/mail/cal" + link.slice("/mail/calendar".length) : link;
+}

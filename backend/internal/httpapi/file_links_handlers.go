@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -200,7 +201,7 @@ func (s *Server) handleRevokeFileLink(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListSharedWithMe(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
 	files, err := s.q.ListFilesSharedWithMe(r.Context(), db.ListFilesSharedWithMeParams{
-		TenantID: mu.TenantID, Principal: mu.Email,
+		TenantID: mu.TenantID, Email: mu.Email, UserID: ownerPg(mu),
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage.list_failed")
@@ -227,7 +228,8 @@ func (s *Server) handleShareWithRecipients(w http.ResponseWriter, r *http.Reques
 	mu := mailUserFrom(r.Context())
 	shared, external, notEmailed := 0, 0, 0
 	for _, email := range req.Emails {
-		if email == "" || email == mu.Email {
+		email = normalizePrincipal(email)
+		if email == "" || email == orgSharePrincipal || strings.EqualFold(email, mu.Email) {
 			continue
 		}
 		target, terr := s.q.GetMailUserByEmail(r.Context(), email)
@@ -296,7 +298,11 @@ func (s *Server) handleShareWithGroup(w http.ResponseWriter, r *http.Request) {
 			existing[sh.Principal] = true
 		}
 	}
-	members, _ := s.q.ListGroupMembers(r.Context(), gid)
+	members, err := s.q.ListGroupMembersInTenant(r.Context(), db.ListGroupMembersInTenantParams{GroupID: gid, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.list_failed")
+		return
+	}
 	shared := 0
 	for _, m := range members {
 		if m.Email == "" || m.Email == mu.Email || existing[m.Email] {
@@ -320,7 +326,11 @@ func (s *Server) handleShareWithGroup(w http.ResponseWriter, r *http.Request) {
 // team). No special RBAC: it's just the user's own membership.
 func (s *Server) handleMyGroups(w http.ResponseWriter, r *http.Request) {
 	mu := mailUserFrom(r.Context())
-	groups, _ := s.q.ListGroupsForUser(r.Context(), mu.ID)
+	groups, err := s.q.ListGroupsForUserInTenant(r.Context(), db.ListGroupsForUserInTenantParams{UserID: mu.ID, TenantID: mu.TenantID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "storage.list_failed")
+		return
+	}
 	writeJSON(w, http.StatusOK, orEmpty(groups))
 }
 

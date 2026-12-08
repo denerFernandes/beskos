@@ -7,6 +7,7 @@ import * as folderAdmin from "./mailboxAdmin";
 import * as outgoing from "./mailSend";
 import { visibleThread } from "./mailThread";
 import { chunk, conversationMembers, maxObjects, runChunked, type RowRef, type ThreadRef } from "./mailBatch";
+import { jmapSort, NEWEST_FIRST, sortSummaries, withoutMailboxes, type ListSort } from "./mailSort";
 
 export class MailService {
   constructor(private c: JmapClient, private accountId: string) {}
@@ -97,26 +98,33 @@ export class MailService {
   }
 
   // Lists a folder's emails: collapses by conversation (one row per thread, like Gmail).
-  async listEmails(mailboxId: string, position = 0, limit = 50): Promise<EmailPage> {
-    return this.queryAndGet({ inMailbox: mailboxId }, position, limit, true);
+  async listEmails(mailboxId: string, position = 0, limit = 50, sort: ListSort = NEWEST_FIRST): Promise<EmailPage> {
+    return this.queryAndGet({ inMailbox: mailboxId }, position, limit, true, sort);
   }
 
   // Plain search. Stalwart's FTS matches WHOLE words (with stemming), so "reser" doesn't find
   // "reservation". To give the Gmail experience (partial match), we try FTS first (fast, whole
   // mailbox) and, if it comes back empty, fall back to a SUBSTRING scan over recent emails.
-  async search(text: string, position = 0, limit = 50): Promise<EmailPage> {
+  // `exclude` lists folders left out of both (Trash and Spam, unless one of them is open).
+  async search(text: string, position = 0, limit = 50, opts: { sort?: ListSort; exclude?: string[] } = {}): Promise<EmailPage> {
     const term = text.trim();
     if (!term) return { items: [], total: 0, position: 0 };
-    const fts = await this.queryAndGet({ text: term }, position, limit, true);
+    const sort = opts.sort ?? NEWEST_FIRST;
+    const exclude = opts.exclude ?? [];
+    const fts = await this.queryAndGet(withoutMailboxes({ text: term }, exclude)!, position, limit, true, sort);
     if (fts.total > 0) return fts;
-    return this.substringSearch(term.toLowerCase(), position, limit);
+    return this.substringSearch(term.toLowerCase(), position, limit, sort, exclude);
   }
 
   // Substring scan over the most recent emails across all folders (matches partials). Covers the
   // common case (looking for something recent); deep queries use FTS or advanced search.
-  private async substringSearch(term: string, position: number, limit: number): Promise<EmailPage> {
+  private async substringSearch(term: string, position: number, limit: number, sort: ListSort, exclude: string[]): Promise<EmailPage> {
+    const scope = withoutMailboxes(null, exclude);
     const [query] = await this.c.request(USING_MAIL, [
-      ["Email/query", { accountId: this.accountId, sort: [{ property: "receivedAt", isAscending: false }], limit: 400 }, "q"],
+      ["Email/query", {
+        accountId: this.accountId, ...(scope ? { filter: scope } : {}),
+        sort: [{ property: "receivedAt", isAscending: false }], limit: 400,
+      }, "q"],
     ]);
     const ids = (query.ids as string[]) ?? [];
     if (!ids.length) return { items: [], total: 0, position };
@@ -128,25 +136,25 @@ export class MailService {
     ]);
     const byId = new Map((get.list as EmailSummary[] ?? []).map((e) => [e.id, e]));
     const ordered = ids.map((id) => byId.get(id)).filter(Boolean) as EmailSummary[];
-    const matched = ordered.filter((e) => {
+    const matched = sortSummaries(ordered.filter((e) => {
       const from = (e.from ?? []).map((a) => `${a.name ?? ""} ${a.email}`).join(" ");
       return `${e.subject} ${from} ${e.preview}`.toLowerCase().includes(term);
-    });
+    }), sort);
     return { items: matched.slice(position, position + limit), total: matched.length, position };
   }
 
   // Advanced search (Gmail-style): receives an already-built JMAP filter (from/to/subject/text/
   // hasAttachment/after/before/minSize/maxSize/inMailbox + NOT). Collapses by conversation.
-  async searchAdvanced(filter: Record<string, unknown>, position = 0, limit = 50, collapse = true): Promise<EmailPage> {
-    return this.queryAndGet(filter, position, limit, collapse);
+  async searchAdvanced(filter: Record<string, unknown>, position = 0, limit = 50, collapse = true, sort: ListSort = NEWEST_FIRST): Promise<EmailPage> {
+    return this.queryAndGet(filter, position, limit, collapse, sort);
   }
 
   // Starred: a VIEW, not a folder. Filters by the $flagged mark across the whole account -- the
   // message stays in whatever folder it was in. Does NOT collapse: here every starred message is
   // its own row (collapsing would hide the starred one if the thread's representative was another
   // message).
-  async listStarred(position = 0, limit = 50): Promise<EmailPage> {
-    return this.queryAndGet({ hasKeyword: "$flagged" }, position, limit, false);
+  async listStarred(position = 0, limit = 50, sort: ListSort = NEWEST_FIRST): Promise<EmailPage> {
+    return this.queryAndGet({ hasKeyword: "$flagged" }, position, limit, false, sort);
   }
 
   // calculateTotal gives the "of 35,547"; position is the page offset (0, 50, 100…). A single
@@ -154,11 +162,11 @@ export class MailService {
   // conversation's messages (for the "(3)" on the row), all chained via back-reference.
   // Note: with collapseThreads, Stalwart returns the NON-collapsed total -- pagination uses it as
   // an approximation (the last page can be one row short); this is a known server limitation.
-  private async queryAndGet(filter: Record<string, unknown>, position: number, limit: number, collapse: boolean): Promise<EmailPage> {
+  private async queryAndGet(filter: Record<string, unknown>, position: number, limit: number, collapse: boolean, sort: ListSort): Promise<EmailPage> {
     const [query, get, threads] = await this.c.request(USING_MAIL, [
       ["Email/query", {
         accountId: this.accountId, filter, collapseThreads: collapse,
-        sort: [{ property: "receivedAt", isAscending: false }],
+        sort: jmapSort(sort),
         position, limit, calculateTotal: true,
       }, "q"],
       ["Email/get", {
@@ -276,8 +284,8 @@ export class MailService {
   }
 
   // Label view: filters the whole account by the label's keyword (doesn't collapse, like Starred).
-  async listByLabel(keyword: string, position = 0, limit = 50): Promise<EmailPage> {
-    return this.queryAndGet({ hasKeyword: keyword }, position, limit, false);
+  async listByLabel(keyword: string, position = 0, limit = 50, sort: ListSort = NEWEST_FIRST): Promise<EmailPage> {
+    return this.queryAndGet({ hasKeyword: keyword }, position, limit, false, sort);
   }
 
   // Moves the email to a folder (replaces membership → removes it from the others). Used by

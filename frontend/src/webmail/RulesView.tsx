@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WebmailSession } from "./auth";
 import { SCRIPT_NAME } from "../jmap/sieve";
-import { compile, parse, parseVacation, emptyVacation, newRule, type Rule, type VacationConfig, type Condition, type Action, type Field, type Op, type ActionKind, type Trigger } from "./rules";
+import { compile, folderPaths, loadRuleSet, emptyVacation, newRule, type Rule, type VacationConfig, type Condition, type Action, type Field, type Op, type ActionKind, type Trigger } from "./rules";
 import { Spinner } from "./Spinner";
+import { QueryError } from "./QueryError";
+import { InlineConfirm } from "./InlineConfirm";
+import { folderLabel, layoutFolders } from "./mailFolders";
 import { toast } from "./toast";
 import { IcPlus, IcTrash, IcPencil, IcX, IcMail, IcFolder, IcCheck } from "../panel/icons";
 
@@ -16,35 +19,36 @@ const ACTIONS: ActionKind[] = ["move", "flag", "read", "keyword", "reply", "forw
 // (delivery). Restricting the editor avoids promising actions that would have no effect when sending.
 const OUTBOUND_ACTIONS: ActionKind[] = ["forward", "stop"];
 
+interface FolderOption { value: string; label: string }
+
 // Email automations. The flow reads top to bottom: WHEN -> IF -> THEN.
 //
 // INBOUND rules become a Sieve script on Stalwart and run on delivery — they apply with everything
 // closed. OUTBOUND ones only the webmail applies, and that's spelled out to whoever creates them.
 export function RulesView({ session }: { session: WebmailSession }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const api = session.service.rules();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [vacation, setVacation] = useState<VacationConfig | null>(null);
   const [editing, setEditing] = useState<Rule | null>(null);
   const [saving, setSaving] = useState(false);
-  const [foreign, setForeign] = useState(false);
   const myDomain = session.email.split("@")[1] ?? "";
 
-  const folders = useQuery({ queryKey: ["mailboxes"], queryFn: () => session.service.mailboxes() });
+  const mailboxes = useQuery({ queryKey: ["mailboxes"], queryFn: () => session.service.mailboxes(), retry: false });
+  // Folder choices for "move": the value is the full path Sieve files into, the label is what the
+  // sidebar shows (system folders translated).
+  const folders: FolderOption[] = (() => {
+    const boxes = mailboxes.data ?? [];
+    const paths = folderPaths(boxes);
+    return layoutFolders(boxes).map(({ f, depth }) => ({
+      value: paths.get(f.id) ?? f.name,
+      label: `${"\u00a0\u00a0".repeat(depth)}${folderLabel(t, f)}`,
+    }));
+  })();
 
   // Loads from the script itself (the JSON comes in the comment) — Stalwart is the single source of truth.
-  const load = useQuery({
-    queryKey: ["sieve"],
-    queryFn: async () => {
-      const s = (await api.list()).find((x: { name: string }) => x.name === SCRIPT_NAME);
-      if (!s?.blobId) return { rules: [] as Rule[], vacation: null as VacationConfig | null };
-      const body = await api.download(s.blobId);
-      const parsed = parse(body);
-      if (parsed === null) { setForeign(true); return { rules: [], vacation: null }; }
-      return { rules: parsed, vacation: parseVacation(body) };
-    },
-    retry: false,
-  });
+  const load = useQuery({ queryKey: ["sieve"], queryFn: () => loadRuleSet(api, SCRIPT_NAME), retry: false });
   useEffect(() => {
     if (load.data && rules === null) {
       setRules(load.data.rules);
@@ -52,42 +56,34 @@ export function RulesView({ session }: { session: WebmailSession }) {
     }
   }, [load.data, rules, myDomain]);
 
-  // persist ALWAYS recompiles rules + vacation into the same script (single source of truth). Optional overrides.
-  const persist = async (nextRules?: Rule[], nextVac?: VacationConfig) => {
+  // persist recompiles rules + vacation into the same script. The screen changes only once the
+  // server has the new script, so a failed save leaves the rules as they really are.
+  const persist = async (nextRules?: Rule[], nextVac?: VacationConfig): Promise<boolean> => {
     const r = nextRules ?? rules ?? [];
     const v = nextVac ?? vacation ?? undefined;
-    if (nextRules) setRules(nextRules);
-    if (nextVac) setVacation(nextVac);
     setSaving(true);
     try {
       await api.save(compile(r, v));
+      setRules(r);
+      if (nextVac) setVacation(nextVac);
+      qc.setQueryData(["sieve"], { rules: r, vacation: v ?? null, foreign: false });
       toast(t("rules.saved"));
+      return true;
     } catch (e) {
-      toast((e as Error).message);
+      console.error("rules save failed:", e);
+      toast(t("rules.saveFailed"));
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  if (load.isLoading || rules === null) return <div className="loading">…</div>;
-
-  return (
-    <section className="cts-main rules">
-      <div className="cts-head">
-        <h2>{t("rules.title")}</h2>
-        {saving && <Spinner size={14} />}
-        <div className="grow" />
-        {/* No "x": this is a mail page, and you leave it by picking a folder. A close
-            button said "modal" and that was a lie. */}
-        <button className="chipbtn" onClick={() => setEditing(newRule())}><IcPlus size={15} /> {t("rules.new")}</button>
-      </div>
-
-      {/* Body with the same metrics as the other pages (padding + max width). Without this, the
-          header came out indented and the content glued to the edges, and on a wide screen the
-          vacation panel's fields stretched edge to edge. */}
-      <div className="rules-body">
-        <p className="rule-hint">{t("rules.explain")}</p>
-        {foreign && <p className="rule-hint warn">{t("rules.foreign")}</p>}
+  const body = () => {
+    if (load.isError) return <QueryError message={t("rules.loadFailed")} onRetry={() => void load.refetch()} />;
+    if (load.isLoading || rules === null) return <div className="loading"><Spinner size={16} /></div>;
+    return (
+      <>
+        {load.data?.foreign && <p className="rule-hint warn">{t("rules.foreign")}</p>}
 
         {vacation && <VacationPanel value={vacation} domain={myDomain} saving={saving}
           onSave={(v) => void persist(undefined, { ...v, domain: myDomain })} />}
@@ -95,22 +91,38 @@ export function RulesView({ session }: { session: WebmailSession }) {
         {rules.length === 0 ? <div className="empty">{t("rules.empty")}</div> : (
           <div className="rules-list">
             {rules.map((r) => (
-              <RuleCard key={r.id} r={r} folders={(folders.data ?? []).map((f) => f.name)}
+              <RuleCard key={r.id} r={r} folders={folders} saving={saving}
                 onEdit={() => setEditing(r)}
-                onToggle={() => persist(rules.map((x) => (x.id === r.id ? { ...x, enabled: !x.enabled } : x)))}
-                onDelete={() => persist(rules.filter((x) => x.id !== r.id))} />
+                onToggle={() => void persist(rules.map((x) => (x.id === r.id ? { ...x, enabled: !x.enabled } : x)))}
+                onDelete={() => void persist(rules.filter((x) => x.id !== r.id))} />
             ))}
           </div>
         )}
+      </>
+    );
+  };
+
+  return (
+    <section className="cts-main rules">
+      <div className="cts-head">
+        <h2>{t("rules.title")}</h2>
+        {saving && <Spinner size={14} />}
+        <div className="grow" />
+        {/* No close button: this is a mail page, left by picking a folder. */}
+        <button className="chipbtn" disabled={rules === null} onClick={() => setEditing(newRule())}><IcPlus size={15} /> {t("rules.new")}</button>
       </div>
 
-      {editing && (
-        <RuleEditor rule={editing} folders={(folders.data ?? []).map((f) => f.name)}
+      <div className="rules-body">
+        <p className="rule-hint">{t("rules.explain")}</p>
+        {body()}
+      </div>
+
+      {editing && rules && (
+        <RuleEditor rule={editing} folders={folders} saving={saving}
           onClose={() => setEditing(null)}
-          onSave={(r) => {
+          onSave={async (r) => {
             const exists = rules.some((x) => x.id === r.id);
-            void persist(exists ? rules.map((x) => (x.id === r.id ? r : x)) : [...rules, r]);
-            setEditing(null);
+            if (await persist(exists ? rules.map((x) => (x.id === r.id ? r : x)) : [...rules, r])) setEditing(null);
           }} />
       )}
     </section>
@@ -164,12 +176,13 @@ function VacationPanel({ value, domain, saving, onSave }: {
 
 // The card uses the SAME nodes as the editor, read-only: whoever creates the rule and whoever
 // rereads it later sees the same design. Two visual languages for the same thing would make it look like two things.
-function RuleCard({ r, folders, onEdit, onToggle, onDelete }: {
-  r: Rule; folders: string[]; onEdit: () => void; onToggle: () => void; onDelete: () => void;
+function RuleCard({ r, folders, saving, onEdit, onToggle, onDelete }: {
+  r: Rule; folders: FolderOption[]; saving: boolean; onEdit: () => void; onToggle: () => void; onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const conds = r.conditions.filter((c) => c.value.trim());
-  const badFolder = folders.length > 0 && r.actions.some((a) => a.kind === "move" && a.value && !folders.includes(a.value));
+  const badFolder = folders.length > 0 && r.actions.some((a) => a.kind === "move" && a.value && !folders.some((f) => f.value === a.value));
 
   return (
     <div className={"rule-card" + (r.enabled ? "" : " off")}>
@@ -178,11 +191,15 @@ function RuleCard({ r, folders, onEdit, onToggle, onDelete }: {
         <span className={"pnl-pill" + (r.trigger === "send" ? "" : " muted")}>{t(`rules.trigger_${r.trigger}`)}</span>
         <div className="grow" />
         <label className="switch" title={t(r.enabled ? "rules.on" : "rules.off")}>
-          <input type="checkbox" checked={r.enabled} onChange={onToggle} /><span className="track" />
+          <input type="checkbox" checked={r.enabled} disabled={saving} onChange={onToggle} /><span className="track" />
         </label>
         <button className="ib" title={t("contacts.edit")} onClick={onEdit}><IcPencil size={14} /></button>
-        <button className="ib" title={t("contacts.delete")} onClick={onDelete}><IcTrash size={14} /></button>
+        <button className="ib" title={t("contacts.delete")} onClick={() => setConfirmDelete(true)}><IcTrash size={14} /></button>
       </div>
+      {confirmDelete && (
+        <InlineConfirm question={t("rules.deleteConfirm", { name: r.name || t("rules.unnamed") })} actionLabel={t("contacts.delete")}
+          busy={saving} onConfirm={() => { setConfirmDelete(false); onDelete(); }} onCancel={() => setConfirmDelete(false)} />
+      )}
 
       <div className="canvas read" onClick={onEdit}>
         <Node kind="when" icon={<IcMail size={14} />} title={t("rules.whenTitle")}>
@@ -199,7 +216,7 @@ function RuleCard({ r, folders, onEdit, onToggle, onDelete }: {
         </Node>
         <Link />
         <Node kind="then" icon={<IcFolder size={14} />} title={t("rules.thenTitle")} last>
-          {r.actions.map((a, i) => <div className="node-text" key={i}>{describeAction(a, t)}</div>)}
+          {r.actions.map((a, i) => <div className="node-text" key={i}>{describeAction(a, t, folders)}</div>)}
         </Node>
       </div>
 
@@ -210,9 +227,9 @@ function RuleCard({ r, folders, onEdit, onToggle, onDelete }: {
   );
 }
 
-function describeAction(a: Action, t: TFunction): string {
+function describeAction(a: Action, t: TFunction, folders: FolderOption[]): string {
   switch (a.kind) {
-    case "move": return t("rules.a_move", { folder: a.value || "—" });
+    case "move": return t("rules.a_move", { folder: folders.find((f) => f.value === a.value)?.label.trim() || a.value || "—" });
     case "forward": return t("rules.a_forward", { to: a.value || "—" });
     case "keyword": return t("rules.a_keyword", { tag: a.value || "—" });
     case "reply": return t("rules.a_reply");
@@ -223,8 +240,8 @@ function describeAction(a: Action, t: TFunction): string {
 // FLOW editor: a vertical spine with connected nodes. Each step has its own color and icon —
 // trigger, condition, and action are different things and should look different. The "+" lives on the
 // line, between the nodes, because that's where the person wants to add something.
-function RuleEditor({ rule, folders, onClose, onSave }: {
-  rule: Rule; folders: string[]; onClose: () => void; onSave: (r: Rule) => void;
+function RuleEditor({ rule, folders, saving, onClose, onSave }: {
+  rule: Rule; folders: FolderOption[]; saving: boolean; onClose: () => void; onSave: (r: Rule) => void;
 }) {
   const { t } = useTranslation();
   const [r, setR] = useState<Rule>({ ...rule });
@@ -316,11 +333,12 @@ function RuleEditor({ rule, folders, onClose, onSave }: {
                   {a.kind === "move" && (
                     <select value={a.value ?? ""} onChange={(e) => setAct(i, { value: e.target.value })}>
                       <option value="">{t("rules.pickFolder")}</option>
-                      {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                      {folders.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                      {a.value && !folders.some((f) => f.value === a.value) && <option value={a.value}>{a.value}</option>}
                     </select>
                   )}
                   {(a.kind === "forward" || a.kind === "keyword") && (
-                    <input value={a.value ?? ""} placeholder={a.kind === "forward" ? "alguem@empresa.com" : t("rules.tagPh")}
+                    <input value={a.value ?? ""} placeholder={a.kind === "forward" ? t("rules.forwardPh") : t("rules.tagPh")}
                       onChange={(e) => setAct(i, { value: e.target.value })} />
                   )}
                   {a.kind === "reply" && (
@@ -343,7 +361,7 @@ function RuleEditor({ rule, folders, onClose, onSave }: {
         <footer>
           <div className="grow" />
           <button className="chipbtn" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="add" disabled={!r.name.trim()} onClick={() => onSave(r)}>{t("contacts.save")}</button>
+          <button className="add" disabled={!r.name.trim() || saving} onClick={() => onSave(r)}>{t("contacts.save")}</button>
         </footer>
       </div>
     </div>

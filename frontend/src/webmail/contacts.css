@@ -1,2 +1,25 @@
 /* Contacts app styles. */
 .wm .merge-row.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent);}
+
+/* Card grid: a name or tag without spaces (an e-mail address used as the name) wraps inside its
+   card instead of widening it past the grid. */
+.wm .ctc{min-width:0;}
+.wm .ctc .nm{min-width:0;overflow-wrap:anywhere;}
+.wm .ctc .tag-pill{max-width:100%;overflow-wrap:anywhere;}
+.wm .cts-head{flex-wrap:wrap;}
+.wm .ctc-shared{font-size:10px;font-weight:600;color:var(--faint);flex:none;}
+
+/* Contact page: primary details, tags and groups under the name. */
+.wm .cd-facts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:13px;color:var(--muted);}
+.wm .crm-id .cd-facts a{color:inherit;font-weight:400;text-decoration:none;overflow-wrap:anywhere;display:inline-flex;align-items:center;gap:5px;}
+.wm .crm-id .cd-facts a:hover{color:var(--ink);text-decoration:underline;}
+.wm .cd-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;}
+/* `.wm .crm-id span` would otherwise restyle the chips (it is more specific than a single class). */
+.wm .cd-chips .tag-pill{font-size:10.5px;color:var(--accent-ink);}
+.wm .cd-chips .grp-chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid var(--border);color:var(--muted);display:inline-flex;align-items:center;gap:5px;}
+.wm .grp-chip i{width:7px;height:7px;border-radius:50%;display:inline-block;}
+
+/* Error states: in the error colour, so a failed load never reads as "empty". */
+.wm .empty.err,.wm .cd-empty.err{color:var(--rose);}
+.wm .empty.err p{margin:0 0 10px;}
+.wm .grp-owner{font-size:11px;color:var(--faint);margin-inline-start:4px;}

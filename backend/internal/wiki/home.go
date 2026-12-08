@@ -22,7 +22,11 @@ func (s *Service) GetHome(ctx context.Context, tenantID uuid.UUID) (db.WikiHome,
 	if errors.Is(err, pgx.ErrNoRows) {
 		return db.WikiHome{TenantID: tenantID, BodyJson: []byte("[]")}, nil
 	}
-	return h, err
+	if err != nil {
+		return db.WikiHome{}, err
+	}
+	h.BodyHtml = freshHTML(h.BodyJson, h.BodyHtml)
+	return h, nil
 }
 
 // SetHome saves the tenant's wiki home from the editor document, deriving text/html like any page.
